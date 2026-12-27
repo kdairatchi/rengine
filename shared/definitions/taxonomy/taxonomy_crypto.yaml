@@ -1,0 +1,1285 @@
+# Ars0n Custom Research — CRYPTO Taxonomy (Cryptographic security:
+# algorithm selection, randomness, symmetric + asymmetric correctness,
+# hashing, KDF, signatures, TLS, protocol construction, nonce/IV
+# discipline, padding/oracle resistance, key lifecycle, side channels,
+# HSM boundaries, post-quantum migration and assurance testing)
+#
+# 128 requirements across 16 architectural pillars (CRYPTO-A..CRYPTO-P).
+# Same shape as the preceding nineteen volumes. Boundary: SEC owns
+# secret exposure; AUTH owns authentication assurance; CRYPTO owns
+# cryptographic CORRECTNESS and security properties.
+#
+# Sources: MITRE CWE 5.0 (CWE-310/311/326/327/328/329/330/336/337/338/
+# 347/352/361/385/759/760/780/916/1240), OWASP Cryptographic Storage
+# cheat sheet, OWASP Key Management cheat sheet, NIST SP 800-57 Pt1
+# Rev5, NIST SP 800-56A/B/C key establishment, NIST FIPS 197 (AES),
+# FIPS 180-4 (SHA), FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA,
+# IETF RFC 8446 (TLS 1.3), RFC 9180 (HPKE), NIST CAVP.
+#
+# uses_capability names the operator's existing crypto arsenal —
+# testssl.sh (TLS and certificate), semgrep (weak API pattern match),
+# nuclei (authorized TLS configuration checks), reaStudio (source +
+# binary research), openssl (certificate/protocol/primitive inspection
+# — invoked by nuclei templates). Build-on-top rule: zero new scanners,
+# zero new DBs, zero new MCPs.
+
+version: 1
+family: CRYPTO
+family_name: Cryptographic security — algorithm selection, implementation correctness, protocol construction, key lifecycle and assurance
+source_authorities:
+  - MITRE CWE 5.0
+  - OWASP Cryptographic Storage cheat sheet
+  - OWASP Key Management cheat sheet
+  - NIST SP 800-57 Pt1 Rev5 Key Management
+  - NIST SP 800-56A/B/C Key Establishment
+  - NIST FIPS 197 (AES)
+  - NIST FIPS 180-4 (SHA)
+  - NIST FIPS 203 ML-KEM (post-quantum KEM)
+  - NIST FIPS 204 ML-DSA (post-quantum signature)
+  - NIST FIPS 205 SLH-DSA (post-quantum hash-based signature)
+  - IETF RFC 8446 TLS 1.3
+  - IETF RFC 9180 HPKE
+  - NIST Cryptographic Algorithm Validation Program (CAVP)
+
+pillars:
+  - id: CRYPTO-A
+    name: Cryptographic algorithm selection
+    objective: Verify that every cryptographic operation uses an approved, suitably strong algorithm for its security purpose.
+  - id: CRYPTO-B
+    name: Cryptographic randomness and entropy
+    objective: Ensure security-sensitive random values come from an approved CSPRNG with adequate entropy.
+  - id: CRYPTO-C
+    name: Symmetric encryption correctness
+    objective: Enforce authenticated encryption, unique nonces/IVs, correct key sizing and tag verification before use of plaintext.
+  - id: CRYPTO-D
+    name: Asymmetric cryptography
+    objective: Validate key-pair correspondence, parameter validity, key-establishment integrity and public-key authenticity.
+  - id: CRYPTO-E
+    name: Hashing and integrity primitives
+    objective: Ensure hash choice matches required security property and that comparisons, domain separation and MAC constructions are correct.
+  - id: CRYPTO-F
+    name: Key derivation and password-based cryptography
+    objective: Use approved KDFs with unique salts, adequate work factors and context-separated derivation.
+  - id: CRYPTO-G
+    name: Digital signatures
+    objective: Enforce signature verification, identity binding, canonicalization, context binding and downgrade resistance.
+  - id: CRYPTO-H
+    name: TLS and transport cryptography
+    objective: Enforce TLS version, cipher suite, chain validation, hostname verification, forward secrecy and session resumption safety.
+  - id: CRYPTO-I
+    name: Cryptographic protocol construction
+    objective: Validate protocol state machines, transcript integrity, peer-identity binding, key confirmation and failure-state integrity.
+  - id: CRYPTO-J
+    name: Nonce, IV and replay-sensitive state
+    objective: Guarantee nonce uniqueness per key, correct IV construction, counter monotonicity and crash-recovery uniqueness.
+  - id: CRYPTO-K
+    name: Padding, encoding and oracle resistance
+    objective: Enforce authentication before decryption, uniform error behavior and oracle-resistant failure handling.
+  - id: CRYPTO-L
+    name: Key lifecycle and cryptographic agility
+    objective: Manage cryptoperiods, key-version transitions, retirement and emergency migration.
+  - id: CRYPTO-M
+    name: Side-channel resistance
+    objective: Use constant-time operations and verify no secret-dependent timing or resource leakage for sensitive operations.
+  - id: CRYPTO-N
+    name: Hardware-backed cryptography and module boundaries
+    objective: Verify hardware-backed operation enforcement, key isolation and secure fallback semantics.
+  - id: CRYPTO-O
+    name: Post-quantum cryptography and migration
+    objective: Inventory quantum-vulnerable usage, evaluate harvest-now-decrypt-later exposure and verify PQC/hybrid negotiation.
+  - id: CRYPTO-P
+    name: Cryptographic testing, assurance and compliance
+    objective: Validate against known-answer test vectors, negative tests, implementation validation and regression coverage.
+
+requirements:
+  # ──────────── CRYPTO-A — Algorithm selection ────────────
+  - id: CRYPTO-A-01
+    pillar: CRYPTO-A
+    name: Approved algorithm selection
+    cwe: [CWE-327]
+    root_cause: Non-approved cryptographic algorithm selected
+    failure: Non-approved cryptographic algorithm selected
+    evidence_mode: Algorithm inventory compared to approved list
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [weak-algorithm]
+
+  - id: CRYPTO-A-02
+    pillar: CRYPTO-A
+    name: Deprecated algorithm detection
+    cwe: [CWE-327]
+    root_cause: Deprecated algorithm still in use
+    failure: Deprecated algorithm still in use
+    evidence_mode: Deprecated algorithm usage flagged
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+    uses_capability: [semgrep]
+
+  - id: CRYPTO-A-03
+    pillar: CRYPTO-A
+    name: Weak cipher detection
+    cwe: [CWE-327]
+    root_cause: Weak cipher detected in configuration
+    failure: Weak cipher detected in configuration
+    evidence_mode: Cipher inventory validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+    uses_capability: [testssl.sh]
+
+  - id: CRYPTO-A-04
+    pillar: CRYPTO-A
+    name: Algorithm security-strength assessment
+    cwe: [CWE-326]
+    root_cause: Algorithm strength insufficient for data sensitivity
+    failure: Algorithm strength insufficient for data sensitivity
+    evidence_mode: Strength evaluation recorded per operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+
+  - id: CRYPTO-A-05
+    pillar: CRYPTO-A
+    name: Cryptographic purpose separation
+    cwe: [CWE-327]
+    root_cause: Same algorithm used across incompatible purposes
+    failure: Same algorithm used across incompatible purposes
+    evidence_mode: Purpose separation documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+
+  - id: CRYPTO-A-06
+    pillar: CRYPTO-A
+    name: Algorithm suitability for data sensitivity
+    cwe: [CWE-326]
+    root_cause: Algorithm not matched to data sensitivity class
+    failure: Algorithm not matched to data sensitivity class
+    evidence_mode: Suitability mapping documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+
+  - id: CRYPTO-A-07
+    pillar: CRYPTO-A
+    name: Library and implementation maturity
+    cwe: [CWE-327]
+    root_cause: Immature crypto library in use
+    failure: Immature crypto library in use
+    evidence_mode: Library maturity assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+
+  - id: CRYPTO-A-08
+    pillar: CRYPTO-A
+    name: Algorithm migration readiness
+    cwe: [CWE-327]
+    root_cause: No migration plan for algorithm retirement
+    failure: No migration plan for algorithm retirement
+    evidence_mode: Migration readiness documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-a
+
+  # ──────────── CRYPTO-B — Randomness and entropy ────────────
+  - id: CRYPTO-B-01
+    pillar: CRYPTO-B
+    name: CSPRNG usage
+    cwe: [CWE-338]
+    root_cause: Non-CSPRNG used for security-sensitive value
+    failure: Non-CSPRNG used for security-sensitive value
+    evidence_mode: CSPRNG usage verified in source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [predictable-random]
+
+  - id: CRYPTO-B-02
+    pillar: CRYPTO-B
+    name: Entropy-source quality
+    cwe: [CWE-330]
+    root_cause: Entropy source quality not verified
+    failure: Entropy source quality not verified
+    evidence_mode: Entropy source quality documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-03
+    pillar: CRYPTO-B
+    name: Seed unpredictability
+    cwe: [CWE-336]
+    root_cause: Seed is predictable
+    failure: Seed is predictable
+    evidence_mode: Seed unpredictability verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-04
+    pillar: CRYPTO-B
+    name: Seed lifecycle integrity
+    cwe: [CWE-337]
+    root_cause: Seed reused across restarts
+    failure: Seed reused across restarts
+    evidence_mode: Seed lifecycle documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-05
+    pillar: CRYPTO-B
+    name: Random value uniqueness
+    cwe: [CWE-330]
+    root_cause: Random values can collide
+    failure: Random values can collide
+    evidence_mode: Collision probability bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-06
+    pillar: CRYPTO-B
+    name: Randomness across concurrent workers
+    cwe: [CWE-330]
+    root_cause: Concurrent workers derive same random stream
+    failure: Concurrent workers derive same random stream
+    evidence_mode: Worker-random uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-07
+    pillar: CRYPTO-B
+    name: Startup entropy handling
+    cwe: [CWE-330]
+    root_cause: Insufficient entropy at process startup
+    failure: Insufficient entropy at process startup
+    evidence_mode: Startup entropy handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  - id: CRYPTO-B-08
+    pillar: CRYPTO-B
+    name: Randomness failure handling
+    cwe: [CWE-330]
+    root_cause: RNG failure silently falls back to weak source
+    failure: RNG failure silently falls back to weak source
+    evidence_mode: RNG failure handling tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-b
+
+  # ──────────── CRYPTO-C — Symmetric encryption ────────────
+  - id: CRYPTO-C-01
+    pillar: CRYPTO-C
+    name: Approved encryption mode
+    cwe: [CWE-327]
+    root_cause: Unapproved or weak mode used
+    failure: Unapproved or weak mode used
+    evidence_mode: Mode inventory validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  - id: CRYPTO-C-02
+    pillar: CRYPTO-C
+    name: Authenticated encryption enforcement
+    cwe: [CWE-327]
+    root_cause: Unauthenticated encryption used for protected data
+    failure: Unauthenticated encryption used for protected data
+    evidence_mode: AEAD mode enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+    maps_to_hypothesis: [missing-aead]
+
+  - id: CRYPTO-C-03
+    pillar: CRYPTO-C
+    name: Initialization-vector uniqueness
+    cwe: [CWE-329]
+    root_cause: IV reused across messages with same key
+    failure: IV reused across messages with same key
+    evidence_mode: IV uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  - id: CRYPTO-C-04
+    pillar: CRYPTO-C
+    name: Nonce uniqueness
+    cwe: [CWE-329]
+    root_cause: Nonce reused with same key
+    failure: Nonce reused with same key
+    evidence_mode: Nonce uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+    maps_to_hypothesis: [nonce-reuse]
+
+  - id: CRYPTO-C-05
+    pillar: CRYPTO-C
+    name: Key-to-algorithm compatibility
+    cwe: [CWE-326]
+    root_cause: Key size does not match algorithm requirements
+    failure: Key size does not match algorithm requirements
+    evidence_mode: Key size compatibility validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  - id: CRYPTO-C-06
+    pillar: CRYPTO-C
+    name: Ciphertext integrity verification
+    cwe: [CWE-347]
+    root_cause: Ciphertext integrity not verified before decryption
+    failure: Ciphertext integrity not verified before decryption
+    evidence_mode: Integrity verification before decryption
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  - id: CRYPTO-C-07
+    pillar: CRYPTO-C
+    name: Authentication-tag verification
+    cwe: [CWE-347]
+    root_cause: Authentication tag not verified
+    failure: Authentication tag not verified
+    evidence_mode: Tag verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  - id: CRYPTO-C-08
+    pillar: CRYPTO-C
+    name: Decryption failure integrity
+    cwe: [CWE-310]
+    root_cause: Decryption failure exposes partial plaintext
+    failure: Decryption failure exposes partial plaintext
+    evidence_mode: Decryption failure path tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-c
+
+  # ──────────── CRYPTO-D — Asymmetric cryptography ────────────
+  - id: CRYPTO-D-01
+    pillar: CRYPTO-D
+    name: Public/private key separation
+    cwe: [CWE-321]
+    root_cause: Public and private keys not separated by role
+    failure: Public and private keys not separated by role
+    evidence_mode: Key-role separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-02
+    pillar: CRYPTO-D
+    name: Key-pair correspondence
+    cwe: [CWE-347]
+    root_cause: Key-pair correspondence not verified
+    failure: Key-pair correspondence not verified
+    evidence_mode: Correspondence verified at setup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-03
+    pillar: CRYPTO-D
+    name: Key-size adequacy
+    cwe: [CWE-326]
+    root_cause: Key size inadequate
+    failure: Key size inadequate
+    evidence_mode: Key size validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-04
+    pillar: CRYPTO-D
+    name: Curve and parameter validation
+    cwe: [CWE-310]
+    root_cause: Curve or parameters not validated
+    failure: Curve or parameters not validated
+    evidence_mode: Parameter validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-05
+    pillar: CRYPTO-D
+    name: Secure key establishment
+    cwe: [CWE-310]
+    root_cause: Insecure key establishment protocol
+    failure: Insecure key establishment protocol
+    evidence_mode: Key establishment follows NIST SP 800-56
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-06
+    pillar: CRYPTO-D
+    name: Private-key operation protection
+    cwe: [CWE-320]
+    root_cause: Private-key ops performed in weak boundary
+    failure: Private-key ops performed in weak boundary
+    evidence_mode: Private-key op boundary enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-07
+    pillar: CRYPTO-D
+    name: Public-key authenticity
+    cwe: [CWE-295]
+    root_cause: Public-key authenticity not verified
+    failure: Public-key authenticity not verified
+    evidence_mode: Authenticity verified against trust anchor
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  - id: CRYPTO-D-08
+    pillar: CRYPTO-D
+    name: Asymmetric algorithm migration
+    cwe: [CWE-327]
+    root_cause: No migration path for retired asymmetric algo
+    failure: No migration path for retired asymmetric algo
+    evidence_mode: Migration path documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-d
+
+  # ──────────── CRYPTO-E — Hashing and integrity ────────────
+  - id: CRYPTO-E-01
+    pillar: CRYPTO-E
+    name: Cryptographic hash selection
+    cwe: [CWE-328]
+    root_cause: Weak hash selected for security use
+    failure: Weak hash selected for security use
+    evidence_mode: Hash choice validated per use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+    maps_to_hypothesis: [weak-hash]
+
+  - id: CRYPTO-E-02
+    pillar: CRYPTO-E
+    name: Collision-resistance requirements
+    cwe: [CWE-328]
+    root_cause: Hash used where collisions matter but lacks resistance
+    failure: Hash used where collisions matter but lacks resistance
+    evidence_mode: Collision requirements documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-03
+    pillar: CRYPTO-E
+    name: Preimage-resistance requirements
+    cwe: [CWE-328]
+    root_cause: Hash lacks preimage resistance for use case
+    failure: Hash lacks preimage resistance for use case
+    evidence_mode: Preimage requirements documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-04
+    pillar: CRYPTO-E
+    name: Password-hashing separation
+    cwe: [CWE-916]
+    root_cause: Password hashing uses general-purpose hash
+    failure: Password hashing uses general-purpose hash
+    evidence_mode: Password hashing uses approved PHF
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-05
+    pillar: CRYPTO-E
+    name: Hash comparison integrity
+    cwe: [CWE-208]
+    root_cause: Hash comparison non-constant-time
+    failure: Hash comparison non-constant-time
+    evidence_mode: Constant-time comparison enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-06
+    pillar: CRYPTO-E
+    name: Domain separation
+    cwe: [CWE-310]
+    root_cause: Domain separation missing in hash construction
+    failure: Domain separation missing in hash construction
+    evidence_mode: Domain separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-07
+    pillar: CRYPTO-E
+    name: Message authentication construction
+    cwe: [CWE-327]
+    root_cause: Ad-hoc MAC construction instead of HMAC/KMAC
+    failure: Ad-hoc MAC construction instead of HMAC/KMAC
+    evidence_mode: Approved MAC construction used
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  - id: CRYPTO-E-08
+    pillar: CRYPTO-E
+    name: Hash migration compatibility
+    cwe: [CWE-327]
+    root_cause: Hash migration path missing
+    failure: Hash migration path missing
+    evidence_mode: Hash migration documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-e
+
+  # ──────────── CRYPTO-F — KDF and password-based ────────────
+  - id: CRYPTO-F-01
+    pillar: CRYPTO-F
+    name: Approved KDF selection
+    cwe: [CWE-327]
+    root_cause: Non-approved KDF selected
+    failure: Non-approved KDF selected
+    evidence_mode: KDF choice validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-02
+    pillar: CRYPTO-F
+    name: Salt uniqueness
+    cwe: [CWE-759]
+    root_cause: Salt reused or absent
+    failure: Salt reused or absent
+    evidence_mode: Salt uniqueness verified per derivation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+    maps_to_hypothesis: [missing-salt]
+
+  - id: CRYPTO-F-03
+    pillar: CRYPTO-F
+    name: Work-factor adequacy
+    cwe: [CWE-916]
+    root_cause: Work factor below current OWASP recommendation
+    failure: Work factor below current OWASP recommendation
+    evidence_mode: Work factor measured against guidance
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-04
+    pillar: CRYPTO-F
+    name: Password-derived key separation
+    cwe: [CWE-320]
+    root_cause: Password-derived key reused across purposes
+    failure: Password-derived key reused across purposes
+    evidence_mode: Purpose separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-05
+    pillar: CRYPTO-F
+    name: Context-specific derivation
+    cwe: [CWE-310]
+    root_cause: KDF context info missing
+    failure: KDF context info missing
+    evidence_mode: KDF context info present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-06
+    pillar: CRYPTO-F
+    name: Output-length correctness
+    cwe: [CWE-310]
+    root_cause: KDF output length incorrect for consumer
+    failure: KDF output length incorrect for consumer
+    evidence_mode: Output length validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-07
+    pillar: CRYPTO-F
+    name: Parameter integrity
+    cwe: [CWE-345]
+    root_cause: KDF parameters attacker-controllable
+    failure: KDF parameters attacker-controllable
+    evidence_mode: KDF parameters integrity-sealed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  - id: CRYPTO-F-08
+    pillar: CRYPTO-F
+    name: KDF migration support
+    cwe: [CWE-327]
+    root_cause: KDF migration path missing
+    failure: KDF migration path missing
+    evidence_mode: KDF migration documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-f
+
+  # ──────────── CRYPTO-G — Digital signatures ────────────
+  - id: CRYPTO-G-01
+    pillar: CRYPTO-G
+    name: Signature algorithm selection
+    cwe: [CWE-327]
+    root_cause: Weak signature algorithm selected
+    failure: Weak signature algorithm selected
+    evidence_mode: Signature algorithm validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  - id: CRYPTO-G-02
+    pillar: CRYPTO-G
+    name: Signature verification enforcement
+    cwe: [CWE-347]
+    root_cause: Signature verification not enforced
+    failure: Signature verification not enforced
+    evidence_mode: Verification enforced before trust
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+    maps_to_hypothesis: [signature-not-verified]
+
+  - id: CRYPTO-G-03
+    pillar: CRYPTO-G
+    name: Signing-key identity verification
+    cwe: [CWE-347]
+    root_cause: Signing-key identity not verified
+    failure: Signing-key identity not verified
+    evidence_mode: Signer identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  - id: CRYPTO-G-04
+    pillar: CRYPTO-G
+    name: Signed-message canonicalization
+    cwe: [CWE-347]
+    root_cause: Signed message not canonicalized before signing
+    failure: Signed message not canonicalized before signing
+    evidence_mode: Canonicalization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  - id: CRYPTO-G-05
+    pillar: CRYPTO-G
+    name: Signature-context binding
+    cwe: [CWE-347]
+    root_cause: Signature not bound to usage context
+    failure: Signature not bound to usage context
+    evidence_mode: Context binding enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  - id: CRYPTO-G-06
+    pillar: CRYPTO-G
+    name: Signature algorithm downgrade resistance
+    cwe: [CWE-757]
+    root_cause: Signature verifier accepts weaker algorithm
+    failure: Signature verifier accepts weaker algorithm
+    evidence_mode: Algorithm allowlist enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+    maps_to_hypothesis: [sig-downgrade]
+
+  - id: CRYPTO-G-07
+    pillar: CRYPTO-G
+    name: Signature encoding validation
+    cwe: [CWE-347]
+    root_cause: Signature encoding not validated
+    failure: Signature encoding not validated
+    evidence_mode: Encoding validated strictly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  - id: CRYPTO-G-08
+    pillar: CRYPTO-G
+    name: Signature verification failure handling
+    cwe: [CWE-347]
+    root_cause: Verification failure does not stop protected op
+    failure: Verification failure does not stop protected op
+    evidence_mode: Failure path tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-g
+
+  # ──────────── CRYPTO-H — TLS and transport ────────────
+  - id: CRYPTO-H-01
+    pillar: CRYPTO-H
+    name: TLS version enforcement
+    cwe: [CWE-327]
+    root_cause: Legacy TLS versions enabled
+    failure: Legacy TLS versions enabled
+    evidence_mode: TLS version policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+    uses_capability: [testssl.sh]
+
+  - id: CRYPTO-H-02
+    pillar: CRYPTO-H
+    name: Cipher-suite configuration
+    cwe: [CWE-327]
+    root_cause: Weak cipher suites enabled
+    failure: Weak cipher suites enabled
+    evidence_mode: Cipher suite policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+    uses_capability: [testssl.sh]
+
+  - id: CRYPTO-H-03
+    pillar: CRYPTO-H
+    name: Certificate-chain validation
+    cwe: [CWE-295]
+    root_cause: Certificate chain not validated
+    failure: Certificate chain not validated
+    evidence_mode: Chain validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+    uses_capability: [nuclei]
+
+  - id: CRYPTO-H-04
+    pillar: CRYPTO-H
+    name: Hostname verification
+    cwe: [CWE-297]
+    root_cause: Hostname not verified against certificate
+    failure: Hostname not verified against certificate
+    evidence_mode: Hostname verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+    maps_to_hypothesis: [missing-hostname-check]
+
+  - id: CRYPTO-H-05
+    pillar: CRYPTO-H
+    name: Certificate expiration handling
+    cwe: [CWE-298]
+    root_cause: Expired certificates accepted
+    failure: Expired certificates accepted
+    evidence_mode: Expiration enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+
+  - id: CRYPTO-H-06
+    pillar: CRYPTO-H
+    name: Downgrade resistance
+    cwe: [CWE-757]
+    root_cause: Downgrade attack accepted
+    failure: Downgrade attack accepted
+    evidence_mode: Downgrade protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+
+  - id: CRYPTO-H-07
+    pillar: CRYPTO-H
+    name: Forward-secrecy properties
+    cwe: [CWE-327]
+    root_cause: No forward secrecy in cipher suite
+    failure: No forward secrecy in cipher suite
+    evidence_mode: Forward secrecy configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+
+  - id: CRYPTO-H-08
+    pillar: CRYPTO-H
+    name: Secure session resumption
+    cwe: [CWE-310]
+    root_cause: Session resumption insecure
+    failure: Session resumption insecure
+    evidence_mode: Resumption secured per RFC 8446
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-h
+
+  # ──────────── CRYPTO-I — Protocol construction ────────────
+  - id: CRYPTO-I-01
+    pillar: CRYPTO-I
+    name: Protocol state-machine integrity
+    cwe: [CWE-840]
+    root_cause: Protocol state machine accepts invalid transitions
+    failure: Protocol state machine accepts invalid transitions
+    evidence_mode: State machine validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-02
+    pillar: CRYPTO-I
+    name: Handshake transcript integrity
+    cwe: [CWE-345]
+    root_cause: Handshake transcript not authenticated
+    failure: Handshake transcript not authenticated
+    evidence_mode: Transcript binding enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-03
+    pillar: CRYPTO-I
+    name: Peer identity binding
+    cwe: [CWE-290]
+    root_cause: Peer identity not bound to session
+    failure: Peer identity not bound to session
+    evidence_mode: Peer binding enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-04
+    pillar: CRYPTO-I
+    name: Key confirmation
+    cwe: [CWE-345]
+    root_cause: Key confirmation missing
+    failure: Key confirmation missing
+    evidence_mode: Key confirmation step enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-05
+    pillar: CRYPTO-I
+    name: Message ordering integrity
+    cwe: [CWE-294]
+    root_cause: Message ordering not protected
+    failure: Message ordering not protected
+    evidence_mode: Message ordering enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-06
+    pillar: CRYPTO-I
+    name: Protocol downgrade resistance
+    cwe: [CWE-757]
+    root_cause: Protocol downgrade accepted
+    failure: Protocol downgrade accepted
+    evidence_mode: Downgrade protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-07
+    pillar: CRYPTO-I
+    name: Session-key separation
+    cwe: [CWE-310]
+    root_cause: Session keys reused across sessions
+    failure: Session keys reused across sessions
+    evidence_mode: Key separation enforced per session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  - id: CRYPTO-I-08
+    pillar: CRYPTO-I
+    name: Protocol failure-state integrity
+    cwe: [CWE-755]
+    root_cause: Protocol failure leaks sensitive state
+    failure: Protocol failure leaks sensitive state
+    evidence_mode: Failure state behaviour tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-i
+
+  # ──────────── CRYPTO-J — Nonce/IV discipline ────────────
+  - id: CRYPTO-J-01
+    pillar: CRYPTO-J
+    name: Nonce uniqueness per key
+    cwe: [CWE-329]
+    root_cause: Nonce reused with same key
+    failure: Nonce reused with same key
+    evidence_mode: Nonce uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+    maps_to_hypothesis: [nonce-reuse]
+
+  - id: CRYPTO-J-02
+    pillar: CRYPTO-J
+    name: IV construction correctness
+    cwe: [CWE-329]
+    root_cause: IV constructed incorrectly for mode
+    failure: IV constructed incorrectly for mode
+    evidence_mode: IV construction verified per mode
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-03
+    pillar: CRYPTO-J
+    name: Counter monotonicity
+    cwe: [CWE-329]
+    root_cause: Counter not monotonic
+    failure: Counter not monotonic
+    evidence_mode: Counter monotonicity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-04
+    pillar: CRYPTO-J
+    name: Counter persistence
+    cwe: [CWE-329]
+    root_cause: Counter not persisted across restarts
+    failure: Counter not persisted across restarts
+    evidence_mode: Counter persistence verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-05
+    pillar: CRYPTO-J
+    name: Concurrent nonce allocation
+    cwe: [CWE-329]
+    root_cause: Concurrent nonce allocation races
+    failure: Concurrent nonce allocation races
+    evidence_mode: Concurrent allocation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-06
+    pillar: CRYPTO-J
+    name: Crash-recovery uniqueness
+    cwe: [CWE-329]
+    root_cause: Crash recovery reuses nonces
+    failure: Crash recovery reuses nonces
+    evidence_mode: Recovery uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-07
+    pillar: CRYPTO-J
+    name: Message identifier binding
+    cwe: [CWE-294]
+    root_cause: Nonce not bound to message identifier
+    failure: Nonce not bound to message identifier
+    evidence_mode: Message binding enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  - id: CRYPTO-J-08
+    pillar: CRYPTO-J
+    name: Replay-state enforcement
+    cwe: [CWE-294]
+    root_cause: Replay protection state not enforced
+    failure: Replay protection state not enforced
+    evidence_mode: Replay state enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-j
+
+  # ──────────── CRYPTO-K — Padding/oracle resistance ────────────
+  - id: CRYPTO-K-01
+    pillar: CRYPTO-K
+    name: Padding-scheme suitability
+    cwe: [CWE-310]
+    root_cause: Padding scheme unsuitable for mode
+    failure: Padding scheme unsuitable for mode
+    evidence_mode: Padding suitability validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-02
+    pillar: CRYPTO-K
+    name: Padding validation integrity
+    cwe: [CWE-310]
+    root_cause: Padding validation observable
+    failure: Padding validation observable
+    evidence_mode: Padding validation opaque
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+    maps_to_hypothesis: [padding-oracle]
+
+  - id: CRYPTO-K-03
+    pillar: CRYPTO-K
+    name: Decryption error uniformity
+    cwe: [CWE-310]
+    root_cause: Decryption errors distinguish padding vs tag failure
+    failure: Decryption errors distinguish padding vs tag failure
+    evidence_mode: Decryption error uniformity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-04
+    pillar: CRYPTO-K
+    name: Timing leakage resistance
+    cwe: [CWE-208]
+    root_cause: Timing distinguishes secret state
+    failure: Timing distinguishes secret state
+    evidence_mode: Timing resistance measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-05
+    pillar: CRYPTO-K
+    name: Authentication-before-decryption enforcement
+    cwe: [CWE-347]
+    root_cause: Decryption performed before authentication
+    failure: Decryption performed before authentication
+    evidence_mode: Auth-before-decrypt enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-06
+    pillar: CRYPTO-K
+    name: Ciphertext format validation
+    cwe: [CWE-20]
+    root_cause: Ciphertext format not validated
+    failure: Ciphertext format not validated
+    evidence_mode: Format validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-07
+    pillar: CRYPTO-K
+    name: Malformed-input handling
+    cwe: [CWE-20]
+    root_cause: Malformed input yields distinguishable response
+    failure: Malformed input yields distinguishable response
+    evidence_mode: Malformed-input handling uniform
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  - id: CRYPTO-K-08
+    pillar: CRYPTO-K
+    name: Oracle-resistant failure behavior
+    cwe: [CWE-310]
+    root_cause: Failure behaviour creates cryptographic oracle
+    failure: Failure behaviour creates cryptographic oracle
+    evidence_mode: Oracle resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-k
+
+  # ──────────── CRYPTO-L — Key lifecycle ────────────
+  - id: CRYPTO-L-01
+    pillar: CRYPTO-L
+    name: Cryptoperiod enforcement
+    cwe: [CWE-324]
+    root_cause: Cryptoperiod exceeded
+    failure: Cryptoperiod exceeded
+    evidence_mode: Cryptoperiod policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-02
+    pillar: CRYPTO-L
+    name: Key-version compatibility
+    cwe: [CWE-310]
+    root_cause: Key version compatibility not supported
+    failure: Key version compatibility not supported
+    evidence_mode: Key-version compatibility tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-03
+    pillar: CRYPTO-L
+    name: Cryptographic key separation
+    cwe: [CWE-320]
+    root_cause: Key reused across incompatible purposes
+    failure: Key reused across incompatible purposes
+    evidence_mode: Key separation enforced per purpose
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-04
+    pillar: CRYPTO-L
+    name: Algorithm transition support
+    cwe: [CWE-327]
+    root_cause: Algorithm transition not supported
+    failure: Algorithm transition not supported
+    evidence_mode: Algorithm transition tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-05
+    pillar: CRYPTO-L
+    name: Key retirement correctness
+    cwe: [CWE-324]
+    root_cause: Retired key still usable for new operations
+    failure: Retired key still usable for new operations
+    evidence_mode: Retirement enforcement tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-06
+    pillar: CRYPTO-L
+    name: Historical ciphertext compatibility
+    cwe: [CWE-310]
+    root_cause: Historical ciphertext decryption breaks after rotation
+    failure: Historical ciphertext decryption breaks after rotation
+    evidence_mode: Historical compatibility tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-07
+    pillar: CRYPTO-L
+    name: Emergency cryptographic migration
+    cwe: [CWE-327]
+    root_cause: No emergency migration path
+    failure: No emergency migration path
+    evidence_mode: Emergency migration path documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  - id: CRYPTO-L-08
+    pillar: CRYPTO-L
+    name: Cryptographic configuration inventory
+    cwe: [CWE-310]
+    root_cause: Cryptographic configuration inventory missing
+    failure: Cryptographic configuration inventory missing
+    evidence_mode: Inventory maintained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-l
+
+  # ──────────── CRYPTO-M — Side-channel resistance ────────────
+  - id: CRYPTO-M-01
+    pillar: CRYPTO-M
+    name: Constant-time sensitive comparisons
+    cwe: [CWE-208]
+    root_cause: Sensitive comparison non-constant-time
+    failure: Sensitive comparison non-constant-time
+    evidence_mode: Constant-time comparison enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+    maps_to_hypothesis: [timing-leak]
+
+  - id: CRYPTO-M-02
+    pillar: CRYPTO-M
+    name: Secret-dependent timing resistance
+    cwe: [CWE-208]
+    root_cause: Secret-dependent timing observable
+    failure: Secret-dependent timing observable
+    evidence_mode: Secret-dependent timing bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-03
+    pillar: CRYPTO-M
+    name: Cache-side-channel awareness
+    cwe: [CWE-385]
+    root_cause: Cache side channel documented but not mitigated
+    failure: Cache side channel documented but not mitigated
+    evidence_mode: Cache mitigation evaluated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-04
+    pillar: CRYPTO-M
+    name: Power-analysis exposure
+    cwe: [CWE-1300]
+    root_cause: Power-analysis exposure not evaluated
+    failure: Power-analysis exposure not evaluated
+    evidence_mode: Power analysis exposure assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-05
+    pillar: CRYPTO-M
+    name: Electromagnetic leakage awareness
+    cwe: [CWE-1300]
+    root_cause: EM leakage not evaluated
+    failure: EM leakage not evaluated
+    evidence_mode: EM exposure assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-06
+    pillar: CRYPTO-M
+    name: Memory-access pattern leakage
+    cwe: [CWE-1259]
+    root_cause: Memory access pattern reveals secret
+    failure: Memory access pattern reveals secret
+    evidence_mode: Memory access pattern bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-07
+    pillar: CRYPTO-M
+    name: Fault-injection resistance
+    cwe: [CWE-1247]
+    root_cause: Fault injection accepted
+    failure: Fault injection accepted
+    evidence_mode: Fault-resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  - id: CRYPTO-M-08
+    pillar: CRYPTO-M
+    name: Side-channel mitigation verification
+    cwe: [CWE-208]
+    root_cause: Side-channel mitigation not verified
+    failure: Side-channel mitigation not verified
+    evidence_mode: Mitigation verified under controlled conditions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-m
+
+  # ──────────── CRYPTO-N — Hardware-backed ────────────
+  - id: CRYPTO-N-01
+    pillar: CRYPTO-N
+    name: HSM operation enforcement
+    cwe: [CWE-320]
+    root_cause: Operation falls back to software unexpectedly
+    failure: Operation falls back to software unexpectedly
+    evidence_mode: HSM enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-02
+    pillar: CRYPTO-N
+    name: Secure-element boundary integrity
+    cwe: [CWE-668]
+    root_cause: Secure-element boundary not enforced
+    failure: Secure-element boundary not enforced
+    evidence_mode: Boundary enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-03
+    pillar: CRYPTO-N
+    name: Hardware key isolation
+    cwe: [CWE-320]
+    root_cause: Hardware key leaves boundary
+    failure: Hardware key leaves boundary
+    evidence_mode: Key isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-04
+    pillar: CRYPTO-N
+    name: Cryptographic module configuration
+    cwe: [CWE-16]
+    root_cause: Module configuration non-approved
+    failure: Module configuration non-approved
+    evidence_mode: Module configuration validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-05
+    pillar: CRYPTO-N
+    name: Hardware-backed signing enforcement
+    cwe: [CWE-320]
+    root_cause: Hardware signing not enforced
+    failure: Hardware signing not enforced
+    evidence_mode: Hardware signing enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-06
+    pillar: CRYPTO-N
+    name: Key export restrictions
+    cwe: [CWE-320]
+    root_cause: Key export permitted
+    failure: Key export permitted
+    evidence_mode: Export restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  - id: CRYPTO-N-07
+    pillar: CRYPTO-N
+    name: Hardware failure handling
+    cwe: [CWE-636]
+    root_cause: Hardware failure fails open
+    failure: Hardware failure fails open
+    evidence_mode: Failure handling fails closed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+    maps_to_hypothesis: [hsm-fallback]
+
+  - id: CRYPTO-N-08
+    pillar: CRYPTO-N
+    name: Cryptographic module validation
+    cwe: [CWE-310]
+    root_cause: Module validation absent (CMVP/FIPS 140)
+    failure: Module validation absent (CMVP/FIPS 140)
+    evidence_mode: Validation certificate recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-n
+
+  # ──────────── CRYPTO-O — Post-quantum ────────────
+  - id: CRYPTO-O-01
+    pillar: CRYPTO-O
+    name: Quantum-vulnerable algorithm inventory
+    cwe: [CWE-327]
+    root_cause: Quantum-vulnerable algorithm inventory missing
+    failure: Quantum-vulnerable algorithm inventory missing
+    evidence_mode: Inventory captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+    maps_to_hypothesis: [pqc-migration-gap]
+
+  - id: CRYPTO-O-02
+    pillar: CRYPTO-O
+    name: Long-term confidentiality assessment
+    cwe: [CWE-327]
+    root_cause: Long-term confidentiality requirement not assessed
+    failure: Long-term confidentiality requirement not assessed
+    evidence_mode: Confidentiality horizon assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-03
+    pillar: CRYPTO-O
+    name: Harvest-now-decrypt-later exposure
+    cwe: [CWE-327]
+    root_cause: HNDL exposure not assessed
+    failure: HNDL exposure not assessed
+    evidence_mode: HNDL exposure assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-04
+    pillar: CRYPTO-O
+    name: ML-KEM implementation verification
+    cwe: [CWE-310]
+    root_cause: ML-KEM implementation not verified via test vectors
+    failure: ML-KEM implementation not verified via test vectors
+    evidence_mode: FIPS 203 KATs run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-05
+    pillar: CRYPTO-O
+    name: ML-DSA implementation verification
+    cwe: [CWE-310]
+    root_cause: ML-DSA implementation not verified via test vectors
+    failure: ML-DSA implementation not verified via test vectors
+    evidence_mode: FIPS 204 KATs run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-06
+    pillar: CRYPTO-O
+    name: SLH-DSA implementation verification
+    cwe: [CWE-310]
+    root_cause: SLH-DSA implementation not verified via test vectors
+    failure: SLH-DSA implementation not verified via test vectors
+    evidence_mode: FIPS 205 KATs run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-07
+    pillar: CRYPTO-O
+    name: Hybrid cryptographic negotiation
+    cwe: [CWE-327]
+    root_cause: Hybrid negotiation absent or weak
+    failure: Hybrid negotiation absent or weak
+    evidence_mode: Hybrid negotiation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  - id: CRYPTO-O-08
+    pillar: CRYPTO-O
+    name: Post-quantum migration compatibility
+    cwe: [CWE-327]
+    root_cause: PQC migration breaks backward compatibility
+    failure: PQC migration breaks backward compatibility
+    evidence_mode: Migration compatibility tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-o
+
+  # ──────────── CRYPTO-P — Assurance and testing ────────────
+  - id: CRYPTO-P-01
+    pillar: CRYPTO-P
+    name: Cryptographic test-vector verification
+    cwe: [CWE-310]
+    root_cause: Test vectors not verified against implementation
+    failure: Test vectors not verified against implementation
+    evidence_mode: Test vector runs recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+
+  - id: CRYPTO-P-02
+    pillar: CRYPTO-P
+    name: Known-answer testing
+    cwe: [CWE-310]
+    root_cause: Known-answer tests not run
+    failure: Known-answer tests not run
+    evidence_mode: KAT pipeline runs on build
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+
+  - id: CRYPTO-P-03
+    pillar: CRYPTO-P
+    name: Negative-test coverage
+    cwe: [CWE-310]
+    root_cause: Negative cryptographic tests absent
+    failure: Negative cryptographic tests absent
+    evidence_mode: Negative tests present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+
+  - id: CRYPTO-P-04
+    pillar: CRYPTO-P
+    name: Cryptographic implementation validation
+    cwe: [CWE-310]
+    root_cause: Implementation not validated by CAVP
+    failure: Implementation not validated by CAVP
+    evidence_mode: CAVP record captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+
+  - id: CRYPTO-P-05
+    pillar: CRYPTO-P
+    name: Configuration compliance
+    cwe: [CWE-310]
+    root_cause: Configuration not compliance-verified
+    failure: Configuration not compliance-verified
+    evidence_mode: Compliance baseline recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+    uses_capability: [nuclei]
+
+  - id: CRYPTO-P-06
+    pillar: CRYPTO-P
+    name: Cryptographic regression testing
+    cwe: [CWE-310]
+    root_cause: Cryptographic regression tests missing
+    failure: Cryptographic regression tests missing
+    evidence_mode: Regression tests run on upgrade
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+    maps_to_hypothesis: [crypto-library-regression]
+
+  - id: CRYPTO-P-07
+    pillar: CRYPTO-P
+    name: Algorithm and library inventory
+    cwe: [CWE-310]
+    root_cause: Algorithm/library inventory missing
+    failure: Algorithm/library inventory missing
+    evidence_mode: Inventory maintained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p
+    uses_capability: [reaStudio]
+
+  - id: CRYPTO-P-08
+    pillar: CRYPTO-P
+    name: Security assurance evidence
+    cwe: [CWE-310]
+    root_cause: Assurance evidence not retained
+    failure: Assurance evidence not retained
+    evidence_mode: Assurance evidence retained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#crypto-p

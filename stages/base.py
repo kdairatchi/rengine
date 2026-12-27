@@ -75,13 +75,28 @@ class NetOptions:
     probe_scheme: str | None = None
 
 
-ALL_TARGETS: frozenset[str] = frozenset(t.value for t in TargetType)
+# The default `applies_to` for stages that work on every network-reachable target.
+# Explicitly enumerated (NOT `frozenset(t.value for t in TargetType)`) so adding a
+# new TargetType member — BINARY, APK, …  — does NOT auto-flow into every existing
+# stage. Artifact-centric stages opt in via ARTIFACT_TARGETS instead.
+ALL_TARGETS: frozenset[str] = frozenset(
+    {
+        TargetType.DOMAIN.value,
+        TargetType.IP.value,
+        TargetType.IP_RANGE.value,
+        TargetType.ASN.value,
+        TargetType.URL.value,
+    }
+)
 IP_TARGETS: frozenset[str] = frozenset(
     {TargetType.IP.value, TargetType.IP_RANGE.value, TargetType.ASN.value}
 )
 DOMAIN_TARGETS: frozenset[str] = frozenset({TargetType.DOMAIN.value})
 RANGE_TARGETS: frozenset[str] = frozenset(
     {TargetType.IP_RANGE.value, TargetType.ASN.value}
+)
+ARTIFACT_TARGETS: frozenset[str] = frozenset(
+    {TargetType.BINARY.value, TargetType.APK.value}
 )
 
 

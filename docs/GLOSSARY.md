@@ -1,0 +1,56 @@
+# Glossary
+
+Terms used across the fork. Kept to canonical vocabulary — no synonyms, no implementation detail.
+
+## A
+
+- **Artifact** — a stored file that a scan analyzes end-to-end as one unit. A binary, an APK, a firmware image, an installer. Everything in `SurfaceDimension.ARTIFACTS` is an artifact. A URL fetched in passing is not an artifact.
+- **ArtifactKind** — the discriminator on an `Artifact`: `ELF | PE | MACHO | MACHO_UNIVERSAL | DYLD_CACHE | APK | UNKNOWN`. Later tickets add `INSTALLER`, firmware variants. Set by the `SubtypeDetector` on ingest; updatable on re-detect; never user-editable.
+- **ArtifactProvider** — an adapter that `.supports(kind) -> bool` and `.run(blob, scan_ctx) -> Iterable[Finding]`. Keyed into ticket 11's capability catalog. Providers don't know about each other; the `artifact_analysis` stage dispatches to all providers that `.supports` the blob's kind.
+
+## B
+
+- **Binary** — the SQLModel row holding an artifact's metadata (kind, arch, sha256, size, has-debug-info, is-stripped, slices for universal binaries). The blob itself lives at `scan_media/binaries/<sha256>/blob` (see ADR-0003).
+- **BinarySource** — a link from a `Binary` to its upstream (source repo, release download, installer, APK store, mirror, vendor site). Zero-or-more per Binary; auto-detected from strings/manifest or operator-attached. Ticket 33.
+- **BinarySourceKind** — the discriminator on a `BinarySource`: `source_repo | release_binary | installer | apk_store | mirror | vendor_site`. `UI_CHIP_KINDS` lists them in display order; absent kinds render as greyed chips.
+- **BinaryTargetLink** — many-to-many edge between `Binary` and `Target`. Re-ingesting the same bytes under a new target produces one new link, no new blob.
+
+## C
+
+- **Capability** — one wrapped tool command, keyed in the capability catalog (ticket 11). Each of the 388 generated rea/zword MCP wrappers is one Capability. An `ArtifactProvider` registers itself by Capability name.
+- **CapabilityRerun** — an `InvestigationPlan` of kind `CAPABILITY_RERUN` that re-invokes a named capability wrapper against the finding's `Binary` blob (or a comparison blob). Executes through `app.tasks.capability_rerun.run_plan`. Ladder outcome (MATCHES_ORIGINAL / CONTRADICTS_ORIGINAL / INCONCLUSIVE) is written to `plan.result`. Ticket 19 + 19b.
+
+## F
+
+- **Family** — one of the 28 top-level research categories in the fork's taxonomy (AUTH, AUTHZ, BINARY, MOBILE, CRYPTO, …). See `shared/definitions/taxonomy/families.yaml` for the canonical list. Each Family owns a set of Pillars, each Pillar owns a set of Requirements.
+
+## I
+
+- **IngestedBlob** — the return of `Ingestor.ingest(source)`: `(path, sha256, origin, size, declared_hint)`. Purely transport — the real artifact-level identity is the `Binary` row that gets created from it.
+- **Ingestor** — the `.ingest(source) -> IngestedBlob` protocol. Adapters: `FileUploadIngestor`, `LocalPathIngestor`, `URLIngestor`. Adapters are not swappable at runtime; one is picked by the ingest-request shape.
+- **InvestigateTask** — one node in the Investigate planner's plan graph (ticket 18). A task has a role hint, a tool subset, a dep set, and a verdict slot. Workers execute one task at a time in isolated context.
+
+## K
+
+- **Kind** — synonym for `ArtifactKind`. Used in the UI and query language (`type:binary kind:pe`) where the narrower term reads better.
+
+## P
+
+- **Pillar** — a group of related Requirements inside a Family. Codes like `BINARY-A` or `AUTH-C`. 16 pillars per family. See `shared/services/taxonomy/loader.py` for the parser; `shared/definitions/taxonomy/*.yaml` for the data.
+
+## R
+
+- **RerunEvidenceLadder** — the classification a `CapabilityRerun` returns for its originating finding: `MATCHES_ORIGINAL` (rerun confirms the finding), `CONTRADICTS_ORIGINAL` (false-positive candidate), `INCONCLUSIVE` (markers didn't resolve). Decided from the subprocess stdout via a mutually-exclusive marker set keyed on the original finding's `template_id`. Stored on `InvestigationPlan.result`.
+- **Requirement** — a single security invariant with a stable ID (e.g. `BINARY-A-07`, `MOBILE-H-03`), carrying CWE refs, MASVS refs, root-cause, failure mode, evidence mode, impact, hypothesis mappings, and capability hints. The leaf of the Family → Pillar → Requirement tree.
+- **RequirementID** — the canonical string form of a Requirement: `<FAMILY>-<PILLAR_LETTER>-<NN>`. Immutable once published. Enforced by regex `^[A-Z]+-[A-Z]-\d{2}$`.
+- **RootCauseHash** — a scanner-agnostic hash on `Vulnerability` that collapses "same vuln pattern, different host" into one triageable group. Inputs: `template_id` + sorted `requirement_ids` + scanner-normalised evidence slice. See ticket 20.
+
+## S
+
+- **SubtypeDetector** — the `.detect(blob) -> SubtypeResult(kind, arch, confidence, reasons)` protocol. Default adapter: `rea audit-release-exposure`. Fallback: `libmagic` + magic-byte table. `kind=UNKNOWN` is a valid result, not an error.
+- **SurfaceDimension** — the output dimension a scan produces. Adding `ARTIFACTS` in ticket 12 so a binary-target scan has somewhere to deposit the blob + its derived evidence bundles.
+
+## T
+
+- **TargetType** — the kind of thing a target *is*: `DOMAIN | IP | IP_RANGE | ASN | URL | BINARY | APK`. Enum members, not strings. The first five are network-reachable; the last two are artifact-centric. See the `applies_to` note in `stages/base.py` for how stages opt in to each category.
+- **TaxonomyRegistry** — the in-memory indexed view of the 28 Family YAMLs. One singleton loaded from `shared/services/taxonomy/loader.py:registry()`. Exposes lookups by Requirement ID, Family, Pillar, CWE, and MASVS ref.

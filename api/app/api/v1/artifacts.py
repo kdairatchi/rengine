@@ -1,0 +1,331 @@
+"""POST /artifacts/ingest — three ingest modes:
+
+1. multipart file upload: `file=@local.bin`
+2. local-path (operator passes an absolute path reNgine can read)
+3. URL (one-shot download with optional per-request headers)
+
+All three return the same `ArtifactIngestResponse` shape. Idempotent: posting
+the same bytes under the same target returns the existing Binary + Link.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import CurrentUser
+from app.core.database import get_session
+from app.services.artifact import ArtifactService, IngestResult
+from app.services.binary_source_service import BinarySourceService
+from shared.definitions.artifacts import ArtifactKind
+from shared.definitions.retention import MEDIA_ROOT
+from shared.models.binary_source import (
+    BinarySourceConfidence,
+    BinarySourceKind,
+    BinarySourceProvider,
+)
+from shared.services.artifact_ingest.base import IngestFailure
+
+router = APIRouter(prefix="/artifacts", tags=["artifacts"])
+
+
+def get_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ArtifactService:
+    return ArtifactService(session, MEDIA_ROOT)
+
+
+def get_source_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinarySourceService:
+    return BinarySourceService(session)
+
+
+class ArtifactIngestResponse(BaseModel):
+    binary_id: uuid.UUID
+    link_id: uuid.UUID
+    sha256: str
+    kind: ArtifactKind
+    arch: str
+    size_bytes: int
+    was_new_blob: bool
+    was_new_link: bool
+    link_count: int = Field(
+        description="How many targets this blob is linked to right now (dedup signal)."
+    )
+
+
+class LocalPathIngestRequest(BaseModel):
+    target_id: uuid.UUID
+    local_path: str = Field(min_length=1, max_length=4096)
+
+
+class URLIngestRequest(BaseModel):
+    target_id: uuid.UUID
+    url: str = Field(min_length=1, max_length=4096)
+    headers: dict[str, str] | None = None
+
+
+async def _to_response(
+    result: IngestResult,
+    service: ArtifactService,
+) -> ArtifactIngestResponse:
+    link_count = len(await service.targets_for_binary(result.binary.id))
+    return ArtifactIngestResponse(
+        binary_id=result.binary.id,
+        link_id=result.link.id,
+        sha256=result.binary.sha256,
+        kind=ArtifactKind(result.binary.kind),
+        arch=result.binary.arch,
+        size_bytes=result.binary.size_bytes,
+        was_new_blob=result.was_new_blob,
+        was_new_link=result.was_new_link,
+        link_count=link_count,
+    )
+
+
+@router.post(
+    "/ingest/upload",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_upload(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    file: Annotated[UploadFile, File()],
+    target_id: Annotated[uuid.UUID, Form()],
+):
+    """Stream a multipart upload into content-addressed storage."""
+    try:
+        result = await service.ingest_upload(
+            file.file,
+            target_id,
+            file.filename or "upload",
+        )
+    except IngestFailure as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if exc.code.value == "binary.oversize"
+            else status.HTTP_400_BAD_REQUEST,
+            detail={"reason": exc.code.value, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+@router.post(
+    "/ingest/path",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_local_path(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    body: LocalPathIngestRequest,
+):
+    """Ingest a binary already on reNgine's local filesystem."""
+    try:
+        result = await service.ingest_local_path(
+            Path(body.local_path), body.target_id
+        )
+    except IngestFailure as exc:
+        code = exc.code.value
+        http_status = (
+            status.HTTP_404_NOT_FOUND
+            if code == "binary.path_not_found"
+            else status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if code == "binary.oversize"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": code, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+@router.post(
+    "/ingest/url",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_url(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    body: URLIngestRequest,
+):
+    """One-shot download via URL; headers (if given) are not persisted."""
+    try:
+        result = await service.ingest_url(
+            body.url, body.target_id, body.headers
+        )
+    except IngestFailure as exc:
+        code = exc.code.value
+        http_status = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if code == "binary.oversize"
+            else status.HTTP_502_BAD_GATEWAY
+            if code == "binary.fetch_failed"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": code, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+@router.get(
+    "/by-target/{target_id}",
+    response_model=list[dict],
+)
+async def list_binaries_for_target(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    target_id: uuid.UUID,
+):
+    """All binaries linked to this target."""
+    rows = await service.binaries_for_target(target_id)
+    return [
+        {
+            "id": str(b.id),
+            "sha256": b.sha256,
+            "kind": b.kind,
+            "arch": b.arch,
+            "original_filename": b.original_filename,
+            "size_bytes": b.size_bytes,
+            "first_seen": b.first_seen.isoformat(),
+            "last_seen": b.last_seen.isoformat(),
+        }
+        for b in rows
+    ]
+
+
+# ---------- ticket 33: binary source + release links ----------
+
+
+class BinarySourceAttachRequest(BaseModel):
+    kind: BinarySourceKind
+    provider: BinarySourceProvider
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class BinarySourceOut(BaseModel):
+    kind: str
+    provider: str
+    url: str
+    confidence: str
+    added_by: str | None
+    added_at: str
+
+
+class BinarySourceChipOut(BaseModel):
+    kind: str
+    present: bool
+    url: str | None
+    provider: str | None
+    confidence: str | None
+
+
+async def _get_binary_by_sha(
+    service: ArtifactService, sha256: str
+) -> uuid.UUID | None:
+    """Resolve a sha256 to binary_id without exposing the Binary row shape."""
+    from shared.models.binary import Binary as _Binary  # noqa: PLC0415
+
+    row = (
+        await service.session.execute(
+            __import__("sqlalchemy", fromlist=["select"])
+            .select(_Binary)
+            .where(_Binary.sha256 == sha256)
+        )
+    ).scalar_one_or_none()
+    return row.id if row else None
+
+
+@router.post(
+    "/binary/{sha256}/sources",
+    response_model=BinarySourceOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def attach_binary_source(
+    _current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    sha256: str,
+    body: BinarySourceAttachRequest,
+):
+    """Operator attaches a source/release link to a Binary.
+
+    Rows added via this route are marked `operator_verified` so they
+    win over auto-detected rows of the same kind in the UI-chip view.
+    """
+    binary_id = await _get_binary_by_sha(artifact_service, sha256)
+    if binary_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "binary.not_found", "sha256": sha256},
+        )
+    row = await source_service.attach(
+        binary_id=binary_id,
+        kind=body.kind,
+        provider=body.provider,
+        url=body.url,
+        confidence=BinarySourceConfidence.OPERATOR_VERIFIED,
+        added_by=_current_user.email if hasattr(_current_user, "email") else None,
+    )
+    await source_service.session.commit()
+    return BinarySourceOut(
+        kind=row.kind,
+        provider=row.provider,
+        url=row.url,
+        confidence=row.confidence,
+        added_by=row.added_by,
+        added_at=row.added_at.isoformat(),
+    )
+
+
+@router.get(
+    "/binary/{sha256}/sources",
+    response_model=list[BinarySourceChipOut],
+)
+async def list_binary_source_chips(
+    _current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    sha256: str,
+):
+    """UI chip view: one chip per `UI_CHIP_KINDS`, each absent-aware.
+
+    Absent kinds return `present=False` + `url=None` so the UI knows
+    to render a greyed-out chip titled "no source URL recorded".
+    """
+    binary_id = await _get_binary_by_sha(artifact_service, sha256)
+    if binary_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "binary.not_found", "sha256": sha256},
+        )
+    chips = await source_service.ui_chips(binary_id)
+    return [
+        BinarySourceChipOut(
+            kind=c.kind,
+            present=c.present,
+            url=c.url,
+            provider=c.provider,
+            confidence=c.confidence,
+        )
+        for c in chips
+    ]

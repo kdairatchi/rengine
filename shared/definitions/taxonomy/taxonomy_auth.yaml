@@ -1,0 +1,642 @@
+# Ars0n Custom Research — AUTH Taxonomy (Authentication subsystem)
+#
+# This file is the INDEX layer: 48 numbered requirements across 8 architectural
+# pillars (AUTH-A..AUTH-H). Each entry is a STATEMENT of what must hold, with
+# the CWE it maps to when it fails, the observable evidence that distinguishes
+# a real weakness from expected behaviour, and a pointer to the ACTIONABLE
+# layer where the test lives.
+#
+# Actions live in `hypothesis_catalog.yaml` (and in `registry.yaml` for tool
+# bindings). This file does NOT reimplement controls; it maps.
+#
+# Build-on-top rule:
+#   - No new scanner, no new MCP server, no new DB.
+#   - `maps_to_hypothesis` points at ids already in hypothesis_catalog.yaml.
+#   - `uses_capability` names existing Ars0n / rs0n-knowledge / cheatsheet
+#     resources that support the assessment.
+#   - `cheatsheet_anchor` points at cheatsheets/CHAINMAP-AUTH-GOLD.md for
+#     the human-readable gold standard.
+#
+# Each entry shape (all optional except id, pillar, name):
+#   id                   — AUTH-{pillar}-{NN}, stable
+#   pillar               — AUTH-A..AUTH-H
+#   name                 — short label
+#   method               — assessment method, one sentence
+#   cwe                  — [CWE-N, ...]
+#   root_cause           — root-cause mechanism in one phrase
+#   applicable_to        — authenticators this applies to
+#   failure              — failure condition in one sentence
+#   evidence_mode        — the observation that distinguishes a weakness
+#                          from expected behaviour
+#   impact               — what the operator can claim if PROVEN
+#   maps_to_hypothesis   — ids in hypothesis_catalog.yaml (empty list =
+#                          hypothesis not yet written; action-layer gap)
+#   uses_capability      — existing resources that support the test
+#   cheatsheet_anchor    — pointer into CHAINMAP-AUTH-GOLD.md
+#   relationships        — cross-family IDs this interacts with
+#
+# Sources: NIST SP 800-63B-4, OWASP ASVS 5.0, OWASP Authentication Cheat
+# Sheet, MITRE CWE. The AUTH identifiers are our own namespace.
+
+version: 1
+family: AUTH
+family_name: Authentication and MFA
+source_authorities:
+  - NIST SP 800-63B-4
+  - OWASP ASVS 5.0
+  - OWASP Authentication Cheat Sheet
+  - OWASP MFA Cheat Sheet
+  - MITRE CWE
+  - PortSwigger Authentication Academy
+
+pillars:
+  - id: AUTH-A
+    name: Challenge generation
+    objective: Ensure authentication secrets are unpredictable, appropriately protected and generated for their intended security context.
+  - id: AUTH-B
+    name: Challenge binding
+    objective: Ensure verification applies only to its intended identity, session and purpose.
+  - id: AUTH-C
+    name: Challenge lifecycle
+    objective: Ensure challenges remain valid only under the intended lifecycle rules.
+  - id: AUTH-D
+    name: Verification integrity
+    objective: Ensure the actual authentication decision is enforced by trusted backend logic.
+  - id: AUTH-E
+    name: Abuse prevention
+    objective: Protect authentication endpoints against excessive attempts, issuance and resource consumption.
+  - id: AUTH-F
+    name: Session lifecycle
+    objective: Ensure session privileges accurately reflect completed authentication.
+  - id: AUTH-G
+    name: Recovery and devices
+    objective: Prevent recovery and authenticator management from weakening established authentication assurance.
+  - id: AUTH-H
+    name: Architecture consistency
+    objective: Ensure authentication guarantees survive boundaries between clients, services and infrastructure.
+
+requirements:
+
+  # ───────────────── AUTH-A : Challenge generation ─────────────────
+
+  - id: AUTH-A-01
+    pillar: AUTH-A
+    name: Secure randomness
+    method: Random-number generation assessment
+    cwe: [CWE-338, CWE-330]
+    root_cause: Non-cryptographic or predictable randomness
+    applicable_to: [otp, recovery_codes, verification_tokens]
+    failure: Generated secrets are insufficiently unpredictable
+    evidence_mode: Generator implementation and reproducible predictability in a controlled environment
+    impact: Reduced authentication-secret security
+    maps_to_hypothesis: []
+    uses_capability: [rs0n-knowledge:search_techniques, code_review]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1.2
+    relationships: [SECRETS, CRYPTO]
+
+  - id: AUTH-A-02
+    pillar: AUTH-A
+    name: Sufficient entropy
+    method: Secret-space and entropy analysis
+    cwe: [CWE-331]
+    root_cause: Insufficient effective randomness
+    applicable_to: [otp, pin, backup_codes, recovery_tokens]
+    failure: Effective search space is smaller than intended
+    evidence_mode: Documented generation scheme and entropy analysis
+    impact: Increased probability of unauthorized verification
+    maps_to_hypothesis: []
+    uses_capability: [rs0n-knowledge:get_methodology, code_review]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1.2
+    note: A six-digit decimal OTP has ~19.93 bits max entropy; not inherently a vulnerability without failing compensating controls (A03/C01/C02/E01).
+
+  - id: AUTH-A-03
+    pillar: AUTH-A
+    name: Challenge uniqueness
+    cwe: [CWE-340, CWE-287]
+    root_cause: Challenge records collide or are incorrectly associated
+    failure: Verification state attributed to the wrong challenge
+    evidence_mode: Two concurrent challenges sharing identity in backend state
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1.3
+
+  - id: AUTH-A-04
+    pillar: AUTH-A
+    name: Protected storage
+    cwe: [CWE-312, CWE-522]
+    root_cause: Authentication secrets inadequately protected at rest
+    failure: Plaintext or recoverable secrets in persistent storage
+    evidence_mode: DB column or on-disk fixture holding raw OTP/recovery material
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1
+
+  - id: AUTH-A-05
+    pillar: AUTH-A
+    name: Confidential delivery
+    cwe: [CWE-319, CWE-200]
+    root_cause: Verification secret exposed through an insecure delivery path
+    failure: Secret travels over cleartext channel OR appears in URL / referer / third-party beacon
+    evidence_mode: Captured network trace showing the secret in transit or in a side channel
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1
+
+  - id: AUTH-A-06
+    pillar: AUTH-A
+    name: No sensitive logging
+    cwe: [CWE-532]
+    root_cause: Secrets enter logs, traces or analytics
+    failure: OTP/recovery secret appears in a log record, debug sink, or analytics event
+    evidence_mode: Log/trace sample containing the generated secret from a controlled fixture
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1
+    relationships: [SECRETS, DATA]
+
+  - id: AUTH-A-07
+    pillar: AUTH-A
+    name: No secret in generation response
+    cwe: [CWE-200, CWE-209]
+    root_cause: Generated verification secret disclosed in the API response that issued it
+    applicable_to: [otp, email_verification_token, sms_code, password_reset_token]
+    failure: Issuance endpoint response body, headers, or error trace contains the generated secret
+    evidence_mode: Captured response from POST /request-otp (or equivalent) contains the OTP value in JSON, header, redirect URL, or stack trace
+    maps_to_hypothesis: []
+    uses_capability: [caido, kcaido, rs0n-knowledge:search_techniques]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p1.7
+    relationships: [DATA, SECRETS]
+    source_note: Lostsec OTP bypass guide (infosecwriteups 2024). Distinct from A-05 (confidential delivery over channel) and A-06 (no sensitive logging) — the disclosure channel here is the HTTP response to the generation request itself. Ubiquitous in dev/debug builds that leak into production.
+
+  # ───────────────── AUTH-B : Challenge binding ─────────────────
+
+  - id: AUTH-B-01
+    pillar: AUTH-B
+    name: Account binding
+    cwe: [CWE-287, CWE-639]
+    root_cause: Verification associated with wrong identity
+    failure: Challenge issued for A verifies as B
+    evidence_mode: Owned-account A/B pair; A's OTP accepted when submitted against B
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+    relationships: [AUTHZ]
+
+  - id: AUTH-B-02
+    pillar: AUTH-B
+    name: Session binding
+    cwe: [CWE-287, CWE-345]
+    root_cause: Verification state crosses sessions
+    failure: Challenge solved in session X completes an auth flow in session Y
+    evidence_mode: Two concurrent sessions, solve-in-one, success-in-other
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+
+  - id: AUTH-B-03
+    pillar: AUTH-B
+    name: Destination binding
+    cwe: [CWE-287]
+    root_cause: Verification destination and account state disagree
+    failure: Challenge delivered to destination D verifies for an account that does not own D
+    evidence_mode: Owned destination receives a challenge issued for someone else's account
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+
+  - id: AUTH-B-04
+    pillar: AUTH-B
+    name: Purpose binding
+    cwe: [CWE-287, CWE-841]
+    root_cause: Verification proof accepted for unrelated operation
+    failure: Email-verification token accepted as MFA, or recovery proof accepted for login
+    evidence_mode: Challenge issued for purpose P1 accepted at operation requiring purpose P2
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+    relationships: [AUTHZ, LOGIC]
+
+  - id: AUTH-B-05
+    pillar: AUTH-B
+    name: Transaction binding
+    cwe: [CWE-345, CWE-367]
+    root_cause: Verified transaction differs from committed transaction
+    failure: User sees TX A, verifier binds TX A, server commits TX B
+    evidence_mode: Signed transaction's displayed fields differ from server-side committed fields
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+
+  - id: AUTH-B-06
+    pillar: AUTH-B
+    name: Tenant binding
+    cwe: [CWE-862, CWE-639]
+    root_cause: Verification state crosses organization boundaries
+    failure: Challenge valid in tenant T1 completes an operation in tenant T2
+    evidence_mode: Two owned tenants, verification solved in one, accepted in the other
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p2
+    relationships: [AUTHZ]
+
+  # ───────────────── AUTH-C : Challenge lifecycle ─────────────────
+
+  - id: AUTH-C-01
+    pillar: AUTH-C
+    name: Expiration
+    cwe: [CWE-287, CWE-1463]
+    root_cause: Verification remains valid beyond its configured lifetime
+    failure: OTP or reset token accepted after documented TTL
+    evidence_mode: Captured timestamp of issuance + successful verification past TTL
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+
+  - id: AUTH-C-02
+    pillar: AUTH-C
+    name: Single use
+    cwe: [CWE-294]
+    root_cause: Consumed challenge remains usable
+    failure: Same OTP/token accepted twice
+    evidence_mode: Two successful verifications of the same challenge in a bounded test
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+    relationships: [CONCUR]
+
+  - id: AUTH-C-03
+    pillar: AUTH-C
+    name: Replay resistance
+    cwe: [CWE-294]
+    root_cause: Previously accepted authentication proof is accepted again
+    failure: Captured auth proof replayed produces a new authenticated state
+    evidence_mode: Replayed request succeeds; backend session count increments
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+
+  - id: AUTH-C-04
+    pillar: AUTH-C
+    name: Resend semantics
+    cwe: [CWE-841, CWE-287]
+    root_cause: Superseded challenges violate documented invalidation rules
+    failure: Resending issues a new challenge AND leaves the old one valid
+    evidence_mode: Captured both challenges; both verify successfully after resend
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+
+  - id: AUTH-C-05
+    pillar: AUTH-C
+    name: Cancellation
+    cwe: [CWE-841]
+    root_cause: Cancelled verification remains active
+    failure: Flow abandonment leaves backend challenge state consumable
+    evidence_mode: Cancelled challenge still verifies against the backend
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+
+  - id: AUTH-C-06
+    pillar: AUTH-C
+    name: Atomic consumption
+    cwe: [CWE-362, CWE-367]
+    root_cause: Concurrent verification produces inconsistent consumption state
+    failure: One challenge produces multiple authentication grants under concurrency
+    evidence_mode: Bounded concurrency test; single challenge → multiple authenticated sessions
+    maps_to_hypothesis: [race-condition-generic]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p3
+    relationships: [CONCUR]
+
+  - id: AUTH-C-07
+    pillar: AUTH-C
+    name: Cross-account verify atomicity
+    cwe: [CWE-362, CWE-367, CWE-287]
+    root_cause: Concurrent verifications across different accounts corrupt per-account challenge state
+    applicable_to: [otp, mfa_challenge, email_verification_token]
+    failure: Parallel verify requests for account A and account B cause B's OTP to authenticate A's session (or vice versa)
+    evidence_mode: Two owned accounts; simultaneous POST /verify-otp races where the second request's account id sees the first request's verified state
+    maps_to_hypothesis: [race-condition-generic]
+    uses_capability: [caido, kcaido, rs0n-knowledge:search_techniques]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4.8
+    relationships: [CONCUR, AUTHZ]
+    source_note: Lostsec OTP bypass guide (infosecwriteups 2024). Distinct from C-06 (single-challenge multi-grant on same account) — here the race corrupts WHICH account owns the verification result. Needs two owned accounts and a parallel-send primitive — caido replay + the Ars0n browser extension handle this already; last-byte-sync works via HTTP/2 regardless of proxy.
+
+  # ───────────────── AUTH-D : Verification integrity ─────────────────
+
+  - id: AUTH-D-01
+    pillar: AUTH-D
+    name: Server-side enforcement
+    cwe: [CWE-602, CWE-287]
+    root_cause: Client-controlled state substitutes for backend authorization
+    failure: Response field or local flag flipped client-side grants access
+    evidence_mode: Protected resource returns success for a request whose authentication path was never completed server-side
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4
+
+  - id: AUTH-D-02
+    pillar: AUTH-D
+    name: Required fields
+    cwe: [CWE-20, CWE-287]
+    root_cause: Missing mandatory verification data is accepted
+    failure: Omitting the challenge field entirely yields an authenticated state
+    evidence_mode: Request with empty/missing challenge field returns success
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4
+
+  - id: AUTH-D-03
+    pillar: AUTH-D
+    name: Strict types
+    cwe: [CWE-1287, CWE-843]
+    root_cause: Unexpected data types produce incorrect verification decisions
+    failure: Array/object/boolean in a string-typed challenge field is accepted
+    evidence_mode: Type-confusion payload (e.g. JSON `true` or `[]`) returns success
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4
+
+  - id: AUTH-D-04
+    pillar: AUTH-D
+    name: Channel consistency
+    cwe: [CWE-288]
+    root_cause: Alternate interface applies weaker verification
+    failure: API path accepts a proof the web UI requires more assurance for
+    evidence_mode: Same operation on two channels; one requires MFA, the other does not
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4
+
+  - id: AUTH-D-05
+    pillar: AUTH-D
+    name: Response independence
+    cwe: [CWE-602]
+    root_cause: Local presentation state is incorrectly treated as authorization
+    failure: UI reaches "authenticated" view purely from local state; protected API still rejects
+    evidence_mode: Protected API 401/403 while UI shows authenticated — expected behaviour (not reportable); the vulnerability is the inverse
+    note: This is a false-positive guard, not a bug class — UI-only success is EXPECTED and NOT reportable unless a backend boundary is also crossed.
+
+  - id: AUTH-D-06
+    pillar: AUTH-D
+    name: Error-state integrity
+    cwe: [CWE-636, CWE-754]
+    root_cause: Verification errors produce an authenticated or permissive state
+    failure: Backend exception during verification leaves session elevated
+    evidence_mode: Induced error (timeout, DB offline) resulting in authenticated state rather than denial
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p4
+
+  # ───────────────── AUTH-E : Abuse prevention ─────────────────
+
+  - id: AUTH-E-01
+    pillar: AUTH-E
+    name: Attempt limits
+    cwe: [CWE-307]
+    root_cause: Verification attempts are not adequately constrained
+    failure: Unbounded guessing against a specific account's challenge
+    evidence_mode: Bounded test shows >N attempts accepted within policy window
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+    note: Standalone missing-rate-limit is NOT a reportable finding per CLAUDE.md — this must chain to a demonstrated impact.
+
+  - id: AUTH-E-02
+    pillar: AUTH-E
+    name: Issuance limits
+    cwe: [CWE-770]
+    root_cause: Excessive challenge generation is permitted
+    failure: Attacker triggers unbounded OTP/email/SMS issuance
+    evidence_mode: Bounded test shows cost-free issuance at a rate that violates documented policy
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+
+  - id: AUTH-E-03
+    pillar: AUTH-E
+    name: Trusted client identity
+    cwe: [CWE-346]
+    root_cause: Untrusted metadata controls client identification
+    failure: Rate limit keyed on X-Forwarded-For (attacker-controlled) rather than authenticated identity
+    evidence_mode: Rotating spoofed client identifier bypasses per-client limit
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+
+  - id: AUTH-E-04
+    pillar: AUTH-E
+    name: Account throttling
+    cwe: [CWE-307]
+    root_cause: Account-level protections are ineffective
+    failure: Account-wide limit does not apply across sessions or workers
+    evidence_mode: Parallel sessions against the same account exceed the per-account threshold
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+
+  - id: AUTH-E-05
+    pillar: AUTH-E
+    name: Resource limits
+    cwe: [CWE-400, CWE-770]
+    root_cause: Verification consumes unbounded computational or delivery resources
+    failure: Issuance or verification path is expensive and uncapped
+    evidence_mode: Measured resource cost per request × unbounded request rate
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+
+  - id: AUTH-E-06
+    pillar: AUTH-E
+    name: Distributed enforcement
+    cwe: [CWE-307, CWE-362]
+    root_cause: Separate workers or services enforce inconsistent limits
+    failure: Per-worker counters sum to more than the configured account limit
+    evidence_mode: Synthetic workload across workers; aggregate exceeds documented policy
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p5
+    relationships: [CONCUR]
+
+  # ───────────────── AUTH-F : Session lifecycle ─────────────────
+
+  - id: AUTH-F-01
+    pillar: AUTH-F
+    name: Restricted pending state
+    cwe: [CWE-287, CWE-862]
+    root_cause: Partial authentication incorrectly grants protected privileges
+    failure: Pending-MFA session reaches post-MFA resources
+    evidence_mode: Owned account post-password / pre-MFA session reads a protected resource
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+
+  - id: AUTH-F-02
+    pillar: AUTH-F
+    name: Session elevation
+    cwe: [CWE-384, CWE-287]
+    root_cause: Authentication transitions fail to update or isolate session state
+    failure: Pre-auth cookie remains valid after full auth; or cookie not rotated on elevation
+    evidence_mode: Captured pre-auth session id still accepted after elevation
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+
+  - id: AUTH-F-03
+    pillar: AUTH-F
+    name: Token integrity
+    cwe: [CWE-347, CWE-345]
+    root_cause: Token signatures or claims are incorrectly validated
+    failure: alg=none / weak key / missing audience check accepted
+    evidence_mode: Forged token with modified claim accepted by protected endpoint
+    maps_to_hypothesis: [jwt-algo-confusion]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+    relationships: [CRYPTO]
+
+  - id: AUTH-F-04
+    pillar: AUTH-F
+    name: Session expiry
+    cwe: [CWE-1463]
+    root_cause: Sessions exceed their permitted lifetime
+    failure: Session token valid past documented absolute/idle lifetime
+    evidence_mode: Captured session id still accepted at time > policy TTL
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+
+  - id: AUTH-F-05
+    pillar: AUTH-F
+    name: Session revocation
+    cwe: [CWE-1465]
+    root_cause: Terminated sessions retain access contrary to policy
+    failure: Logout / revoke-all-sessions does not invalidate the token server-side
+    evidence_mode: Captured session id still accepted after documented revocation action
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+
+  - id: AUTH-F-06
+    pillar: AUTH-F
+    name: Credential changes
+    cwe: [CWE-1466, CWE-287]
+    root_cause: Session privileges remain inconsistent with credential-change policy
+    failure: Password change does not invalidate concurrent sessions when policy says it should
+    evidence_mode: Two sessions, change creds in session A, session B still valid
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p6
+
+  # ───────────────── AUTH-G : Recovery and devices ─────────────────
+
+  - id: AUTH-G-01
+    pillar: AUTH-G
+    name: Device enrollment
+    cwe: [CWE-287, CWE-306]
+    root_cause: New authenticator enrollment lacks appropriate identity assurance
+    failure: New TOTP/FIDO2 device registered without reauth
+    evidence_mode: Registration completes using only an existing session cookie, no elevation
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  - id: AUTH-G-02
+    pillar: AUTH-G
+    name: Device expiry
+    cwe: [CWE-1463]
+    root_cause: Trusted-device authorization persists beyond policy
+    failure: Trusted-device/remember-me token survives beyond documented TTL
+    evidence_mode: Captured remember-me token accepted at time > policy TTL
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  - id: AUTH-G-03
+    pillar: AUTH-G
+    name: Device revocation
+    cwe: [CWE-1464, CWE-287]
+    root_cause: Revoked device retains authentication privileges
+    failure: Removing an authenticator does not invalidate its trust record
+    evidence_mode: Removed device still completes a passwordless or trusted-device flow
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  - id: AUTH-G-04
+    pillar: AUTH-G
+    name: MFA removal
+    cwe: [CWE-862, CWE-287]
+    root_cause: Authenticator removal lacks sufficient authorization
+    failure: MFA factor removed with only a session cookie; no step-up reauth
+    evidence_mode: Protected settings mutation completes without MFA challenge
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  - id: AUTH-G-05
+    pillar: AUTH-G
+    name: Recovery assurance
+    cwe: [CWE-640]
+    root_cause: Recovery process inadequately establishes account ownership
+    failure: Recovery token tied to easily-predicted or non-exclusively-owned identity
+    evidence_mode: Reset completes using an identifier not uniquely owned by the account holder
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  - id: AUTH-G-06
+    pillar: AUTH-G
+    name: Authenticator replacement
+    cwe: [CWE-287, CWE-1466]
+    root_cause: Replacement binding or old-authenticator invalidation is incorrect
+    failure: Replaced authenticator still verifies alongside the replacement
+    evidence_mode: Old authenticator's proof accepted after documented replacement
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p7
+
+  # ───────────────── AUTH-H : Architecture consistency ─────────────────
+
+  - id: AUTH-H-01
+    pillar: AUTH-H
+    name: Web/mobile consistency
+    cwe: [CWE-288]
+    root_cause: Different application channels enforce unequal authentication requirements
+    failure: Mobile client reaches a resource web MFA protects
+    evidence_mode: Same account id, same resource, mobile request succeeds without MFA
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+
+  - id: AUTH-H-02
+    pillar: AUTH-H
+    name: API consistency
+    cwe: [CWE-306, CWE-288]
+    root_cause: Backend operations lack equivalent authentication enforcement
+    failure: Internal/undocumented API path bypasses the gateway's auth check
+    evidence_mode: Request to internal path succeeds unauthenticated while public path requires auth
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+
+  - id: AUTH-H-03
+    pillar: AUTH-H
+    name: Federated assurance
+    cwe: [CWE-287, CWE-345]
+    root_cause: Federated authentication assertions are incorrectly trusted or interpreted
+    failure: SAML/OIDC assertion from an untrusted IdP accepted; or amr/acr claim ignored
+    evidence_mode: Crafted or unexpected IdP assertion elevates account to authenticated
+    maps_to_hypothesis: [oauth-redirect-uri-bypass]
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+    relationships: [IAM]
+
+  - id: AUTH-H-04
+    pillar: AUTH-H
+    name: Reauthentication
+    cwe: [CWE-306, CWE-287]
+    root_cause: Sensitive operations omit required authentication assurance
+    failure: Password change / email change / MFA removal completes without step-up
+    evidence_mode: Protected mutation completes with only an existing session cookie
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+
+  - id: AUTH-H-05
+    pillar: AUTH-H
+    name: Security event logging
+    cwe: [CWE-778]
+    root_cause: Relevant security decisions are not adequately recorded
+    failure: Auth success/failure events absent from audit log
+    evidence_mode: Controlled auth events do not appear in exported audit log
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+    note: Observability gap; typically not independently reportable without chain to incident response delay.
+
+  - id: AUTH-H-06
+    pillar: AUTH-H
+    name: Fail-closed decisions
+    cwe: [CWE-636]
+    root_cause: Authentication dependency failures result in permissive decisions
+    failure: IdP timeout or outage produces authenticated state
+    evidence_mode: Simulated dependency failure in a controlled fixture yields session elevation
+    maps_to_hypothesis: []
+    cheatsheet_anchor: CHAINMAP-AUTH-GOLD.md#p8
+
+# ───────────────── Cross-family relationships ─────────────────
+# Taxonomic acknowledgement of where AUTH intersects other families.
+# These are areas for controlled investigation, NOT confirmed chains.
+
+relationships:
+  - [AUTH-A, SECRETS]
+  - [AUTH-A, CRYPTO]
+  - [AUTH-A, AUTH-E]
+  - [AUTH-B, AUTHZ]
+  - [AUTH-B, LOGIC]
+  - [AUTH-C, CONCUR]
+  - [AUTH-C, AUTH-F]
+  - [AUTH-D, CLIENT]
+  - [AUTH-D, API]
+  - [AUTH-E, CONFIG]
+  - [AUTH-F, CRYPTO]
+  - [AUTH-G, SESS]
+  - [AUTH-H, IAM]
+  - [AUTH-H, API]

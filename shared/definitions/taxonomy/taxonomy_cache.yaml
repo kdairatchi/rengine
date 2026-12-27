@@ -1,0 +1,1303 @@
+# Ars0n Custom Research — CACHE Taxonomy (Web cache poisoning, cache
+# deception, cache-key integrity and distributed response isolation)
+#
+# 128 requirements across 16 architectural pillars (CACHE-A..CACHE-P).
+# Same shape as the preceding eleven volumes — index only; actions live
+# in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: RFC 9110 HTTP semantics, RFC 9111 HTTP caching, RFC 9211
+# Cache-Status, RFC 5861 stale-content extensions, OWASP ASVS 5.0 V14,
+# OWASP Browser Cache Testing, PortSwigger Practical Web Cache Poisoning
+# (2018), Web Cache Entanglement (2020), Gotta Cache 'Em All (2024),
+# Cloudflare Cache Rules / Cache Deception Armor docs, AWS CloudFront
+# cache-policy docs, MDN Cache API, MITRE CWE 5.0 (CWE-79/113/174/180/
+# 200/208/209/306/345/349/362/400/436/444/522/524/525/532/601/613/636/
+# 653/664/682/693/770/829/862/863).
+#
+# uses_capability names the operator's existing cache-aware arsenal —
+# caido, noir, httpx, cdncheck, reaStudio — so the taxonomy is
+# actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: CACHE
+family_name: Web cache poisoning, cache deception, cache-key integrity and distributed response isolation
+source_authorities:
+  - RFC 9111 HTTP caching
+  - RFC 9110 HTTP semantics
+  - RFC 9211 Cache-Status
+  - RFC 5861 stale-content extensions
+  - OWASP ASVS 5.0 V14
+  - OWASP Browser Cache Testing
+  - PortSwigger Practical Web Cache Poisoning (2018)
+  - PortSwigger Web Cache Entanglement (2020)
+  - PortSwigger Gotta Cache 'Em All (2024)
+  - Cloudflare Cache Rules / Cache Deception Armor documentation
+  - AWS CloudFront cache policy documentation
+  - MDN Cache API documentation
+  - MITRE CWE 5.0
+
+pillars:
+  - id: CACHE-A
+    name: Cache inventory and architecture
+    objective: Establish which components store reusable information and how those components determine whether a stored representation may be returned.
+  - id: CACHE-B
+    name: Cache-key construction
+    objective: Ensure requests are assigned equivalent cache keys only when their representations may safely be reused.
+  - id: CACHE-C
+    name: Unkeyed inputs and response variation
+    objective: Ensure all request information that materially influences a reusable representation is accounted for by the cache policy.
+  - id: CACHE-D
+    name: Web cache poisoning
+    objective: Ensure cached representations retain their intended content, metadata and security context regardless of which authorized request initially generates them.
+  - id: CACHE-E
+    name: Web cache deception
+    objective: Ensure sensitive dynamic representations cannot be incorrectly classified as publicly reusable resources.
+  - id: CACHE-F
+    name: URL normalization and cache entanglement
+    objective: Preserve resource identity and representation semantics across URL parsing, normalization, rewriting and cache-key generation.
+  - id: CACHE-G
+    name: Authentication and private-response isolation
+    objective: Ensure caching never substitutes an earlier identity's permissions or private information for the current request's authorized context.
+  - id: CACHE-H
+    name: CDN and reverse-proxy policies
+    objective: Ensure infrastructure caching rules preserve the security requirements of the origin application.
+  - id: CACHE-I
+    name: HTTP caching directives
+    objective: Ensure HTTP cache directives correctly represent and enforce the required storage, reuse and validation policy.
+  - id: CACHE-J
+    name: Freshness, expiration and revalidation
+    objective: Ensure stored representations remain usable only while they satisfy applicable freshness, authorization and lifecycle requirements.
+  - id: CACHE-K
+    name: Invalidation and purge authorization
+    objective: Ensure cache invalidation occurs when required and can be initiated only through appropriately authorized operations.
+  - id: CACHE-L
+    name: Multi-layer and distributed caching
+    objective: Preserve consistent security requirements across cache nodes, regions, replicas and independently configured caching layers.
+  - id: CACHE-M
+    name: Application and database caches
+    objective: Ensure internal caches preserve the identity, ownership, query semantics and validity of application objects.
+  - id: CACHE-N
+    name: Browser caches and service workers
+    objective: Ensure browser-side storage and offline functionality do not retain or expose protected application information beyond their intended policy.
+  - id: CACHE-O
+    name: API, GraphQL and signed-resource caching
+    objective: Preserve authorization and representation integrity when caching API results, resolver data, generated documents and delegated resource access.
+  - id: CACHE-P
+    name: Operational controls and regression security
+    objective: Ensure caching mechanisms maintain their security properties under configuration changes, resource pressure, errors and application upgrades.
+
+requirements:
+
+  # ───────────── CACHE-A : Cache inventory and architecture ─────────────
+
+  - id: CACHE-A-01
+    pillar: CACHE-A
+    name: Cache-layer inventory
+    cwe: [CWE-693]
+    root_cause: Unmanaged caching component lacks applicable security controls
+    failure: Unmanaged caching component lacks applicable security controls
+    evidence_mode: Cache layer is operating without a documented security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+    uses_capability: [cdncheck, httpx]
+
+  - id: CACHE-A-02
+    pillar: CACHE-A
+    name: Shared-cache classification
+    cwe: [CWE-524]
+    root_cause: Private information is incorrectly treated as shareable
+    failure: Private information is incorrectly treated as shareable
+    evidence_mode: Private information is incorrectly classified as shareable by a cache layer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-03
+    pillar: CACHE-A
+    name: Resource-cache association
+    cwe: [CWE-436]
+    root_cause: Cache entry belongs to an unintended resource
+    failure: Cache entry belongs to an unintended resource
+    evidence_mode: Cache entry is associated with an unintended resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-04
+    pillar: CACHE-A
+    name: Response-policy inventory
+    cwe: [CWE-524, CWE-693]
+    root_cause: Storage behavior contradicts the intended response policy
+    failure: Storage behavior contradicts the intended response policy
+    evidence_mode: Storage behavior contradicts the intended response policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-05
+    pillar: CACHE-A
+    name: Cache-region consistency
+    cwe: [CWE-863]
+    root_cause: Distributed locations apply incompatible security restrictions
+    failure: Distributed locations apply incompatible security restrictions
+    evidence_mode: Distributed cache regions apply incompatible security restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-06
+    pillar: CACHE-A
+    name: Application-cache inventory
+    cwe: [CWE-524]
+    root_cause: Internal cached objects lack necessary isolation
+    failure: Internal cached objects lack necessary isolation
+    evidence_mode: Internal application cache lacks necessary isolation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-07
+    pillar: CACHE-A
+    name: Offline-cache inventory
+    cwe: [CWE-525]
+    root_cause: Local retained information violates client security policy
+    failure: Local retained information violates client security policy
+    evidence_mode: Local retained information violates client-side security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  - id: CACHE-A-08
+    pillar: CACHE-A
+    name: Configuration ownership
+    cwe: [CWE-862, CWE-863]
+    root_cause: Unauthorized components modify cache behavior
+    failure: Unauthorized components modify cache behavior
+    evidence_mode: Unauthorized component modifies cache behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-a
+
+  # ───────────── CACHE-B : Cache-key construction ─────────────
+
+  - id: CACHE-B-01
+    pillar: CACHE-B
+    name: Resource-key integrity
+    cwe: [CWE-436]
+    root_cause: Different resources receive an inappropriate common key
+    failure: Different resources receive an inappropriate common key
+    evidence_mode: Different resources receive an inappropriate shared cache key
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+    uses_capability: [caido]
+
+  - id: CACHE-B-02
+    pillar: CACHE-B
+    name: Authority-key integrity
+    cwe: [CWE-436, CWE-863]
+    root_cause: Distinct application authorities share incompatible entries
+    failure: Distinct application authorities share incompatible entries
+    evidence_mode: Distinct application authorities share incompatible cache entries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  - id: CACHE-B-03
+    pillar: CACHE-B
+    name: Method-key integrity
+    cwe: [CWE-436]
+    root_cause: Operations with different semantics receive inappropriate reuse
+    failure: Operations with different semantics receive inappropriate reuse
+    evidence_mode: Operations with different semantics share an inappropriate cache entry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  - id: CACHE-B-04
+    pillar: CACHE-B
+    name: Query-key integrity
+    cwe: [CWE-436]
+    root_cause: Security-relevant query distinctions are lost
+    failure: Security-relevant query distinctions are lost
+    evidence_mode: Security-relevant query distinctions are lost in cache-key construction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  - id: CACHE-B-05
+    pillar: CACHE-B
+    name: Representation-key integrity
+    cwe: [CWE-436]
+    root_cause: Different response formats receive incorrect common entries
+    failure: Different response formats receive incorrect common entries
+    evidence_mode: Different response representations receive an incorrect shared entry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  - id: CACHE-B-06
+    pillar: CACHE-B
+    name: Identity-key integrity
+    cwe: [CWE-524]
+    root_cause: Private representations lack required identity isolation
+    failure: Private representations lack required identity isolation
+    evidence_mode: Private representation lacks required identity-based cache isolation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+    maps_to_hypothesis: [identity-keyed-cache]
+
+  - id: CACHE-B-07
+    pillar: CACHE-B
+    name: Tenant-key integrity
+    cwe: [CWE-524, CWE-863]
+    root_cause: Organizations share protected cached objects
+    failure: Organizations share protected cached objects
+    evidence_mode: Organizations share a protected cached object
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  - id: CACHE-B-08
+    pillar: CACHE-B
+    name: Structured-key integrity
+    cwe: [CWE-436]
+    root_cause: Ambiguous key serialization causes unintended collisions
+    failure: Ambiguous key serialization causes unintended collisions
+    evidence_mode: Ambiguous key serialization causes unintended cache-key collision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-b
+
+  # ───────────── CACHE-C : Unkeyed inputs and response variation ─────────────
+
+  - id: CACHE-C-01
+    pillar: CACHE-C
+    name: Header-dependent variation
+    cwe: [CWE-436]
+    root_cause: Representation changes without corresponding cache differentiation
+    failure: Representation changes without corresponding cache differentiation
+    evidence_mode: Request header changes representation without corresponding cache differentiation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+    uses_capability: [caido]
+    maps_to_hypothesis: [unkeyed-header-poisoning]
+
+  - id: CACHE-C-02
+    pillar: CACHE-C
+    name: Query-dependent variation
+    cwe: [CWE-436]
+    root_cause: Cache reuse ignores applicable query semantics
+    failure: Cache reuse ignores applicable query semantics
+    evidence_mode: Cache reuse ignores applicable query semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+    maps_to_hypothesis: [unkeyed-query-poisoning]
+
+  - id: CACHE-C-03
+    pillar: CACHE-C
+    name: Cookie-dependent variation
+    cwe: [CWE-524]
+    root_cause: Personalized responses receive inappropriate shared reuse
+    failure: Personalized responses receive inappropriate shared reuse
+    evidence_mode: Cookie-personalized response receives inappropriate shared reuse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  - id: CACHE-C-04
+    pillar: CACHE-C
+    name: Geographic variation
+    cwe: [CWE-436]
+    root_cause: Location-specific content receives incorrect reuse
+    failure: Location-specific content receives incorrect reuse
+    evidence_mode: Location-specific content receives incorrect cross-region reuse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  - id: CACHE-C-05
+    pillar: CACHE-C
+    name: Language variation
+    cwe: [CWE-436]
+    root_cause: Cached language representation does not match the request context
+    failure: Cached language representation does not match the request context
+    evidence_mode: Cached language representation does not match the request context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  - id: CACHE-C-06
+    pillar: CACHE-C
+    name: Device variation
+    cwe: [CWE-436]
+    root_cause: Device-specific responses cross incompatible contexts
+    failure: Device-specific responses cross incompatible contexts
+    evidence_mode: Device-specific response crosses incompatible cache contexts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  - id: CACHE-C-07
+    pillar: CACHE-C
+    name: Experiment variation
+    cwe: [CWE-436]
+    root_cause: Application experiment state receives inappropriate reuse
+    failure: Application experiment state receives inappropriate reuse
+    evidence_mode: Experiment-assigned response receives inappropriate shared reuse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  - id: CACHE-C-08
+    pillar: CACHE-C
+    name: Security-context variation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Cached output ignores authorization-sensitive conditions
+    failure: Cached output ignores authorization-sensitive conditions
+    evidence_mode: Cached output ignores authorization-sensitive request condition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-c
+
+  # ───────────── CACHE-D : Web cache poisoning ─────────────
+
+  - id: CACHE-D-01
+    pillar: CACHE-D
+    name: Cached-content integrity
+    cwe: [CWE-436, CWE-345]
+    root_cause: Externally influenced content receives inappropriate shared reuse
+    failure: Externally influenced content receives inappropriate shared reuse
+    evidence_mode: Externally influenced content is stored and served from shared cache
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+    uses_capability: [caido, httpx]
+    maps_to_hypothesis: [cache-poisoning-content]
+
+  - id: CACHE-D-02
+    pillar: CACHE-D
+    name: Cached-header integrity
+    cwe: [CWE-113, CWE-436]
+    root_cause: Stored response fields contain unintended security-sensitive values
+    failure: Stored response fields contain unintended security-sensitive values
+    evidence_mode: Stored response header carries an unintended security-sensitive value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+
+  - id: CACHE-D-03
+    pillar: CACHE-D
+    name: Cached-redirection integrity
+    cwe: [CWE-601, CWE-436]
+    root_cause: Shared response redirects consumers outside its intended policy
+    failure: Shared response redirects consumers outside its intended policy
+    evidence_mode: Shared cached response redirects consumers outside its intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+    maps_to_hypothesis: [cache-poisoning-redirect]
+
+  - id: CACHE-D-04
+    pillar: CACHE-D
+    name: Resource-reference integrity
+    cwe: [CWE-829, CWE-436]
+    root_cause: Cached page contains unintended external resource references
+    failure: Cached page contains unintended external resource references
+    evidence_mode: Cached page carries unintended external resource reference
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+
+  - id: CACHE-D-05
+    pillar: CACHE-D
+    name: Cached-error isolation
+    cwe: [CWE-436, CWE-400]
+    root_cause: Error representation is incorrectly reused for unrelated requests
+    failure: Error representation is incorrectly reused for unrelated requests
+    evidence_mode: Error representation is reused for unrelated requests
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+
+  - id: CACHE-D-06
+    pillar: CACHE-D
+    name: Cached-rendering integrity
+    cwe: [CWE-79]
+    root_cause: Unsafe rendered content propagates through shared caching
+    failure: Unsafe rendered content propagates through shared caching
+    evidence_mode: Unsafe rendered content propagates through shared cache
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+    maps_to_hypothesis: [cache-poisoning-stored-xss]
+
+  - id: CACHE-D-07
+    pillar: CACHE-D
+    name: Cache-admission integrity
+    cwe: [CWE-693]
+    root_cause: Representation is stored despite failing applicable admission requirements
+    failure: Representation is stored despite failing applicable admission requirements
+    evidence_mode: Representation stored despite failing applicable admission requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+
+  - id: CACHE-D-08
+    pillar: CACHE-D
+    name: Poisoned-entry recovery
+    cwe: [CWE-664]
+    root_cause: Incorrect stored representations persist beyond required correction
+    failure: Incorrect stored representations persist beyond required correction
+    evidence_mode: Incorrect stored representation persists beyond required correction window
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-d
+
+  # ───────────── CACHE-E : Web cache deception ─────────────
+
+  - id: CACHE-E-01
+    pillar: CACHE-E
+    name: Static-resource classification
+    cwe: [CWE-524]
+    root_cause: Private dynamic content is incorrectly classified as public static content
+    failure: Private dynamic content is incorrectly classified as public static content
+    evidence_mode: Private dynamic content is classified by the cache as public static content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [cache-deception-path]
+
+  - id: CACHE-E-02
+    pillar: CACHE-E
+    name: Extension-policy consistency
+    cwe: [CWE-436, CWE-524]
+    root_cause: Cache admission uses a resource classification inconsistent with the origin
+    failure: Cache admission uses a resource classification inconsistent with the origin
+    evidence_mode: Cache and origin disagree about resource classification by file extension
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+    maps_to_hypothesis: [cache-deception-extension]
+
+  - id: CACHE-E-03
+    pillar: CACHE-E
+    name: Directory-policy consistency
+    cwe: [CWE-436]
+    root_cause: Cache and application disagree about the applicable resource directory
+    failure: Cache and application disagree about the applicable resource directory
+    evidence_mode: Cache and application disagree about the applicable resource directory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  - id: CACHE-E-04
+    pillar: CACHE-E
+    name: Dynamic-route isolation
+    cwe: [CWE-524]
+    root_cause: Personalized application routes receive inappropriate shared caching
+    failure: Personalized application routes receive inappropriate shared caching
+    evidence_mode: Personalized application route receives inappropriate shared caching
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  - id: CACHE-E-05
+    pillar: CACHE-E
+    name: Response-type consistency
+    cwe: [CWE-436]
+    root_cause: Actual response properties conflict with the cache's admission decision
+    failure: Actual response properties conflict with the cache's admission decision
+    evidence_mode: Actual response properties conflict with the cache's admission decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  - id: CACHE-E-06
+    pillar: CACHE-E
+    name: Authentication-aware storage
+    cwe: [CWE-524]
+    root_cause: Authenticated representations are stored without required isolation
+    failure: Authenticated representations are stored without required isolation
+    evidence_mode: Authenticated representation is stored without required isolation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  - id: CACHE-E-07
+    pillar: CACHE-E
+    name: Private-resource visibility
+    cwe: [CWE-524, CWE-862]
+    root_cause: Shared cache returns protected content to an unintended identity
+    failure: Shared cache returns protected content to an unintended identity
+    evidence_mode: Shared cache returns protected content to an unintended identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  - id: CACHE-E-08
+    pillar: CACHE-E
+    name: Deception regression controls
+    cwe: [CWE-693]
+    root_cause: Deployment changes invalidate established private-resource caching guarantees
+    failure: Deployment changes invalidate established private-resource caching guarantees
+    evidence_mode: Deployment change invalidates an established private-resource caching guarantee
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-e
+
+  # ───────────── CACHE-F : URL normalization and cache entanglement ─────────────
+
+  - id: CACHE-F-01
+    pillar: CACHE-F
+    name: Path-normalization consistency
+    cwe: [CWE-180, CWE-436]
+    root_cause: Cache and origin assign different resource identities
+    failure: Cache and origin assign different resource identities
+    evidence_mode: Cache and origin assign different resource identities to the same request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+    uses_capability: [caido, reaStudio]
+    maps_to_hypothesis: [cache-entanglement-path]
+
+  - id: CACHE-F-02
+    pillar: CACHE-F
+    name: Query-normalization consistency
+    cwe: [CWE-436]
+    root_cause: Cache normalization loses security-relevant query distinctions
+    failure: Cache normalization loses security-relevant query distinctions
+    evidence_mode: Cache normalization loses security-relevant query distinction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-03
+    pillar: CACHE-F
+    name: Delimiter interpretation
+    cwe: [CWE-436]
+    root_cause: Components disagree about request-target structure
+    failure: Components disagree about request-target structure
+    evidence_mode: Cache and origin disagree about request-target delimiter structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-04
+    pillar: CACHE-F
+    name: Encoding consistency
+    cwe: [CWE-174, CWE-436]
+    root_cause: Different decoding stages alter resource association
+    failure: Different decoding stages alter resource association
+    evidence_mode: Different decoding stages alter resource association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-05
+    pillar: CACHE-F
+    name: Authority normalization
+    cwe: [CWE-436]
+    root_cause: Host and port transformations collapse incompatible contexts
+    failure: Host and port transformations collapse incompatible contexts
+    evidence_mode: Host or port normalization collapses incompatible cache contexts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-06
+    pillar: CACHE-F
+    name: Parameter-equivalence integrity
+    cwe: [CWE-436]
+    root_cause: Requests are treated as equivalent despite different semantics
+    failure: Requests are treated as equivalent despite different semantics
+    evidence_mode: Requests are treated as cache-equivalent despite different semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-07
+    pillar: CACHE-F
+    name: Rewrite-to-key consistency
+    cwe: [CWE-436]
+    root_cause: Rewritten origin resource disagrees with the stored cache identity
+    failure: Rewritten origin resource disagrees with the stored cache identity
+    evidence_mode: Rewritten origin resource disagrees with stored cache identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  - id: CACHE-F-08
+    pillar: CACHE-F
+    name: Cross-cache key compatibility
+    cwe: [CWE-436, CWE-524]
+    root_cause: Multiple layers apply incompatible equivalence rules
+    failure: Multiple layers apply incompatible equivalence rules
+    evidence_mode: Multi-layer caches apply incompatible equivalence rules
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-f
+
+  # ───────────── CACHE-G : Authentication and private-response isolation ─────────────
+
+  - id: CACHE-G-01
+    pillar: CACHE-G
+    name: Authenticated-response policy
+    cwe: [CWE-524]
+    root_cause: Protected content receives unauthorized shared caching
+    failure: Protected content receives unauthorized shared caching
+    evidence_mode: Protected authenticated content receives unauthorized shared caching
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+    uses_capability: [caido]
+    maps_to_hypothesis: [authenticated-response-shared-cache]
+
+  - id: CACHE-G-02
+    pillar: CACHE-G
+    name: Session isolation
+    cwe: [CWE-524]
+    root_cause: Independent sessions share private representations
+    failure: Independent sessions share private representations
+    evidence_mode: Independent sessions share a private cached representation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-03
+    pillar: CACHE-G
+    name: Tenant isolation
+    cwe: [CWE-863, CWE-524]
+    root_cause: Cached organizational information crosses tenant boundaries
+    failure: Cached organizational information crosses tenant boundaries
+    evidence_mode: Cached organizational information crosses tenant boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-04
+    pillar: CACHE-G
+    name: Role-dependent response isolation
+    cwe: [CWE-863]
+    root_cause: Cached representation reflects another role's permissions
+    failure: Cached representation reflects another role's permissions
+    evidence_mode: Cached representation reflects another role's permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-05
+    pillar: CACHE-G
+    name: Authorization-decision scoping
+    cwe: [CWE-863]
+    root_cause: Cached permission result applies to the wrong subject or resource
+    failure: Cached permission result applies to the wrong subject or resource
+    evidence_mode: Cached permission result applies to the wrong subject or resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-06
+    pillar: CACHE-G
+    name: Logout consistency
+    cwe: [CWE-525, CWE-613]
+    root_cause: Cached private state remains accessible contrary to logout policy
+    failure: Cached private state remains accessible contrary to logout policy
+    evidence_mode: Cached private state remains accessible after logout
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-07
+    pillar: CACHE-G
+    name: Revocation consistency
+    cwe: [CWE-863]
+    root_cause: Cached authorization outlives applicable permission revocation
+    failure: Cached authorization outlives applicable permission revocation
+    evidence_mode: Cached authorization outlives applicable permission revocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  - id: CACHE-G-08
+    pillar: CACHE-G
+    name: Credential metadata confidentiality
+    cwe: [CWE-524, CWE-522]
+    root_cause: Shared cache retains sensitive authentication-related response fields
+    failure: Shared cache retains sensitive authentication-related response fields
+    evidence_mode: Shared cache retains sensitive authentication-related response field
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-g
+
+  # ───────────── CACHE-H : CDN and reverse-proxy policies ─────────────
+
+  - id: CACHE-H-01
+    pillar: CACHE-H
+    name: Edge-admission policy
+    cwe: [CWE-524]
+    root_cause: CDN stores responses outside their permitted visibility
+    failure: CDN stores responses outside their permitted visibility
+    evidence_mode: CDN stores a response outside its permitted visibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+    uses_capability: [cdncheck, httpx]
+
+  - id: CACHE-H-02
+    pillar: CACHE-H
+    name: Origin-policy preservation
+    cwe: [CWE-693, CWE-524]
+    root_cause: Infrastructure overrides required origin restrictions
+    failure: Infrastructure overrides required origin restrictions
+    evidence_mode: Infrastructure cache overrides required origin restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+    maps_to_hypothesis: [cdn-overrides-nostore]
+
+  - id: CACHE-H-03
+    pillar: CACHE-H
+    name: Route-specific caching
+    cwe: [CWE-436]
+    root_cause: Cache policy applies to inappropriate application routes
+    failure: Cache policy applies to inappropriate application routes
+    evidence_mode: Cache policy applies to inappropriate application routes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  - id: CACHE-H-04
+    pillar: CACHE-H
+    name: Edge freshness policy
+    cwe: [CWE-664]
+    root_cause: Infrastructure retention exceeds its permitted security lifetime
+    failure: Infrastructure retention exceeds its permitted security lifetime
+    evidence_mode: Edge retention exceeds its permitted security lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  - id: CACHE-H-05
+    pillar: CACHE-H
+    name: Origin-request consistency
+    cwe: [CWE-436]
+    root_cause: Forwarded inputs and cached representation selection disagree
+    failure: Forwarded inputs and cached representation selection disagree
+    evidence_mode: Forwarded inputs and cached representation selection disagree
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  - id: CACHE-H-06
+    pillar: CACHE-H
+    name: Regional configuration parity
+    cwe: [CWE-863]
+    root_cause: Independent edge locations apply incompatible security policy
+    failure: Independent edge locations apply incompatible security policy
+    evidence_mode: Independent edge locations apply incompatible security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  - id: CACHE-H-07
+    pillar: CACHE-H
+    name: Edge transformation integrity
+    cwe: [CWE-436]
+    root_cause: Infrastructure-generated representations violate application requirements
+    failure: Infrastructure-generated representations violate application requirements
+    evidence_mode: Infrastructure-generated representation violates application requirement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  - id: CACHE-H-08
+    pillar: CACHE-H
+    name: Cache configuration authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Unauthorized identities modify caching rules
+    failure: Unauthorized identities modify caching rules
+    evidence_mode: Unauthorized identity modifies caching rules
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-h
+
+  # ───────────── CACHE-I : HTTP caching directives ─────────────
+
+  - id: CACHE-I-01
+    pillar: CACHE-I
+    name: no-store enforcement
+    cwe: [CWE-524, CWE-525]
+    root_cause: Response is retained contrary to its required storage policy
+    failure: Response is retained contrary to its required storage policy
+    evidence_mode: Response is retained despite no-store policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-02
+    pillar: CACHE-I
+    name: private enforcement
+    cwe: [CWE-524]
+    root_cause: Shared cache stores a representation intended for private caching
+    failure: Shared cache stores a representation intended for private caching
+    evidence_mode: Shared cache stores a response marked private
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-03
+    pillar: CACHE-I
+    name: no-cache enforcement
+    cwe: [CWE-664]
+    root_cause: Stored response is reused without required validation
+    failure: Stored response is reused without required validation
+    evidence_mode: Stored response reused without required validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-04
+    pillar: CACHE-I
+    name: max-age integrity
+    cwe: [CWE-664]
+    root_cause: Freshness lifetime exceeds its applicable security policy
+    failure: Freshness lifetime exceeds its applicable security policy
+    evidence_mode: Freshness lifetime exceeds its applicable security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-05
+    pillar: CACHE-I
+    name: s-maxage integrity
+    cwe: [CWE-664]
+    root_cause: Shared-cache freshness violates application requirements
+    failure: Shared-cache freshness violates application requirements
+    evidence_mode: Shared-cache freshness violates application requirement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-06
+    pillar: CACHE-I
+    name: Vary consistency
+    cwe: [CWE-436]
+    root_cause: Cache selects a representation without preserving required request variation
+    failure: Cache selects a representation without preserving required request variation
+    evidence_mode: Cache selects a representation without preserving required Vary variation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-07
+    pillar: CACHE-I
+    name: Revalidation requirements
+    cwe: [CWE-664]
+    root_cause: Stale content is reused despite applicable restrictions
+    failure: Stale content is reused despite applicable restrictions
+    evidence_mode: Stale content reused despite revalidation requirement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  - id: CACHE-I-08
+    pillar: CACHE-I
+    name: Directive precedence
+    cwe: [CWE-436, CWE-693]
+    root_cause: Conflicting policies produce unintended effective storage behavior
+    failure: Conflicting policies produce unintended effective storage behavior
+    evidence_mode: Conflicting directives produce unintended effective storage behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-i
+
+  # ───────────── CACHE-J : Freshness, expiration and revalidation ─────────────
+
+  - id: CACHE-J-01
+    pillar: CACHE-J
+    name: TTL enforcement
+    cwe: [CWE-664]
+    root_cause: Entry remains usable beyond its intended lifetime
+    failure: Entry remains usable beyond its intended lifetime
+    evidence_mode: Cache entry remains usable beyond its intended TTL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-02
+    pillar: CACHE-J
+    name: Age calculation
+    cwe: [CWE-682]
+    root_cause: Incorrect age accounting extends effective freshness
+    failure: Incorrect age accounting extends effective freshness
+    evidence_mode: Incorrect age calculation extends effective freshness
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-03
+    pillar: CACHE-J
+    name: Entity-tag association
+    cwe: [CWE-436]
+    root_cause: Validator is applied to an incompatible representation
+    failure: Validator is applied to an incompatible representation
+    evidence_mode: ETag validator applied to incompatible representation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-04
+    pillar: CACHE-J
+    name: Last-modified integrity
+    cwe: [CWE-682, CWE-664]
+    root_cause: Timestamp comparison produces an incorrect validity decision
+    failure: Timestamp comparison produces an incorrect validity decision
+    evidence_mode: Last-modified timestamp comparison produces incorrect validity decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-05
+    pillar: CACHE-J
+    name: Conditional-response association
+    cwe: [CWE-436]
+    root_cause: Revalidation updates or reuses the wrong stored representation
+    failure: Revalidation updates or reuses the wrong stored representation
+    evidence_mode: Conditional revalidation updates the wrong stored representation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-06
+    pillar: CACHE-J
+    name: Stale-content policy
+    cwe: [CWE-664, CWE-863]
+    root_cause: Stale reuse violates the application's security requirements
+    failure: Stale reuse violates the application's security requirements
+    evidence_mode: Stale reuse violates the application's security requirement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  - id: CACHE-J-07
+    pillar: CACHE-J
+    name: Authorization freshness
+    cwe: [CWE-863]
+    root_cause: Cached permission decision remains valid after its authorized lifetime
+    failure: Cached permission decision remains valid after its authorized lifetime
+    evidence_mode: Cached permission decision remains valid past its authorized lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+    maps_to_hypothesis: [stale-authz-cache]
+
+  - id: CACHE-J-08
+    pillar: CACHE-J
+    name: Error-state freshness
+    cwe: [CWE-636, CWE-664]
+    root_cause: Origin failure results in prohibited reuse of obsolete information
+    failure: Origin failure results in prohibited reuse of obsolete information
+    evidence_mode: Origin failure results in prohibited reuse of obsolete information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-j
+
+  # ───────────── CACHE-K : Invalidation and purge authorization ─────────────
+
+  - id: CACHE-K-01
+    pillar: CACHE-K
+    name: Purge authentication
+    cwe: [CWE-306]
+    root_cause: Protected invalidation operation lacks authentication
+    failure: Protected invalidation operation lacks authentication
+    evidence_mode: Protected purge operation lacks authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+    uses_capability: [caido]
+    maps_to_hypothesis: [unauthenticated-purge]
+
+  - id: CACHE-K-02
+    pillar: CACHE-K
+    name: Purge authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Caller invalidates resources outside assigned permissions
+    failure: Caller invalidates resources outside assigned permissions
+    evidence_mode: Caller purges resources outside assigned permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-03
+    pillar: CACHE-K
+    name: Purge-scope integrity
+    cwe: [CWE-863]
+    root_cause: Invalidation affects unintended applications or tenants
+    failure: Invalidation affects unintended applications or tenants
+    evidence_mode: Purge affects unintended applications or tenants
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-04
+    pillar: CACHE-K
+    name: Modification invalidation
+    cwe: [CWE-664]
+    root_cause: Changed resource leaves inappropriate cached representations
+    failure: Changed resource leaves inappropriate cached representations
+    evidence_mode: Changed resource leaves inappropriate cached representation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-05
+    pillar: CACHE-K
+    name: Deletion invalidation
+    cwe: [CWE-664]
+    root_cause: Deleted content remains reusable contrary to policy
+    failure: Deleted content remains reusable contrary to policy
+    evidence_mode: Deleted content remains reusable in cache
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-06
+    pillar: CACHE-K
+    name: Permission-change invalidation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Cached private data or authorization survives required revocation
+    failure: Cached private data or authorization survives required revocation
+    evidence_mode: Cached private data or authorization survives required revocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-07
+    pillar: CACHE-K
+    name: Derived-entry invalidation
+    cwe: [CWE-664]
+    root_cause: Dependent representations remain inconsistent with their source
+    failure: Dependent representations remain inconsistent with their source
+    evidence_mode: Dependent cached representation remains inconsistent with source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  - id: CACHE-K-08
+    pillar: CACHE-K
+    name: Distributed purge consistency
+    cwe: [CWE-362, CWE-664]
+    root_cause: Invalidation does not reach all required cache components
+    failure: Invalidation does not reach all required cache components
+    evidence_mode: Invalidation fails to reach all required cache nodes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-k
+
+  # ───────────── CACHE-L : Multi-layer and distributed caching ─────────────
+
+  - id: CACHE-L-01
+    pillar: CACHE-L
+    name: Layer-policy consistency
+    cwe: [CWE-436]
+    root_cause: Different layers apply incompatible storage restrictions
+    failure: Different layers apply incompatible storage restrictions
+    evidence_mode: Different cache layers apply incompatible storage restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-02
+    pillar: CACHE-L
+    name: Layer-key consistency
+    cwe: [CWE-436]
+    root_cause: Representations become incorrectly associated during cache transfer
+    failure: Representations become incorrectly associated during cache transfer
+    evidence_mode: Representations become incorrectly associated during cache transfer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-03
+    pillar: CACHE-L
+    name: Regional isolation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Data is reused outside an authorized regional or organizational context
+    failure: Data is reused outside an authorized regional or organizational context
+    evidence_mode: Data reused outside its authorized regional or organizational context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-04
+    pillar: CACHE-L
+    name: Replication integrity
+    cwe: [CWE-345, CWE-863]
+    root_cause: Replicated entries acquire incorrect ownership or state
+    failure: Replicated entries acquire incorrect ownership or state
+    evidence_mode: Replicated entry acquires incorrect ownership or state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-05
+    pillar: CACHE-L
+    name: Invalidation propagation
+    cwe: [CWE-664]
+    root_cause: Distributed nodes retain invalid security-sensitive entries
+    failure: Distributed nodes retain invalid security-sensitive entries
+    evidence_mode: Distributed node retains invalid security-sensitive entry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-06
+    pillar: CACHE-L
+    name: Concurrent fill integrity
+    cwe: [CWE-362]
+    root_cause: Simultaneous population produces an incorrect stored representation
+    failure: Simultaneous population produces an incorrect stored representation
+    evidence_mode: Simultaneous population produces incorrect stored representation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  - id: CACHE-L-07
+    pillar: CACHE-L
+    name: Request-coalescing isolation
+    cwe: [CWE-524, CWE-653]
+    root_cause: Grouped requests share responses across incompatible identities
+    failure: Grouped requests share responses across incompatible identities
+    evidence_mode: Request coalescing shares a response across incompatible identities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+    maps_to_hypothesis: [request-coalescing-leak]
+
+  - id: CACHE-L-08
+    pillar: CACHE-L
+    name: Failover consistency
+    cwe: [CWE-636, CWE-863]
+    root_cause: Alternate caching node violates the intended security policy
+    failure: Alternate caching node violates the intended security policy
+    evidence_mode: Failover caching node violates the intended security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-l
+
+  # ───────────── CACHE-M : Application and database caches ─────────────
+
+  - id: CACHE-M-01
+    pillar: CACHE-M
+    name: Object-cache identity
+    cwe: [CWE-436]
+    root_cause: Cache key does not distinguish incompatible application objects
+    failure: Cache key does not distinguish incompatible application objects
+    evidence_mode: Object-cache key does not distinguish incompatible application objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-02
+    pillar: CACHE-M
+    name: Query-result isolation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Database results are reused outside authorized query context
+    failure: Database results are reused outside authorized query context
+    evidence_mode: Database result reused outside authorized query context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-03
+    pillar: CACHE-M
+    name: Permission-cache isolation
+    cwe: [CWE-863]
+    root_cause: Cached authorization decision applies to the wrong subject or resource
+    failure: Cached authorization decision applies to the wrong subject or resource
+    evidence_mode: Cached authorization decision applies to the wrong subject or resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+    maps_to_hypothesis: [stale-permission-cache]
+
+  - id: CACHE-M-04
+    pillar: CACHE-M
+    name: Rendered-fragment isolation
+    cwe: [CWE-524]
+    root_cause: Personalized page fragment is reused for an unauthorized viewer
+    failure: Personalized page fragment is reused for an unauthorized viewer
+    evidence_mode: Personalized rendered fragment reused for unauthorized viewer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-05
+    pillar: CACHE-M
+    name: Serialization integrity
+    cwe: [CWE-436]
+    root_cause: Cached object loses important security or ownership attributes
+    failure: Cached object loses important security or ownership attributes
+    evidence_mode: Cached object loses important security or ownership attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-06
+    pillar: CACHE-M
+    name: Cache-namespace isolation
+    cwe: [CWE-653, CWE-524]
+    root_cause: Independent applications or tenants share inappropriate key space
+    failure: Independent applications or tenants share inappropriate key space
+    evidence_mode: Independent applications share an inappropriate cache namespace
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-07
+    pillar: CACHE-M
+    name: Mutable-object integrity
+    cwe: [CWE-362, CWE-653]
+    root_cause: Changes to a cached object affect unrelated application contexts
+    failure: Changes to a cached object affect unrelated application contexts
+    evidence_mode: Mutation of cached object affects unrelated application context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  - id: CACHE-M-08
+    pillar: CACHE-M
+    name: Source-state reconciliation
+    cwe: [CWE-664, CWE-863]
+    root_cause: Internal cached state diverges from authoritative security state
+    failure: Internal cached state diverges from authoritative security state
+    evidence_mode: Internal cached state diverges from authoritative security state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-m
+
+  # ───────────── CACHE-N : Browser caches and service workers ─────────────
+
+  - id: CACHE-N-01
+    pillar: CACHE-N
+    name: Browser HTTP-cache policy
+    cwe: [CWE-525]
+    root_cause: Sensitive response is retained contrary to its security requirements
+    failure: Sensitive response is retained contrary to its security requirements
+    evidence_mode: Browser HTTP cache retains sensitive response contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+    uses_capability: [reaStudio]
+
+  - id: CACHE-N-02
+    pillar: CACHE-N
+    name: History-state confidentiality
+    cwe: [CWE-525, CWE-200]
+    root_cause: Navigation history exposes previously protected application state
+    failure: Navigation history exposes previously protected application state
+    evidence_mode: Navigation history exposes previously protected application state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  - id: CACHE-N-03
+    pillar: CACHE-N
+    name: Service-worker cache admission
+    cwe: [CWE-525]
+    root_cause: Worker stores private responses outside its intended policy
+    failure: Worker stores private responses outside its intended policy
+    evidence_mode: Service worker stores private response outside intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+    uses_capability: [jsattack]
+
+  - id: CACHE-N-04
+    pillar: CACHE-N
+    name: Offline-data isolation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Offline resources expose another identity's protected information
+    failure: Offline resources expose another identity's protected information
+    evidence_mode: Offline resources expose another identity's protected information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  - id: CACHE-N-05
+    pillar: CACHE-N
+    name: Logout cleanup
+    cwe: [CWE-525]
+    root_cause: Sensitive application-controlled cached data remains accessible contrary to policy
+    failure: Sensitive application-controlled cached data remains accessible contrary to policy
+    evidence_mode: Application-controlled cached data remains accessible after logout
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  - id: CACHE-N-06
+    pillar: CACHE-N
+    name: Worker-update integrity
+    cwe: [CWE-664]
+    root_cause: Obsolete worker behavior retains an invalid cache policy
+    failure: Obsolete worker behavior retains an invalid cache policy
+    evidence_mode: Obsolete service worker retains an invalid cache policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  - id: CACHE-N-07
+    pillar: CACHE-N
+    name: Cache Storage namespace
+    cwe: [CWE-653, CWE-524]
+    root_cause: Application contexts share cached resources incorrectly
+    failure: Application contexts share cached resources incorrectly
+    evidence_mode: Cache Storage namespace is shared across incompatible application contexts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  - id: CACHE-N-08
+    pillar: CACHE-N
+    name: Client-state synchronization
+    cwe: [CWE-863]
+    root_cause: Local cached state disagrees with current security context
+    failure: Local cached state disagrees with current security context
+    evidence_mode: Local cached state disagrees with current security context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-n
+
+  # ───────────── CACHE-O : API, GraphQL and signed-resource caching ─────────────
+
+  - id: CACHE-O-01
+    pillar: CACHE-O
+    name: REST representation isolation
+    cwe: [CWE-524, CWE-436]
+    root_cause: Cached API output crosses incompatible request contexts
+    failure: Cached API output crosses incompatible request contexts
+    evidence_mode: Cached REST response crosses incompatible request contexts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+    uses_capability: [noir]
+
+  - id: CACHE-O-02
+    pillar: CACHE-O
+    name: GraphQL operation identity
+    cwe: [CWE-436]
+    root_cause: Different operations receive incorrectly associated cached results
+    failure: Different operations receive incorrectly associated cached results
+    evidence_mode: Different GraphQL operations receive incorrectly associated cached results
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  - id: CACHE-O-03
+    pillar: CACHE-O
+    name: GraphQL variable association
+    cwe: [CWE-436]
+    root_cause: Cache ignores security-relevant operation arguments
+    failure: Cache ignores security-relevant operation arguments
+    evidence_mode: Cache ignores security-relevant GraphQL operation arguments
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  - id: CACHE-O-04
+    pillar: CACHE-O
+    name: Resolver-cache isolation
+    cwe: [CWE-524, CWE-863]
+    root_cause: Resolver data is reused outside authorized execution context
+    failure: Resolver data is reused outside authorized execution context
+    evidence_mode: Resolver data reused outside authorized execution context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  - id: CACHE-O-05
+    pillar: CACHE-O
+    name: Federation-cache consistency
+    cwe: [CWE-863]
+    root_cause: Distributed API services lose applicable authorization context
+    failure: Distributed API services lose applicable authorization context
+    evidence_mode: Federated API services lose applicable authorization context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  - id: CACHE-O-06
+    pillar: CACHE-O
+    name: Signed-resource lifetime
+    cwe: [CWE-863]
+    root_cause: Cached delivery exceeds applicable delegated access restrictions
+    failure: Cached delivery exceeds applicable delegated access restrictions
+    evidence_mode: Signed-URL cached delivery exceeds delegated access restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+    maps_to_hypothesis: [signed-url-cache-overhang]
+
+  - id: CACHE-O-07
+    pillar: CACHE-O
+    name: Export-cache ownership
+    cwe: [CWE-524, CWE-862]
+    root_cause: Generated reports become accessible outside intended ownership
+    failure: Generated reports become accessible outside intended ownership
+    evidence_mode: Generated report becomes accessible outside intended ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  - id: CACHE-O-08
+    pillar: CACHE-O
+    name: Error-response isolation
+    cwe: [CWE-209, CWE-524]
+    root_cause: API errors or diagnostics are reused across unauthorized contexts
+    failure: API errors or diagnostics are reused across unauthorized contexts
+    evidence_mode: API error or diagnostic reused across unauthorized contexts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-o
+
+  # ───────────── CACHE-P : Operational controls and regression security ─────────────
+
+  - id: CACHE-P-01
+    pillar: CACHE-P
+    name: Cache capacity limits
+    cwe: [CWE-770]
+    root_cause: Unbounded storage consumes uncontrolled resources
+    failure: Unbounded storage consumes uncontrolled resources
+    evidence_mode: Unbounded cache storage consumes uncontrolled resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-02
+    pillar: CACHE-P
+    name: Entry-size restrictions
+    cwe: [CWE-770]
+    root_cause: Excessive cached objects violate processing budgets
+    failure: Excessive cached objects violate processing budgets
+    evidence_mode: Cached object size exceeds processing budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-03
+    pillar: CACHE-P
+    name: Cache-cardinality controls
+    cwe: [CWE-770]
+    root_cause: Excessive independent entries exceed permitted resource usage
+    failure: Excessive independent entries exceed permitted resource usage
+    evidence_mode: Excessive independent cache entries exceed permitted resource usage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-04
+    pillar: CACHE-P
+    name: Cache-fill concurrency
+    cwe: [CWE-400, CWE-770]
+    root_cause: Concurrent population exceeds backend processing budgets
+    failure: Concurrent population exceeds backend processing budgets
+    evidence_mode: Concurrent cache fill exceeds backend processing budgets
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+    maps_to_hypothesis: [cache-stampede]
+
+  - id: CACHE-P-05
+    pillar: CACHE-P
+    name: Diagnostic confidentiality
+    cwe: [CWE-532, CWE-200]
+    root_cause: Cache logs or metadata expose protected information
+    failure: Cache logs or metadata expose protected information
+    evidence_mode: Cache logs or metadata expose protected information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-06
+    pillar: CACHE-P
+    name: Cache-timing confidentiality
+    cwe: [CWE-208]
+    root_cause: Observable cache behavior discloses protected activity
+    failure: Observable cache behavior discloses protected activity
+    evidence_mode: Observable cache timing discloses protected activity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-07
+    pillar: CACHE-P
+    name: Failure-policy integrity
+    cwe: [CWE-636]
+    root_cause: Unavailable cache or origin produces an unauthorized fallback
+    failure: Unavailable cache or origin produces an unauthorized fallback
+    evidence_mode: Cache or origin failure produces an unauthorized fallback
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p
+
+  - id: CACHE-P-08
+    pillar: CACHE-P
+    name: Security regression management
+    cwe: [CWE-693]
+    root_cause: Configuration or implementation changes invalidate established guarantees
+    failure: Configuration or implementation changes invalidate established guarantees
+    evidence_mode: Configuration change invalidates an established caching security guarantee
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cache-p

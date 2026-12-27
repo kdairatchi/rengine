@@ -1,0 +1,1293 @@
+# Ars0n Custom Research — BINARY Taxonomy (native binary application
+# and executable security: format parsing, memory safety, integer
+# arithmetic, format strings, concurrency, dynamic loading,
+# executable mitigations, control-flow integrity, exception
+# handling, kernel boundaries, binary parsers, ABI, confidentiality,
+# firmware/boot chain and build provenance).
+#
+# 128 requirements across 16 architectural pillars (BINARY-A..BINARY-P).
+# Same shape as the preceding twenty-two volumes. Boundary:
+#   MOBILE-J owns native code INSIDE mobile applications
+#   PARSER owns input-format and parser weaknesses at the format
+#     level — malformed input is the trigger; native memory
+#     corruption from it is a BINARY finding (BINARY-L bridges in).
+#   CRYPTO owns cryptographic correctness in the abstract
+#   BINARY owns compiled executable behavior, native memory
+#     safety, ABI boundaries, loader behavior and binary protections.
+#
+# Sources: MITRE CWE 5.0 (CWE-20/119/120/121/122/125/130/134/190/
+# 191/195/197/200/248/269/272/284/295/306/312/319/321/326/327/330/
+# 345/347/362/366/367/415/416/426/427/457/476/489/494/502/522/532/
+# 672/681/693/703/704/732/749/755/787/798/822/825/829/841/843/916/
+# 926/927/937/1104/1277), NIST SP 800-231, LLVM sanitizers (ASan,
+# UBSan, TSan, MSan), AFL++ fuzzer manual, libFuzzer manual,
+# Ghidra documentation, Microsoft BinSkim configuration,
+# DWARF/EH frame specification, Intel CET + ARM PAC/BTI
+# documentation, UEFITool documentation, OpenSSF SLSA 1.1.
+#
+# uses_capability names the operator's existing binary arsenal —
+# Ghidra, Rizin, radare2, AFL++, libFuzzer, Frida, BinSkim,
+# winchecksec, FLOSS, capa, cve-bin-tool, BinDiff, YARA, reaStudio,
+# Semgrep. Build-on-top rule: zero new scanners, zero new DBs,
+# zero new MCPs.
+
+version: 1
+family: BINARY
+family_name: Native binary + executable security — ELF/PE/Mach-O/WASM/firmware packaging, memory safety, mitigations, loader, kernel boundaries, binary parsers, ABI, firmware boot chain and build provenance
+source_authorities:
+  - MITRE CWE 5.0
+  - NIST SP 800-231
+  - LLVM sanitizers documentation (ASan, UBSan, TSan, MSan)
+  - AFL++ manual
+  - libFuzzer manual
+  - Ghidra documentation
+  - Microsoft BinSkim policy
+  - DWARF and EH frame specifications
+  - Intel CET architecture
+  - ARM PAC and BTI architecture
+  - UEFI Platform Initialization Specification
+  - OpenSSF SLSA 1.1
+
+pillars:
+  - id: BINARY-A
+    name: Binary identification and structural integrity
+    objective: Identify executable format/architecture, record headers, sections and segments and verify structural consistency.
+  - id: BINARY-B
+    name: Memory allocation and buffer boundaries
+    objective: Enforce stack/heap/global buffer bounds, allocation-size validation and copy-length validation.
+  - id: BINARY-C
+    name: Object lifetime and use-after-free
+    objective: Enforce object lifetime, prevent dangling pointers, UAF, double-free and callback-after-destroy.
+  - id: BINARY-D
+    name: Integer arithmetic and type conversion
+    objective: Prevent integer overflow/underflow, signedness confusion, truncation and unsafe pointer arithmetic.
+  - id: BINARY-E
+    name: Format strings and output formatting
+    objective: Keep format strings trusted, validate argument types and bound width/precision.
+  - id: BINARY-F
+    name: Race conditions and concurrency
+    objective: Enforce shared-memory synchronization, lock ownership, atomic correctness and TOCTOU protection.
+  - id: BINARY-G
+    name: Dynamic loading and linking security
+    objective: Verify library origin, resolution paths, symbol resolution and plugin-loading authorization.
+  - id: BINARY-H
+    name: Executable protections and mitigation configuration
+    objective: Verify ASLR/PIE, DEP/NX, stack canaries, RELRO, CFI, CET shadow-stack and PAC/BTI configuration.
+  - id: BINARY-I
+    name: Control-flow integrity and indirect execution
+    objective: Enforce indirect-call target validation, VTable integrity, return-address protection and callback integrity.
+  - id: BINARY-J
+    name: Exception handling, unwinding and runtime state
+    objective: Enforce exception metadata integrity, unwinding correctness, SEH chain, error-path cleanup and signal-handler safety.
+  - id: BINARY-K
+    name: Operating-system and kernel boundaries
+    objective: Validate syscall arguments, user/kernel boundary, IOCTL input, driver memory safety and privilege transitions.
+  - id: BINARY-L
+    name: Binary parsers, serialization and deserialization
+    objective: Validate binary input length, structure fields, endianness, offsets, recursion and decompression boundaries.
+  - id: BINARY-M
+    name: Architecture, ABI and cross-platform execution
+    objective: Enforce calling-convention consistency, structure alignment, pointer-width, ABI compatibility and FFI boundary integrity.
+  - id: BINARY-N
+    name: Binary confidentiality and sensitive data exposure
+    objective: Protect embedded credentials/keys, debug symbols, sensitive strings and crash/core dumps.
+  - id: BINARY-O
+    name: Firmware, boot chain and embedded executable security
+    objective: Verify firmware image integrity, secure boot, bootloader trust, update authentication and rollback protection.
+  - id: BINARY-P
+    name: Build provenance, binary integrity and vulnerability lifecycle
+    objective: Verify compiler/linker provenance, reproducibility, artifact signatures, patch-verification and release artifact integrity.
+
+requirements:
+  # ─────────── BINARY-A — Identification + structural integrity ───────────
+  - id: BINARY-A-01
+    pillar: BINARY-A
+    name: Executable format identification
+    cwe: [CWE-20]
+    root_cause: Format identified by filename rather than structural header
+    failure: Format identified by filename rather than structural header
+    evidence_mode: Format identified via structural headers
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+    uses_capability: [Ghidra]
+
+  - id: BINARY-A-02
+    pillar: BINARY-A
+    name: Architecture and ABI identification
+    cwe: [CWE-20]
+    root_cause: Architecture/ABI mis-identified from header
+    failure: Architecture/ABI mis-identified from header
+    evidence_mode: Architecture and ABI recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-03
+    pillar: BINARY-A
+    name: Header integrity
+    cwe: [CWE-130]
+    root_cause: Binary header fields inconsistent
+    failure: Binary header fields inconsistent
+    evidence_mode: Header integrity validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-04
+    pillar: BINARY-A
+    name: Section and segment consistency
+    cwe: [CWE-130]
+    root_cause: Declared and actual section boundaries disagree
+    failure: Declared and actual section boundaries disagree
+    evidence_mode: Section/segment boundaries validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-05
+    pillar: BINARY-A
+    name: Entry-point integrity
+    cwe: [CWE-20]
+    root_cause: Entry point outside executable region
+    failure: Entry point outside executable region
+    evidence_mode: Entry point validated against executable regions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-06
+    pillar: BINARY-A
+    name: Symbol and relocation consistency
+    cwe: [CWE-125]
+    root_cause: Symbol/reloc table references out-of-bounds offsets
+    failure: Symbol/reloc table references out-of-bounds offsets
+    evidence_mode: Symbol/reloc tables validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-07
+    pillar: BINARY-A
+    name: Overlay and appended-data validation
+    cwe: [CWE-130]
+    root_cause: Overlay/appended data accepted without bounds check
+    failure: Overlay/appended data accepted without bounds check
+    evidence_mode: Overlay data validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+
+  - id: BINARY-A-08
+    pillar: BINARY-A
+    name: Malformed binary handling
+    cwe: [CWE-20]
+    root_cause: Malformed binary accepted without rejection
+    failure: Malformed binary accepted without rejection
+    evidence_mode: Malformed inputs rejected safely
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-a
+    maps_to_hypothesis: [malformed-binary-crash]
+
+  # ─────────── BINARY-B — Memory allocation + buffer bounds ───────────
+  - id: BINARY-B-01
+    pillar: BINARY-B
+    name: Stack buffer bounds
+    cwe: [CWE-121]
+    root_cause: Stack buffer overflow
+    failure: Stack buffer overflow
+    evidence_mode: Stack buffer bounds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+    uses_capability: [AFL++]
+    maps_to_hypothesis: [stack-overflow]
+
+  - id: BINARY-B-02
+    pillar: BINARY-B
+    name: Heap buffer bounds
+    cwe: [CWE-122]
+    root_cause: Heap buffer overflow
+    failure: Heap buffer overflow
+    evidence_mode: Heap buffer bounds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+    uses_capability: [AFL++]
+    maps_to_hypothesis: [heap-overflow]
+
+  - id: BINARY-B-03
+    pillar: BINARY-B
+    name: Global buffer bounds
+    cwe: [CWE-119]
+    root_cause: Global buffer overflow
+    failure: Global buffer overflow
+    evidence_mode: Global buffer bounds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  - id: BINARY-B-04
+    pillar: BINARY-B
+    name: Allocation-size validation
+    cwe: [CWE-789]
+    root_cause: Allocation size derived from untrusted input
+    failure: Allocation size derived from untrusted input
+    evidence_mode: Allocation size validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  - id: BINARY-B-05
+    pillar: BINARY-B
+    name: Copy-length validation
+    cwe: [CWE-120]
+    root_cause: Copy length exceeds destination capacity
+    failure: Copy length exceeds destination capacity
+    evidence_mode: Copy length validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  - id: BINARY-B-06
+    pillar: BINARY-B
+    name: Index and offset validation
+    cwe: [CWE-125]
+    root_cause: Index/offset not validated before access
+    failure: Index/offset not validated before access
+    evidence_mode: Index/offset validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  - id: BINARY-B-07
+    pillar: BINARY-B
+    name: Boundary arithmetic integrity
+    cwe: [CWE-787]
+    root_cause: Boundary arithmetic wraps
+    failure: Boundary arithmetic wraps
+    evidence_mode: Boundary arithmetic validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  - id: BINARY-B-08
+    pillar: BINARY-B
+    name: Memory access authorization
+    cwe: [CWE-284]
+    root_cause: Memory access not authorized
+    failure: Memory access not authorized
+    evidence_mode: Memory access authorization verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-b
+
+  # ─────────── BINARY-C — Object lifetime + UAF ───────────
+  - id: BINARY-C-01
+    pillar: BINARY-C
+    name: Object lifetime enforcement
+    cwe: [CWE-672]
+    root_cause: Object lifetime not enforced
+    failure: Object lifetime not enforced
+    evidence_mode: Object lifetime enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  - id: BINARY-C-02
+    pillar: BINARY-C
+    name: Dangling pointer prevention
+    cwe: [CWE-825]
+    root_cause: Dangling pointer dereferenced
+    failure: Dangling pointer dereferenced
+    evidence_mode: Dangling pointers prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  - id: BINARY-C-03
+    pillar: BINARY-C
+    name: Use-after-free prevention
+    cwe: [CWE-416]
+    root_cause: Use-after-free
+    failure: Use-after-free
+    evidence_mode: UAF prevention verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+    uses_capability: [AFL++]
+    maps_to_hypothesis: [use-after-free]
+
+  - id: BINARY-C-04
+    pillar: BINARY-C
+    name: Double-free prevention
+    cwe: [CWE-415]
+    root_cause: Double free
+    failure: Double free
+    evidence_mode: Double free prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+    maps_to_hypothesis: [double-free]
+
+  - id: BINARY-C-05
+    pillar: BINARY-C
+    name: Ownership consistency
+    cwe: [CWE-672]
+    root_cause: Ownership not well-defined
+    failure: Ownership not well-defined
+    evidence_mode: Ownership consistency validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  - id: BINARY-C-06
+    pillar: BINARY-C
+    name: Reference-count integrity
+    cwe: [CWE-911]
+    root_cause: Reference count incorrect
+    failure: Reference count incorrect
+    evidence_mode: Reference count integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  - id: BINARY-C-07
+    pillar: BINARY-C
+    name: Destructor and callback ordering
+    cwe: [CWE-672]
+    root_cause: Destructor runs out of order
+    failure: Destructor runs out of order
+    evidence_mode: Destructor/callback ordering verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  - id: BINARY-C-08
+    pillar: BINARY-C
+    name: Concurrent lifetime safety
+    cwe: [CWE-362]
+    root_cause: Concurrent operations race on lifetime
+    failure: Concurrent operations race on lifetime
+    evidence_mode: Concurrent lifetime safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-c
+
+  # ─────────── BINARY-D — Integer arithmetic ───────────
+  - id: BINARY-D-01
+    pillar: BINARY-D
+    name: Integer overflow prevention
+    cwe: [CWE-190]
+    root_cause: Integer overflow
+    failure: Integer overflow
+    evidence_mode: Integer overflow prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+    maps_to_hypothesis: [integer-overflow-to-oob]
+
+  - id: BINARY-D-02
+    pillar: BINARY-D
+    name: Integer underflow prevention
+    cwe: [CWE-191]
+    root_cause: Integer underflow
+    failure: Integer underflow
+    evidence_mode: Integer underflow prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-03
+    pillar: BINARY-D
+    name: Signedness consistency
+    cwe: [CWE-195]
+    root_cause: Signedness mismatch
+    failure: Signedness mismatch
+    evidence_mode: Signedness consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-04
+    pillar: BINARY-D
+    name: Integer truncation prevention
+    cwe: [CWE-197]
+    root_cause: Integer truncation
+    failure: Integer truncation
+    evidence_mode: Integer truncation prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-05
+    pillar: BINARY-D
+    name: Width conversion validation
+    cwe: [CWE-704]
+    root_cause: Width conversion unchecked
+    failure: Width conversion unchecked
+    evidence_mode: Width conversion validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-06
+    pillar: BINARY-D
+    name: Allocation arithmetic safety
+    cwe: [CWE-190]
+    root_cause: Allocation size computation overflows
+    failure: Allocation size computation overflows
+    evidence_mode: Allocation arithmetic verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-07
+    pillar: BINARY-D
+    name: Pointer arithmetic integrity
+    cwe: [CWE-823]
+    root_cause: Pointer arithmetic produces invalid pointer
+    failure: Pointer arithmetic produces invalid pointer
+    evidence_mode: Pointer arithmetic verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  - id: BINARY-D-08
+    pillar: BINARY-D
+    name: Numeric boundary enforcement
+    cwe: [CWE-681]
+    root_cause: Numeric boundary not enforced
+    failure: Numeric boundary not enforced
+    evidence_mode: Numeric boundaries enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-d
+
+  # ─────────── BINARY-E — Format strings ───────────
+  - id: BINARY-E-01
+    pillar: BINARY-E
+    name: Format-string trust
+    cwe: [CWE-134]
+    root_cause: Untrusted input used as format string
+    failure: Untrusted input used as format string
+    evidence_mode: Format strings trusted-only
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+    maps_to_hypothesis: [format-string-leak]
+
+  - id: BINARY-E-02
+    pillar: BINARY-E
+    name: Format argument type consistency
+    cwe: [CWE-686]
+    root_cause: Format argument types inconsistent with specifiers
+    failure: Format argument types inconsistent with specifiers
+    evidence_mode: Format argument types verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-03
+    pillar: BINARY-E
+    name: Variadic argument integrity
+    cwe: [CWE-686]
+    root_cause: Variadic arguments not bounded
+    failure: Variadic arguments not bounded
+    evidence_mode: Variadic argument integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-04
+    pillar: BINARY-E
+    name: Logging format safety
+    cwe: [CWE-134]
+    root_cause: Logging accepts untrusted format strings
+    failure: Logging accepts untrusted format strings
+    evidence_mode: Logging format safety enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-05
+    pillar: BINARY-E
+    name: Localization format integrity
+    cwe: [CWE-134]
+    root_cause: Localized strings used as formats
+    failure: Localized strings used as formats
+    evidence_mode: Localization format integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-06
+    pillar: BINARY-E
+    name: Width and precision limits
+    cwe: [CWE-20]
+    root_cause: Width/precision unbounded
+    failure: Width/precision unbounded
+    evidence_mode: Width/precision bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-07
+    pillar: BINARY-E
+    name: Format parser boundaries
+    cwe: [CWE-125]
+    root_cause: Format parser reads out of bounds
+    failure: Format parser reads out of bounds
+    evidence_mode: Format parser bounds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  - id: BINARY-E-08
+    pillar: BINARY-E
+    name: Output truncation handling
+    cwe: [CWE-170]
+    root_cause: Output truncation misinterpreted
+    failure: Output truncation misinterpreted
+    evidence_mode: Truncation handled explicitly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-e
+
+  # ─────────── BINARY-F — Concurrency ───────────
+  - id: BINARY-F-01
+    pillar: BINARY-F
+    name: Shared-memory synchronization
+    cwe: [CWE-362]
+    root_cause: Shared memory unsynchronized
+    failure: Shared memory unsynchronized
+    evidence_mode: Shared-memory synchronization verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-02
+    pillar: BINARY-F
+    name: Lock ownership integrity
+    cwe: [CWE-667]
+    root_cause: Lock ownership violated
+    failure: Lock ownership violated
+    evidence_mode: Lock ownership integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-03
+    pillar: BINARY-F
+    name: Atomic operation correctness
+    cwe: [CWE-662]
+    root_cause: Atomic operation misused
+    failure: Atomic operation misused
+    evidence_mode: Atomic operation correctness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-04
+    pillar: BINARY-F
+    name: Time-of-check/time-of-use protection
+    cwe: [CWE-367]
+    root_cause: TOCTOU window exploitable
+    failure: TOCTOU window exploitable
+    evidence_mode: TOCTOU protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+    maps_to_hypothesis: [toctou-privilege]
+
+  - id: BINARY-F-05
+    pillar: BINARY-F
+    name: Thread lifecycle safety
+    cwe: [CWE-366]
+    root_cause: Thread lifecycle unsafe
+    failure: Thread lifecycle unsafe
+    evidence_mode: Thread lifecycle safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-06
+    pillar: BINARY-F
+    name: Concurrent object lifetime
+    cwe: [CWE-362]
+    root_cause: Concurrent operation races on lifetime
+    failure: Concurrent operation races on lifetime
+    evidence_mode: Concurrent object lifetime safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-07
+    pillar: BINARY-F
+    name: Reentrant function safety
+    cwe: [CWE-663]
+    root_cause: Non-reentrant function called unsafely
+    failure: Non-reentrant function called unsafely
+    evidence_mode: Reentrant safety verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  - id: BINARY-F-08
+    pillar: BINARY-F
+    name: Deadlock and resource-state integrity
+    cwe: [CWE-833]
+    root_cause: Deadlock reachable
+    failure: Deadlock reachable
+    evidence_mode: Deadlock prevention verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-f
+
+  # ─────────── BINARY-G — Dynamic loading + linking ───────────
+  - id: BINARY-G-01
+    pillar: BINARY-G
+    name: Library origin verification
+    cwe: [CWE-829]
+    root_cause: Library origin not verified
+    failure: Library origin not verified
+    evidence_mode: Library origin verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  - id: BINARY-G-02
+    pillar: BINARY-G
+    name: Dependency resolution integrity
+    cwe: [CWE-829]
+    root_cause: Dependency resolution integrity not enforced
+    failure: Dependency resolution integrity not enforced
+    evidence_mode: Dependency resolution integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  - id: BINARY-G-03
+    pillar: BINARY-G
+    name: Search-path security
+    cwe: [CWE-426]
+    root_cause: Untrusted search path used
+    failure: Untrusted search path used
+    evidence_mode: Search path secured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+    maps_to_hypothesis: [dll-search-order-hijack]
+
+  - id: BINARY-G-04
+    pillar: BINARY-G
+    name: Symbol resolution integrity
+    cwe: [CWE-427]
+    root_cause: Symbol resolution insecure
+    failure: Symbol resolution insecure
+    evidence_mode: Symbol resolution verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+    maps_to_hypothesis: [untrusted-library-load]
+
+  - id: BINARY-G-05
+    pillar: BINARY-G
+    name: Runtime module integrity
+    cwe: [CWE-829]
+    root_cause: Runtime module integrity not verified
+    failure: Runtime module integrity not verified
+    evidence_mode: Runtime module integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  - id: BINARY-G-06
+    pillar: BINARY-G
+    name: Relocation integrity
+    cwe: [CWE-20]
+    root_cause: Relocation integrity not verified
+    failure: Relocation integrity not verified
+    evidence_mode: Relocation integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  - id: BINARY-G-07
+    pillar: BINARY-G
+    name: Dynamic loader configuration
+    cwe: [CWE-114]
+    root_cause: Dynamic loader configuration insecure
+    failure: Dynamic loader configuration insecure
+    evidence_mode: Dynamic loader configuration validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  - id: BINARY-G-08
+    pillar: BINARY-G
+    name: Plugin loading authorization
+    cwe: [CWE-829]
+    root_cause: Plugin loading unauthorized
+    failure: Plugin loading unauthorized
+    evidence_mode: Plugin loading authorized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-g
+
+  # ─────────── BINARY-H — Mitigations ───────────
+  - id: BINARY-H-01
+    pillar: BINARY-H
+    name: ASLR and PIE
+    cwe: [CWE-693]
+    root_cause: ASLR/PIE disabled or absent
+    failure: ASLR/PIE disabled or absent
+    evidence_mode: ASLR/PIE enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+    uses_capability: [BinSkim]
+
+  - id: BINARY-H-02
+    pillar: BINARY-H
+    name: DEP/NX
+    cwe: [CWE-693]
+    root_cause: DEP/NX absent
+    failure: DEP/NX absent
+    evidence_mode: DEP/NX enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-03
+    pillar: BINARY-H
+    name: Stack canaries
+    cwe: [CWE-693]
+    root_cause: Stack canaries disabled
+    failure: Stack canaries disabled
+    evidence_mode: Stack canaries enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-04
+    pillar: BINARY-H
+    name: RELRO
+    cwe: [CWE-693]
+    root_cause: RELRO partial or absent
+    failure: RELRO partial or absent
+    evidence_mode: Full RELRO enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-05
+    pillar: BINARY-H
+    name: Control-flow integrity
+    cwe: [CWE-693]
+    root_cause: CFI not enabled
+    failure: CFI not enabled
+    evidence_mode: CFI enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-06
+    pillar: BINARY-H
+    name: CET and shadow-stack protections
+    cwe: [CWE-693]
+    root_cause: CET/shadow-stack absent
+    failure: CET/shadow-stack absent
+    evidence_mode: CET/shadow-stack enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-07
+    pillar: BINARY-H
+    name: ARM PAC and BTI
+    cwe: [CWE-693]
+    root_cause: PAC/BTI absent
+    failure: PAC/BTI absent
+    evidence_mode: PAC/BTI enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+
+  - id: BINARY-H-08
+    pillar: BINARY-H
+    name: Compiler hardening configuration
+    cwe: [CWE-693]
+    root_cause: Compiler hardening flags missing
+    failure: Compiler hardening flags missing
+    evidence_mode: Compiler hardening validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-h
+    uses_capability: [BinSkim]
+
+  # ─────────── BINARY-I — Control-flow integrity ───────────
+  - id: BINARY-I-01
+    pillar: BINARY-I
+    name: Indirect call target validation
+    cwe: [CWE-829]
+    root_cause: Indirect call target not validated
+    failure: Indirect call target not validated
+    evidence_mode: Indirect call targets validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-02
+    pillar: BINARY-I
+    name: Function pointer integrity
+    cwe: [CWE-822]
+    root_cause: Function pointer integrity not protected
+    failure: Function pointer integrity not protected
+    evidence_mode: Function pointer integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-03
+    pillar: BINARY-I
+    name: Virtual dispatch integrity
+    cwe: [CWE-843]
+    root_cause: VTable pointer corrupted
+    failure: VTable pointer corrupted
+    evidence_mode: Virtual dispatch integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+    maps_to_hypothesis: [vtable-corruption]
+
+  - id: BINARY-I-04
+    pillar: BINARY-I
+    name: Return-address protection
+    cwe: [CWE-121]
+    root_cause: Return address not protected
+    failure: Return address not protected
+    evidence_mode: Return address protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-05
+    pillar: BINARY-I
+    name: Callback target integrity
+    cwe: [CWE-822]
+    root_cause: Callback target not integrity-checked
+    failure: Callback target not integrity-checked
+    evidence_mode: Callback target integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-06
+    pillar: BINARY-I
+    name: Exception-handler integrity
+    cwe: [CWE-755]
+    root_cause: Exception handler can be hijacked
+    failure: Exception handler can be hijacked
+    evidence_mode: Exception handler integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-07
+    pillar: BINARY-I
+    name: Control-flow graph consistency
+    cwe: [CWE-691]
+    root_cause: Control-flow graph tampered
+    failure: Control-flow graph tampered
+    evidence_mode: Control-flow graph consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  - id: BINARY-I-08
+    pillar: BINARY-I
+    name: Runtime control-flow enforcement
+    cwe: [CWE-693]
+    root_cause: Runtime control-flow enforcement absent
+    failure: Runtime control-flow enforcement absent
+    evidence_mode: Runtime CFG enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-i
+
+  # ─────────── BINARY-J — Exception handling + runtime state ───────────
+  - id: BINARY-J-01
+    pillar: BINARY-J
+    name: Exception metadata integrity
+    cwe: [CWE-755]
+    root_cause: Exception metadata corrupted
+    failure: Exception metadata corrupted
+    evidence_mode: Exception metadata integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-02
+    pillar: BINARY-J
+    name: Stack unwinding correctness
+    cwe: [CWE-755]
+    root_cause: Stack unwinding incorrect
+    failure: Stack unwinding incorrect
+    evidence_mode: Stack unwinding verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-03
+    pillar: BINARY-J
+    name: Structured exception handling
+    cwe: [CWE-755]
+    root_cause: SEH chain can be corrupted
+    failure: SEH chain can be corrupted
+    evidence_mode: SEH chain integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-04
+    pillar: BINARY-J
+    name: Error-path cleanup
+    cwe: [CWE-460]
+    root_cause: Error path leaves state inconsistent
+    failure: Error path leaves state inconsistent
+    evidence_mode: Error-path cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-05
+    pillar: BINARY-J
+    name: Stack-frame integrity
+    cwe: [CWE-121]
+    root_cause: Stack frame integrity not enforced
+    failure: Stack frame integrity not enforced
+    evidence_mode: Stack frame integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-06
+    pillar: BINARY-J
+    name: Runtime state consistency
+    cwe: [CWE-703]
+    root_cause: Runtime state inconsistent after exception
+    failure: Runtime state inconsistent after exception
+    evidence_mode: Runtime state consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-07
+    pillar: BINARY-J
+    name: Signal-handler safety
+    cwe: [CWE-479]
+    root_cause: Signal handler calls async-unsafe routine
+    failure: Signal handler calls async-unsafe routine
+    evidence_mode: Signal handler async-safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  - id: BINARY-J-08
+    pillar: BINARY-J
+    name: Failure recovery integrity
+    cwe: [CWE-754]
+    root_cause: Failure recovery leaves vulnerable state
+    failure: Failure recovery leaves vulnerable state
+    evidence_mode: Failure recovery verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-j
+
+  # ─────────── BINARY-K — Kernel + OS boundaries ───────────
+  - id: BINARY-K-01
+    pillar: BINARY-K
+    name: System-call argument validation
+    cwe: [CWE-20]
+    root_cause: Syscall arguments not validated
+    failure: Syscall arguments not validated
+    evidence_mode: Syscall argument validation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  - id: BINARY-K-02
+    pillar: BINARY-K
+    name: User/kernel boundary validation
+    cwe: [CWE-119]
+    root_cause: User/kernel boundary not validated
+    failure: User/kernel boundary not validated
+    evidence_mode: User/kernel boundary validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+    maps_to_hypothesis: [user-kernel-boundary]
+
+  - id: BINARY-K-03
+    pillar: BINARY-K
+    name: IOCTL input validation
+    cwe: [CWE-20]
+    root_cause: IOCTL input not validated
+    failure: IOCTL input not validated
+    evidence_mode: IOCTL validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  - id: BINARY-K-04
+    pillar: BINARY-K
+    name: Driver memory safety
+    cwe: [CWE-119]
+    root_cause: Driver memory safety not enforced
+    failure: Driver memory safety not enforced
+    evidence_mode: Driver memory safety verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  - id: BINARY-K-05
+    pillar: BINARY-K
+    name: Kernel object lifetime
+    cwe: [CWE-416]
+    root_cause: Kernel object lifetime unsafe
+    failure: Kernel object lifetime unsafe
+    evidence_mode: Kernel object lifetime verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  - id: BINARY-K-06
+    pillar: BINARY-K
+    name: Privilege boundary enforcement
+    cwe: [CWE-269]
+    root_cause: Privilege boundary not enforced
+    failure: Privilege boundary not enforced
+    evidence_mode: Privilege boundary enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+    maps_to_hypothesis: [kernel-lpe]
+
+  - id: BINARY-K-07
+    pillar: BINARY-K
+    name: Device access authorization
+    cwe: [CWE-284]
+    root_cause: Device access authorization missing
+    failure: Device access authorization missing
+    evidence_mode: Device access authorized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  - id: BINARY-K-08
+    pillar: BINARY-K
+    name: Kernel memory protection
+    cwe: [CWE-119]
+    root_cause: Kernel memory protection absent
+    failure: Kernel memory protection absent
+    evidence_mode: Kernel memory protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-k
+
+  # ─────────── BINARY-L — Binary parsers + deserialization ───────────
+  - id: BINARY-L-01
+    pillar: BINARY-L
+    name: Binary input length validation
+    cwe: [CWE-130]
+    root_cause: Binary input length not validated
+    failure: Binary input length not validated
+    evidence_mode: Binary input length validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-02
+    pillar: BINARY-L
+    name: Structure field validation
+    cwe: [CWE-20]
+    root_cause: Structure fields not validated
+    failure: Structure fields not validated
+    evidence_mode: Structure fields validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-03
+    pillar: BINARY-L
+    name: Endianness consistency
+    cwe: [CWE-188]
+    root_cause: Endianness assumption wrong
+    failure: Endianness assumption wrong
+    evidence_mode: Endianness consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-04
+    pillar: BINARY-L
+    name: Integer and offset integrity
+    cwe: [CWE-190]
+    root_cause: Integer/offset computations unsafe
+    failure: Integer/offset computations unsafe
+    evidence_mode: Integer/offset integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-05
+    pillar: BINARY-L
+    name: Recursive structure limits
+    cwe: [CWE-674]
+    root_cause: Recursive parsing unbounded
+    failure: Recursive parsing unbounded
+    evidence_mode: Recursion bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-06
+    pillar: BINARY-L
+    name: Decompression boundary enforcement
+    cwe: [CWE-409]
+    root_cause: Decompression ratio unbounded
+    failure: Decompression ratio unbounded
+    evidence_mode: Decompression bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-07
+    pillar: BINARY-L
+    name: Object reconstruction safety
+    cwe: [CWE-502]
+    root_cause: Object reconstruction unsafe
+    failure: Object reconstruction unsafe
+    evidence_mode: Object reconstruction safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+
+  - id: BINARY-L-08
+    pillar: BINARY-L
+    name: Malformed structure rejection
+    cwe: [CWE-20]
+    root_cause: Malformed structure accepted
+    failure: Malformed structure accepted
+    evidence_mode: Malformed structure rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-l
+    maps_to_hypothesis: [malformed-binary-crash]
+
+  # ─────────── BINARY-M — Architecture + ABI ───────────
+  - id: BINARY-M-01
+    pillar: BINARY-M
+    name: Calling convention consistency
+    cwe: [CWE-704]
+    root_cause: Calling convention inconsistent
+    failure: Calling convention inconsistent
+    evidence_mode: Calling convention consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-02
+    pillar: BINARY-M
+    name: Structure alignment
+    cwe: [CWE-188]
+    root_cause: Structure alignment inconsistent
+    failure: Structure alignment inconsistent
+    evidence_mode: Structure alignment validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-03
+    pillar: BINARY-M
+    name: Pointer-width consistency
+    cwe: [CWE-188]
+    root_cause: Pointer width assumption incorrect
+    failure: Pointer width assumption incorrect
+    evidence_mode: Pointer width consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-04
+    pillar: BINARY-M
+    name: ABI compatibility
+    cwe: [CWE-704]
+    root_cause: ABI incompatibility present
+    failure: ABI incompatibility present
+    evidence_mode: ABI compatibility verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-05
+    pillar: BINARY-M
+    name: Architecture-specific instruction safety
+    cwe: [CWE-20]
+    root_cause: Architecture-specific instruction unsafe
+    failure: Architecture-specific instruction unsafe
+    evidence_mode: Architecture instruction safety verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-06
+    pillar: BINARY-M
+    name: Cross-architecture integer behavior
+    cwe: [CWE-681]
+    root_cause: Integer behavior differs across architectures
+    failure: Integer behavior differs across architectures
+    evidence_mode: Cross-architecture integer behavior verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-07
+    pillar: BINARY-M
+    name: Endianness assumptions
+    cwe: [CWE-188]
+    root_cause: Endianness assumption unsafe
+    failure: Endianness assumption unsafe
+    evidence_mode: Endianness assumption verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  - id: BINARY-M-08
+    pillar: BINARY-M
+    name: Foreign-function interface integrity
+    cwe: [CWE-704]
+    root_cause: FFI boundary unsafe
+    failure: FFI boundary unsafe
+    evidence_mode: FFI integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-m
+
+  # ─────────── BINARY-N — Confidentiality + sensitive data ───────────
+  - id: BINARY-N-01
+    pillar: BINARY-N
+    name: Embedded credential protection
+    cwe: [CWE-798]
+    root_cause: Credentials embedded in binary
+    failure: Credentials embedded in binary
+    evidence_mode: Credential embedding audited
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+    uses_capability: [FLOSS]
+    maps_to_hypothesis: [binary-embedded-secret]
+
+  - id: BINARY-N-02
+    pillar: BINARY-N
+    name: Private-key exposure prevention
+    cwe: [CWE-321]
+    root_cause: Private key embedded in binary
+    failure: Private key embedded in binary
+    evidence_mode: Private key removed from binary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-03
+    pillar: BINARY-N
+    name: Debug-symbol confidentiality
+    cwe: [CWE-540]
+    root_cause: Debug symbols leak sensitive info
+    failure: Debug symbols leak sensitive info
+    evidence_mode: Debug symbols scrubbed in release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-04
+    pillar: BINARY-N
+    name: Sensitive string protection
+    cwe: [CWE-200]
+    root_cause: Sensitive strings embedded in binary
+    failure: Sensitive strings embedded in binary
+    evidence_mode: Sensitive strings removed/encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-05
+    pillar: BINARY-N
+    name: Memory disclosure prevention
+    cwe: [CWE-200]
+    root_cause: Memory disclosure reachable
+    failure: Memory disclosure reachable
+    evidence_mode: Memory disclosure prevention verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-06
+    pillar: BINARY-N
+    name: Crash dump confidentiality
+    cwe: [CWE-532]
+    root_cause: Crash dump contains sensitive data
+    failure: Crash dump contains sensitive data
+    evidence_mode: Crash dump sanitized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-07
+    pillar: BINARY-N
+    name: Core dump access controls
+    cwe: [CWE-732]
+    root_cause: Core dump access controls permissive
+    failure: Core dump access controls permissive
+    evidence_mode: Core dump access controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  - id: BINARY-N-08
+    pillar: BINARY-N
+    name: Residual data protection
+    cwe: [CWE-226]
+    root_cause: Residual data retained in memory
+    failure: Residual data retained in memory
+    evidence_mode: Residual data cleared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-n
+
+  # ─────────── BINARY-O — Firmware + boot chain ───────────
+  - id: BINARY-O-01
+    pillar: BINARY-O
+    name: Firmware image integrity
+    cwe: [CWE-345]
+    root_cause: Firmware image integrity not verified
+    failure: Firmware image integrity not verified
+    evidence_mode: Firmware image integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-02
+    pillar: BINARY-O
+    name: Secure boot verification
+    cwe: [CWE-347]
+    root_cause: Secure boot verification bypassable
+    failure: Secure boot verification bypassable
+    evidence_mode: Secure boot verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-03
+    pillar: BINARY-O
+    name: Bootloader trust
+    cwe: [CWE-347]
+    root_cause: Bootloader trust chain weak
+    failure: Bootloader trust chain weak
+    evidence_mode: Bootloader trust chain verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-04
+    pillar: BINARY-O
+    name: Firmware update authentication
+    cwe: [CWE-494]
+    root_cause: Firmware update not authenticated
+    failure: Firmware update not authenticated
+    evidence_mode: Firmware update authentication enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+    maps_to_hypothesis: [unsigned-firmware-update]
+
+  - id: BINARY-O-05
+    pillar: BINARY-O
+    name: Rollback protection
+    cwe: [CWE-345]
+    root_cause: Rollback to vulnerable firmware permitted
+    failure: Rollback to vulnerable firmware permitted
+    evidence_mode: Rollback protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-06
+    pillar: BINARY-O
+    name: Embedded credential protection (firmware)
+    cwe: [CWE-798]
+    root_cause: Firmware embeds credentials
+    failure: Firmware embeds credentials
+    evidence_mode: Firmware credentials removed/externalized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-07
+    pillar: BINARY-O
+    name: Component and partition integrity
+    cwe: [CWE-345]
+    root_cause: Component/partition integrity not verified
+    failure: Component/partition integrity not verified
+    evidence_mode: Component integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  - id: BINARY-O-08
+    pillar: BINARY-O
+    name: Recovery-mode authorization
+    cwe: [CWE-306]
+    root_cause: Recovery mode unauthenticated
+    failure: Recovery mode unauthenticated
+    evidence_mode: Recovery mode authentication enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-o
+
+  # ─────────── BINARY-P — Build provenance + lifecycle ───────────
+  - id: BINARY-P-01
+    pillar: BINARY-P
+    name: Compiler and linker provenance
+    cwe: [CWE-1104]
+    root_cause: Compiler/linker provenance not recorded
+    failure: Compiler/linker provenance not recorded
+    evidence_mode: Compiler/linker provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-02
+    pillar: BINARY-P
+    name: Reproducible build integrity
+    cwe: [CWE-345]
+    root_cause: Builds not reproducible
+    failure: Builds not reproducible
+    evidence_mode: Reproducibility validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-03
+    pillar: BINARY-P
+    name: Artifact signature verification
+    cwe: [CWE-347]
+    root_cause: Artifact signature not verified
+    failure: Artifact signature not verified
+    evidence_mode: Artifact signature enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-04
+    pillar: BINARY-P
+    name: Dependency and library provenance
+    cwe: [CWE-1104]
+    root_cause: Dependency provenance not recorded
+    failure: Dependency provenance not recorded
+    evidence_mode: Dependency provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-05
+    pillar: BINARY-P
+    name: Vulnerability patch verification
+    cwe: [CWE-1277]
+    root_cause: Patch presence in binary not verified
+    failure: Patch presence in binary not verified
+    evidence_mode: Patch presence verified in binary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+    uses_capability: [BinDiff]
+    maps_to_hypothesis: [binary-patch-verify]
+
+  - id: BINARY-P-06
+    pillar: BINARY-P
+    name: Binary version identification
+    cwe: [CWE-1035]
+    root_cause: Binary version not discoverable
+    failure: Binary version not discoverable
+    evidence_mode: Binary version recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-07
+    pillar: BINARY-P
+    name: Regression and crash deduplication
+    cwe: [CWE-1286]
+    root_cause: Crash dedup missing
+    failure: Crash dedup missing
+    evidence_mode: Crash dedup implemented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p
+
+  - id: BINARY-P-08
+    pillar: BINARY-P
+    name: Release artifact integrity
+    cwe: [CWE-494]
+    root_cause: Release artifact integrity not verified
+    failure: Release artifact integrity not verified
+    evidence_mode: Release artifact integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#binary-p

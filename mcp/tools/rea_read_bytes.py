@@ -1,0 +1,87 @@
+# rengine-fork: generated capability wrapper — do not edit by hand
+"""Generated wrapper for `rea read-bytes`.
+
+Regenerate via `scripts/gen_capability_wrappers.py`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+
+from pydantic import Field
+
+from mcp.capabilities import Capability
+from mcp.context import ToolContext
+from mcp.result import ToolResult
+from mcp.tools.base import Tool, ToolGroup, ToolInput
+from shared.definitions.features import Feature
+
+_TOOL_BIN = "rea"
+_CMD = "read-bytes"
+
+
+class Input(ToolInput):
+    target: str = Field(
+        description=(
+            "The reNgine target (name or id) the call acts on. "
+            "The call is scope-checked against the token before the tool runs."
+        ),
+    )
+    extra_args: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Additional flags to pass to `rea read-bytes`. See `description` "
+            "for the full --help text. Each element is a single argv entry."
+        ),
+    )
+
+
+class GeneratedTool(Tool):
+    name = "rea_read_bytes"
+    title = "rea read-bytes"
+    description = 'Read provider memory bytes; Ghidra memory may include loader fixups and differ from file bytes\n\n--- rea read-bytes --help ---\nrea read-bytes — Read provider memory bytes; Ghidra memory may include loader fixups and differ from file bytes\n\nUsage: rea read-bytes <path> <address> [options]\n\nArguments:\n  path     Local executable path\n  address  Exact provider memory address\n\nOptions:\n  --length <value>                                                                            Requested byte count (default: 256)\n  --detail <complete|summary>                                                                 Omit for complete Evidence when it fits the agent result budget (32768 compact JSON bytes by default, about 11k tokens) and its summary otherwise; complete always delivers everything; summary needs --evidence_output\n  --target-format <dos-com|raw-binary|gamecube-dol>                                           Explicit interpretation: dos-com or raw-binary (headerless), or gamecube-dol (GameCube/Wii DOL, never auto-detected); omission preserves header-based detection\n  --architecture <6502|8051|x86|x86_64|arm|arm64|m68k>                                        Caller-supplied CPU family; required with --target-format raw-binary, must be omitted with gamecube-dol\n  --entry-point <string>                                                                      Caller-supplied code entry address (0xhex), also the load address without --base-address; required with --target-format raw-binary unless --architecture-variant is given, optional with gamecube-dol (must equal the DOL header entry)\n  --base-address <string>                                                                     Address of raw file offset 0 (0xhex), separate from --entry-point; only with --architecture-variant\n  --architecture-variant <armv6-m|armv7-m|armv7e-m|armv8-m.base|armv8-m.main|armv8.1-m.main>  ARM M-profile variant of a raw image\n[truncated — see `{tool} {cmd} --help`]'
+    capability = Capability.LAUNCH.value
+    feature = Feature.TOOLBOX
+    group = ToolGroup.INTERROGATE.value
+    destructive = False
+    examples = ()
+    Input = Input
+
+    async def run(self, ctx: ToolContext, args: Input) -> ToolResult:
+        from mcp.tools._scope import resolve  # noqa: PLC0415
+
+        scope = await resolve(ctx, args.target)
+        bin_path = shutil.which(_TOOL_BIN)
+        if not bin_path:
+            return ToolResult(
+                summary=f"{_TOOL_BIN} is not installed on the server.",
+            )
+        argv = [bin_path, _CMD, *args.extra_args]
+        try:
+            proc = await asyncio.wait_for(
+                asyncio.create_subprocess_exec(
+                    *argv,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                ),
+                timeout=60,
+            )
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=600)
+            exit_code = proc.returncode
+        except TimeoutError:
+            return ToolResult(
+                summary=f"{_TOOL_BIN} {_CMD} timed out.",
+                caveats=("subprocess timeout — raise the timeout or narrow the call",),
+            )
+
+        return ToolResult(
+            summary=f"{_TOOL_BIN} {_CMD} exited {exit_code}",
+            data={
+                "exit_code": exit_code,
+                "stdout": stdout.decode(errors="replace"),
+                "stderr": stderr.decode(errors="replace"),
+                "target": scope.target.name if scope and scope.target else args.target,
+            },
+            caveats=() if exit_code == 0 else (f"non-zero exit {exit_code}",),
+        )

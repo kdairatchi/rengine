@@ -1,0 +1,1271 @@
+# Ars0n Custom Research — DATA Taxonomy (data confidentiality,
+# integrity, authenticity, provenance, classification, ownership,
+# processing, retention, deletion and movement throughout its
+# lifecycle).
+#
+# 128 requirements across 16 architectural pillars (DATA-A..DATA-P).
+# Same shape as the preceding twenty-five volumes. Boundary:
+#   AUTHZ owns who can perform an action
+#   SEC owns how secrets/credentials are protected
+#   CLOUD owns cloud-service posture
+#   CRYPTO owns cryptographic correctness in the abstract
+#   DATA owns the actual information: where it travels, how it
+#        changes, and whether its lifecycle protections hold.
+# DATA-H (encryption at rest for sensitive datasets) bridges to
+# CRYPTO; DATA-K (ownership/authority) feeds AUTHZ decisions but
+# does not replace them.
+#
+# Sources: OWASP Data Security Top 10 2025, OWASP DevSecOps
+# Guideline, NIST SP 800-53 Rev 5 (MP, SI, CP, SC, PT families),
+# NIST Data Provenance Glossary, NIST Data Integrity Research,
+# NIST Privacy Framework, GDPR, CCPA/CPRA, MITRE CWE 5.0 (CWE-20/
+# 200/203/226/311/312/319/326/345/346/353/354/359/362/367/459/494/
+# 522/532/552/639/664/672/693/862/863/922/1164/1285/1287).
+#
+# uses_capability names the operator's existing arsenal — Trivy,
+# Semgrep, nuclei, Prowler, reaStudio, caido. Build-on-top rule:
+# zero new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: DATA
+family_name: Data security, integrity + lifecycle — classification, integrity, provenance, retention, deletion, minimization, masking, encryption at rest, transmission, synchronization, ownership, import/export, aggregation, privacy rights and backup
+source_authorities:
+  - OWASP Data Security Top 10 2025
+  - OWASP DevSecOps Guideline
+  - NIST SP 800-53 Rev 5
+  - NIST Data Provenance Glossary
+  - NIST Data Integrity Research
+  - NIST Privacy Framework
+  - GDPR
+  - CCPA / CPRA
+  - MITRE CWE 5.0
+
+pillars:
+  - id: DATA-A
+    name: Data classification and sensitivity
+    objective: Classify, propagate and enforce sensitivity labels consistently across storage, API and export layers.
+  - id: DATA-B
+    name: Data integrity and unauthorized modification
+    objective: Protect record/field/referential integrity and detect tampering across transformations and replicas.
+  - id: DATA-C
+    name: Data provenance and lineage
+    objective: Record origin, authenticity, transformation history and ownership of records; preserve across systems.
+  - id: DATA-D
+    name: Data retention and expiration
+    objective: Enforce retention policies, record expiration and consistency across replicas/backups.
+  - id: DATA-E
+    name: Data deletion and sanitization
+    objective: Honor deletion requests across primary/replica/backup/cache/artifacts; verify completeness.
+  - id: DATA-F
+    name: Data minimization and overcollection
+    objective: Collect only necessary data; minimize optional, metadata, telemetry, derived and third-party collection.
+  - id: DATA-G
+    name: Data masking, redaction and pseudonymization
+    objective: Mask sensitive fields in responses, logs, exports and test data; resist re-identification.
+  - id: DATA-H
+    name: Data encryption and protection at rest
+    objective: Encrypt sensitive datasets at rest across DB, file, backup and temp storage with key separation.
+  - id: DATA-I
+    name: Data transmission and exchange
+    objective: Protect data in transit, during import/export and across system boundaries; verify transfer completion.
+  - id: DATA-J
+    name: Data synchronization and consistency
+    objective: Preserve consistency across replicas/caches; resolve conflicts; prevent stale data exploitation.
+  - id: DATA-K
+    name: Data ownership and authority
+    objective: Identify authoritative records; enforce source-of-truth; preserve ownership metadata integrity.
+  - id: DATA-L
+    name: Data import, ingestion and validation
+    objective: Validate source, schema, type, semantics and duplicates during ingestion; preserve provenance.
+  - id: DATA-M
+    name: Data export and portability
+    objective: Enforce export scope, completeness, confidentiality, destination protection, expiration and auditability.
+  - id: DATA-N
+    name: Data derivation, aggregation and inference
+    objective: Classify derived data, resist statistical disclosure and small-group re-identification.
+  - id: DATA-O
+    name: Privacy rights and personal-data governance
+    objective: Honor subject access, correction, deletion, purpose, consent and residency across downstream systems.
+  - id: DATA-P
+    name: Backup, recovery and historical data integrity
+    objective: Protect backup confidentiality + integrity + access; verify recovery and reconcile with current state.
+
+requirements:
+  # ─────────── DATA-A — Classification + sensitivity ───────────
+  - id: DATA-A-01
+    pillar: DATA-A
+    name: Data sensitivity classification
+    cwe: [CWE-200]
+    root_cause: Data sensitivity not classified
+    failure: Data sensitivity not classified
+    evidence_mode: Data sensitivity classified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-02
+    pillar: DATA-A
+    name: Classification inheritance
+    cwe: [CWE-200]
+    root_cause: Classification not inherited by derived data
+    failure: Classification not inherited by derived data
+    evidence_mode: Classification inheritance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-03
+    pillar: DATA-A
+    name: Classification enforcement
+    cwe: [CWE-862]
+    root_cause: Classification not enforced at access
+    failure: Classification not enforced at access
+    evidence_mode: Classification enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-04
+    pillar: DATA-A
+    name: Sensitive-field identification
+    cwe: [CWE-359]
+    root_cause: Sensitive fields unidentified
+    failure: Sensitive fields unidentified
+    evidence_mode: Sensitive fields catalogued
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-05
+    pillar: DATA-A
+    name: Regulated-data identification
+    cwe: [CWE-359]
+    root_cause: Regulated data unidentified
+    failure: Regulated data unidentified
+    evidence_mode: Regulated data catalogued
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-06
+    pillar: DATA-A
+    name: Classification metadata integrity
+    cwe: [CWE-345]
+    root_cause: Classification metadata tamperable
+    failure: Classification metadata tamperable
+    evidence_mode: Classification metadata integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-07
+    pillar: DATA-A
+    name: Classification change authorization
+    cwe: [CWE-862]
+    root_cause: Classification change not authorized
+    failure: Classification change not authorized
+    evidence_mode: Classification change authz enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  - id: DATA-A-08
+    pillar: DATA-A
+    name: Classification consistency across systems
+    cwe: [CWE-863]
+    root_cause: Classification inconsistent across systems
+    failure: Classification inconsistent across systems
+    evidence_mode: Cross-system classification consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-a
+
+  # ─────────── DATA-B — Integrity (whole-pillar CWE-345/353/494/354) ───────────
+  - id: DATA-B-01
+    pillar: DATA-B
+    name: Record integrity
+    cwe: [CWE-345]
+    root_cause: Record integrity not enforced
+    failure: Record integrity not enforced
+    evidence_mode: Record integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-02
+    pillar: DATA-B
+    name: Field-level integrity
+    cwe: [CWE-354]
+    root_cause: Field-level integrity not enforced
+    failure: Field-level integrity not enforced
+    evidence_mode: Field-level integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-03
+    pillar: DATA-B
+    name: Referential integrity
+    cwe: [CWE-345]
+    root_cause: Referential integrity not enforced
+    failure: Referential integrity not enforced
+    evidence_mode: Referential integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-04
+    pillar: DATA-B
+    name: Integrity verification
+    cwe: [CWE-354]
+    root_cause: Integrity verification absent
+    failure: Integrity verification absent
+    evidence_mode: Integrity verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-05
+    pillar: DATA-B
+    name: Unauthorized modification detection
+    cwe: [CWE-353]
+    root_cause: Unauthorized modification undetected
+    failure: Unauthorized modification undetected
+    evidence_mode: Modification detection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-06
+    pillar: DATA-B
+    name: Data tampering resistance
+    cwe: [CWE-345]
+    root_cause: Data tampering not resisted
+    failure: Data tampering not resisted
+    evidence_mode: Tampering resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+    maps_to_hypothesis: [data-tampering]
+
+  - id: DATA-B-07
+    pillar: DATA-B
+    name: Integrity across transformations
+    cwe: [CWE-345]
+    root_cause: Integrity lost across transformations
+    failure: Integrity lost across transformations
+    evidence_mode: Integrity preserved across transforms
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  - id: DATA-B-08
+    pillar: DATA-B
+    name: Integrity across replicas
+    cwe: [CWE-345]
+    root_cause: Integrity lost across replicas
+    failure: Integrity lost across replicas
+    evidence_mode: Integrity preserved across replicas
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-b
+
+  # ─────────── DATA-C — Provenance + lineage ───────────
+  - id: DATA-C-01
+    pillar: DATA-C
+    name: Data-origin identification
+    cwe: [CWE-345]
+    root_cause: Data origin unidentified
+    failure: Data origin unidentified
+    evidence_mode: Data origin recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-02
+    pillar: DATA-C
+    name: Source authenticity
+    cwe: [CWE-346]
+    root_cause: Source authenticity not verified
+    failure: Source authenticity not verified
+    evidence_mode: Source authenticity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-03
+    pillar: DATA-C
+    name: Transformation history
+    cwe: [CWE-1164]
+    root_cause: Transformation history not retained
+    failure: Transformation history not retained
+    evidence_mode: Transformation history retained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-04
+    pillar: DATA-C
+    name: Ownership attribution
+    cwe: [CWE-1164]
+    root_cause: Ownership attribution missing
+    failure: Ownership attribution missing
+    evidence_mode: Ownership attribution recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-05
+    pillar: DATA-C
+    name: Processing lineage
+    cwe: [CWE-1164]
+    root_cause: Processing lineage missing
+    failure: Processing lineage missing
+    evidence_mode: Processing lineage recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-06
+    pillar: DATA-C
+    name: Provenance metadata integrity
+    cwe: [CWE-345]
+    root_cause: Provenance metadata tamperable
+    failure: Provenance metadata tamperable
+    evidence_mode: Provenance metadata integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-07
+    pillar: DATA-C
+    name: Cross-system lineage preservation
+    cwe: [CWE-1164]
+    root_cause: Lineage lost cross-system
+    failure: Lineage lost cross-system
+    evidence_mode: Cross-system lineage preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  - id: DATA-C-08
+    pillar: DATA-C
+    name: Provenance verification
+    cwe: [CWE-346]
+    root_cause: Provenance not independently verifiable
+    failure: Provenance not independently verifiable
+    evidence_mode: Provenance verification possible
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-c
+
+  # ─────────── DATA-D — Retention + expiration ───────────
+  - id: DATA-D-01
+    pillar: DATA-D
+    name: Retention-policy enforcement
+    cwe: [CWE-664]
+    root_cause: Retention policy not enforced
+    failure: Retention policy not enforced
+    evidence_mode: Retention policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-02
+    pillar: DATA-D
+    name: Record expiration
+    cwe: [CWE-459]
+    root_cause: Record expiration not applied
+    failure: Record expiration not applied
+    evidence_mode: Record expiration applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-03
+    pillar: DATA-D
+    name: Expired-data access restrictions
+    cwe: [CWE-672]
+    root_cause: Expired data still accessible
+    failure: Expired data still accessible
+    evidence_mode: Expired-data access blocked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-04
+    pillar: DATA-D
+    name: Retention consistency across replicas
+    cwe: [CWE-459]
+    root_cause: Retention inconsistent across replicas
+    failure: Retention inconsistent across replicas
+    evidence_mode: Retention consistent across replicas
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-05
+    pillar: DATA-D
+    name: Backup retention enforcement
+    cwe: [CWE-459]
+    root_cause: Backup retention not enforced
+    failure: Backup retention not enforced
+    evidence_mode: Backup retention enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-06
+    pillar: DATA-D
+    name: Temporary-data expiration
+    cwe: [CWE-459]
+    root_cause: Temporary data not expired
+    failure: Temporary data not expired
+    evidence_mode: Temporary data expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-07
+    pillar: DATA-D
+    name: Retention exception controls
+    cwe: [CWE-664]
+    root_cause: Retention exceptions ungated
+    failure: Retention exceptions ungated
+    evidence_mode: Retention exception controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  - id: DATA-D-08
+    pillar: DATA-D
+    name: Retention auditability
+    cwe: [CWE-778]
+    root_cause: Retention decisions not auditable
+    failure: Retention decisions not auditable
+    evidence_mode: Retention decisions auditable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-d
+
+  # ─────────── DATA-E — Deletion + sanitization ───────────
+  - id: DATA-E-01
+    pillar: DATA-E
+    name: Deletion request enforcement
+    cwe: [CWE-664]
+    root_cause: Deletion request not honored
+    failure: Deletion request not honored
+    evidence_mode: Deletion request enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+    maps_to_hypothesis: [incomplete-deletion]
+
+  - id: DATA-E-02
+    pillar: DATA-E
+    name: Complete record deletion
+    cwe: [CWE-459]
+    root_cause: Deletion incomplete
+    failure: Deletion incomplete
+    evidence_mode: Complete deletion verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-03
+    pillar: DATA-E
+    name: Replica deletion propagation
+    cwe: [CWE-459]
+    root_cause: Replica deletion not propagated
+    failure: Replica deletion not propagated
+    evidence_mode: Replica deletion propagated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-04
+    pillar: DATA-E
+    name: Backup deletion handling
+    cwe: [CWE-459]
+    root_cause: Backup deletion not handled
+    failure: Backup deletion not handled
+    evidence_mode: Backup deletion handling defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-05
+    pillar: DATA-E
+    name: Cache deletion propagation
+    cwe: [CWE-459]
+    root_cause: Cache deletion not propagated
+    failure: Cache deletion not propagated
+    evidence_mode: Cache deletion propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-06
+    pillar: DATA-E
+    name: Temporary-file sanitization
+    cwe: [CWE-459]
+    root_cause: Temporary files not sanitized
+    failure: Temporary files not sanitized
+    evidence_mode: Temporary-file sanitization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-07
+    pillar: DATA-E
+    name: Secure media sanitization
+    cwe: [CWE-226]
+    root_cause: Media sanitization insecure
+    failure: Media sanitization insecure
+    evidence_mode: Secure media sanitization verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+
+  - id: DATA-E-08
+    pillar: DATA-E
+    name: Deletion verification
+    cwe: [CWE-664]
+    root_cause: Deletion not verified
+    failure: Deletion not verified
+    evidence_mode: Deletion verification performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-e
+    maps_to_hypothesis: [residual-data-after-delete]
+
+  # ─────────── DATA-F — Minimization ───────────
+  - id: DATA-F-01
+    pillar: DATA-F
+    name: Collection necessity
+    cwe: [CWE-359]
+    root_cause: Collection not justified
+    failure: Collection not justified
+    evidence_mode: Collection necessity documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-02
+    pillar: DATA-F
+    name: Field-level minimization
+    cwe: [CWE-359]
+    root_cause: Field-level data overcollected
+    failure: Field-level data overcollected
+    evidence_mode: Field-level minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-03
+    pillar: DATA-F
+    name: Optional-data handling
+    cwe: [CWE-359]
+    root_cause: Optional data retained unnecessarily
+    failure: Optional data retained unnecessarily
+    evidence_mode: Optional data handling validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-04
+    pillar: DATA-F
+    name: Metadata minimization
+    cwe: [CWE-200]
+    root_cause: Metadata overcollected
+    failure: Metadata overcollected
+    evidence_mode: Metadata minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-05
+    pillar: DATA-F
+    name: Telemetry minimization
+    cwe: [CWE-359]
+    root_cause: Telemetry overcollected
+    failure: Telemetry overcollected
+    evidence_mode: Telemetry minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-06
+    pillar: DATA-F
+    name: Derived-data minimization
+    cwe: [CWE-359]
+    root_cause: Derived data overcollected
+    failure: Derived data overcollected
+    evidence_mode: Derived-data minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-07
+    pillar: DATA-F
+    name: Third-party collection restrictions
+    cwe: [CWE-922]
+    root_cause: Third-party collection unchecked
+    failure: Third-party collection unchecked
+    evidence_mode: Third-party collection restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  - id: DATA-F-08
+    pillar: DATA-F
+    name: Collection-purpose consistency
+    cwe: [CWE-359]
+    root_cause: Collection purpose inconsistent with use
+    failure: Collection purpose inconsistent with use
+    evidence_mode: Collection purpose consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-f
+
+  # ─────────── DATA-G — Masking + redaction ───────────
+  - id: DATA-G-01
+    pillar: DATA-G
+    name: Sensitive-field masking
+    cwe: [CWE-200]
+    root_cause: Sensitive fields not masked
+    failure: Sensitive fields not masked
+    evidence_mode: Sensitive-field masking enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-02
+    pillar: DATA-G
+    name: Response redaction
+    cwe: [CWE-200]
+    root_cause: Response redaction inconsistent
+    failure: Response redaction inconsistent
+    evidence_mode: Response redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+    maps_to_hypothesis: [redaction-inconsistent]
+
+  - id: DATA-G-03
+    pillar: DATA-G
+    name: Log redaction
+    cwe: [CWE-532]
+    root_cause: Log redaction missing
+    failure: Log redaction missing
+    evidence_mode: Log redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-04
+    pillar: DATA-G
+    name: Export redaction
+    cwe: [CWE-359]
+    root_cause: Export redaction missing
+    failure: Export redaction missing
+    evidence_mode: Export redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-05
+    pillar: DATA-G
+    name: Test-data anonymization
+    cwe: [CWE-359]
+    root_cause: Test data not anonymized
+    failure: Test data not anonymized
+    evidence_mode: Test-data anonymization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-06
+    pillar: DATA-G
+    name: Pseudonymization consistency
+    cwe: [CWE-359]
+    root_cause: Pseudonymization inconsistent
+    failure: Pseudonymization inconsistent
+    evidence_mode: Pseudonymization consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-07
+    pillar: DATA-G
+    name: Re-identification resistance
+    cwe: [CWE-203]
+    root_cause: Re-identification resistant insufficient
+    failure: Re-identification resistant insufficient
+    evidence_mode: Re-identification resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  - id: DATA-G-08
+    pillar: DATA-G
+    name: Redaction across derived datasets
+    cwe: [CWE-200]
+    root_cause: Redaction not propagated to derived datasets
+    failure: Redaction not propagated to derived datasets
+    evidence_mode: Derived-dataset redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-g
+
+  # ─────────── DATA-H — Encryption at rest ───────────
+  - id: DATA-H-01
+    pillar: DATA-H
+    name: Sensitive-data encryption at rest
+    cwe: [CWE-311]
+    root_cause: Sensitive data unencrypted at rest
+    failure: Sensitive data unencrypted at rest
+    evidence_mode: At-rest encryption enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-02
+    pillar: DATA-H
+    name: Field-level encryption
+    cwe: [CWE-312]
+    root_cause: Field-level encryption absent
+    failure: Field-level encryption absent
+    evidence_mode: Field-level encryption enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-03
+    pillar: DATA-H
+    name: Database storage protection
+    cwe: [CWE-311]
+    root_cause: Database storage unencrypted
+    failure: Database storage unencrypted
+    evidence_mode: Database storage encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-04
+    pillar: DATA-H
+    name: File-storage protection
+    cwe: [CWE-311]
+    root_cause: File storage unencrypted
+    failure: File storage unencrypted
+    evidence_mode: File storage encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-05
+    pillar: DATA-H
+    name: Backup encryption
+    cwe: [CWE-311]
+    root_cause: Backups unencrypted
+    failure: Backups unencrypted
+    evidence_mode: Backups encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+    maps_to_hypothesis: [plaintext-backup]
+
+  - id: DATA-H-06
+    pillar: DATA-H
+    name: Temporary-storage protection
+    cwe: [CWE-312]
+    root_cause: Temporary storage unencrypted
+    failure: Temporary storage unencrypted
+    evidence_mode: Temporary storage encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-07
+    pillar: DATA-H
+    name: Encryption integrity
+    cwe: [CWE-326]
+    root_cause: Encryption integrity not validated
+    failure: Encryption integrity not validated
+    evidence_mode: Encryption integrity validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  - id: DATA-H-08
+    pillar: DATA-H
+    name: Separation of data and encryption keys
+    cwe: [CWE-522]
+    root_cause: Encryption keys co-located with data
+    failure: Encryption keys co-located with data
+    evidence_mode: Key separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-h
+
+  # ─────────── DATA-I — Transmission + exchange ───────────
+  - id: DATA-I-01
+    pillar: DATA-I
+    name: Sensitive-data transport protection
+    cwe: [CWE-319]
+    root_cause: Sensitive data transmitted cleartext
+    failure: Sensitive data transmitted cleartext
+    evidence_mode: Sensitive-data transport encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-02
+    pillar: DATA-I
+    name: Secure data export
+    cwe: [CWE-200]
+    root_cause: Data export insecure
+    failure: Data export insecure
+    evidence_mode: Secure export validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-03
+    pillar: DATA-I
+    name: Secure data import
+    cwe: [CWE-20]
+    root_cause: Data import insecure
+    failure: Data import insecure
+    evidence_mode: Secure import validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-04
+    pillar: DATA-I
+    name: Cross-system transfer integrity
+    cwe: [CWE-345]
+    root_cause: Cross-system transfer integrity absent
+    failure: Cross-system transfer integrity absent
+    evidence_mode: Cross-system transfer integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-05
+    pillar: DATA-I
+    name: Transfer destination validation
+    cwe: [CWE-20]
+    root_cause: Transfer destination not validated
+    failure: Transfer destination not validated
+    evidence_mode: Transfer destination validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-06
+    pillar: DATA-I
+    name: Data transfer authorization consistency
+    cwe: [CWE-863]
+    root_cause: Transfer authorization inconsistent
+    failure: Transfer authorization inconsistent
+    evidence_mode: Transfer authorization consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-07
+    pillar: DATA-I
+    name: Transfer completion verification
+    cwe: [CWE-354]
+    root_cause: Transfer completion not verified
+    failure: Transfer completion not verified
+    evidence_mode: Transfer completion verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  - id: DATA-I-08
+    pillar: DATA-I
+    name: Transfer failure cleanup
+    cwe: [CWE-459]
+    root_cause: Failed transfers leave accessible copies
+    failure: Failed transfers leave accessible copies
+    evidence_mode: Transfer failure cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-i
+
+  # ─────────── DATA-J — Synchronization + consistency ───────────
+  - id: DATA-J-01
+    pillar: DATA-J
+    name: Cross-system consistency
+    cwe: [CWE-664]
+    root_cause: Cross-system consistency missing
+    failure: Cross-system consistency missing
+    evidence_mode: Cross-system consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-02
+    pillar: DATA-J
+    name: Replica consistency
+    cwe: [CWE-362]
+    root_cause: Replica consistency missing
+    failure: Replica consistency missing
+    evidence_mode: Replica consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-03
+    pillar: DATA-J
+    name: Cache consistency
+    cwe: [CWE-367]
+    root_cause: Cache consistency missing
+    failure: Cache consistency missing
+    evidence_mode: Cache consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-04
+    pillar: DATA-J
+    name: Eventual consistency boundaries
+    cwe: [CWE-664]
+    root_cause: Eventual consistency boundaries undefined
+    failure: Eventual consistency boundaries undefined
+    evidence_mode: Eventual consistency boundaries documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-05
+    pillar: DATA-J
+    name: Conflict resolution integrity
+    cwe: [CWE-362]
+    root_cause: Conflict resolution incorrect
+    failure: Conflict resolution incorrect
+    evidence_mode: Conflict resolution integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-06
+    pillar: DATA-J
+    name: Synchronization ordering
+    cwe: [CWE-362]
+    root_cause: Synchronization ordering violated
+    failure: Synchronization ordering violated
+    evidence_mode: Synchronization ordering verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  - id: DATA-J-07
+    pillar: DATA-J
+    name: Stale-data protection
+    cwe: [CWE-664]
+    root_cause: Stale data served after update
+    failure: Stale data served after update
+    evidence_mode: Stale-data protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+    maps_to_hypothesis: [stale-permissions-after-update]
+
+  - id: DATA-J-08
+    pillar: DATA-J
+    name: Reconciliation integrity
+    cwe: [CWE-345]
+    root_cause: Reconciliation integrity missing
+    failure: Reconciliation integrity missing
+    evidence_mode: Reconciliation integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-j
+
+  # ─────────── DATA-K — Ownership + authority ───────────
+  - id: DATA-K-01
+    pillar: DATA-K
+    name: Authoritative record identification
+    cwe: [CWE-345]
+    root_cause: Authoritative record undefined
+    failure: Authoritative record undefined
+    evidence_mode: Authoritative record identified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-02
+    pillar: DATA-K
+    name: Ownership metadata integrity
+    cwe: [CWE-345]
+    root_cause: Ownership metadata tamperable
+    failure: Ownership metadata tamperable
+    evidence_mode: Ownership metadata integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-03
+    pillar: DATA-K
+    name: Data controller attribution
+    cwe: [CWE-346]
+    root_cause: Data controller attribution missing
+    failure: Data controller attribution missing
+    evidence_mode: Data controller attribution recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-04
+    pillar: DATA-K
+    name: Record ownership consistency
+    cwe: [CWE-668]
+    root_cause: Record ownership inconsistent
+    failure: Record ownership inconsistent
+    evidence_mode: Record ownership consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-05
+    pillar: DATA-K
+    name: Source-of-truth enforcement
+    cwe: [CWE-345]
+    root_cause: Source-of-truth not enforced
+    failure: Source-of-truth not enforced
+    evidence_mode: Source-of-truth enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-06
+    pillar: DATA-K
+    name: Ownership transfer integrity
+    cwe: [CWE-345]
+    root_cause: Ownership transfer integrity missing
+    failure: Ownership transfer integrity missing
+    evidence_mode: Ownership transfer integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-07
+    pillar: DATA-K
+    name: Data responsibility boundaries
+    cwe: [CWE-668]
+    root_cause: Data responsibility boundaries undefined
+    failure: Data responsibility boundaries undefined
+    evidence_mode: Data responsibility boundaries defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  - id: DATA-K-08
+    pillar: DATA-K
+    name: Conflicting ownership resolution
+    cwe: [CWE-668]
+    root_cause: Conflicting ownership resolution missing
+    failure: Conflicting ownership resolution missing
+    evidence_mode: Conflicting ownership resolution defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-k
+
+  # ─────────── DATA-L — Import + ingestion ───────────
+  - id: DATA-L-01
+    pillar: DATA-L
+    name: Import source validation
+    cwe: [CWE-346]
+    root_cause: Import source not validated
+    failure: Import source not validated
+    evidence_mode: Import source validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-02
+    pillar: DATA-L
+    name: Schema enforcement
+    cwe: [CWE-20]
+    root_cause: Schema not enforced
+    failure: Schema not enforced
+    evidence_mode: Schema enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-03
+    pillar: DATA-L
+    name: Data type enforcement
+    cwe: [CWE-20]
+    root_cause: Data type enforcement missing
+    failure: Data type enforcement missing
+    evidence_mode: Data type enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-04
+    pillar: DATA-L
+    name: Semantic validation
+    cwe: [CWE-1285]
+    root_cause: Semantic validation missing
+    failure: Semantic validation missing
+    evidence_mode: Semantic validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-05
+    pillar: DATA-L
+    name: Duplicate record handling
+    cwe: [CWE-1287]
+    root_cause: Duplicate handling incorrect
+    failure: Duplicate handling incorrect
+    evidence_mode: Duplicate handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-06
+    pillar: DATA-L
+    name: Import provenance preservation
+    cwe: [CWE-1164]
+    root_cause: Import provenance not preserved
+    failure: Import provenance not preserved
+    evidence_mode: Import provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-07
+    pillar: DATA-L
+    name: Malformed data rejection
+    cwe: [CWE-20]
+    root_cause: Malformed data accepted
+    failure: Malformed data accepted
+    evidence_mode: Malformed data rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  - id: DATA-L-08
+    pillar: DATA-L
+    name: Ingestion integrity
+    cwe: [CWE-345]
+    root_cause: Ingestion integrity missing
+    failure: Ingestion integrity missing
+    evidence_mode: Ingestion integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-l
+
+  # ─────────── DATA-M — Export + portability ───────────
+  - id: DATA-M-01
+    pillar: DATA-M
+    name: Export scope enforcement
+    cwe: [CWE-639]
+    root_cause: Export scope not enforced
+    failure: Export scope not enforced
+    evidence_mode: Export scope enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+    maps_to_hypothesis: [cross-account-export]
+
+  - id: DATA-M-02
+    pillar: DATA-M
+    name: Export completeness
+    cwe: [CWE-664]
+    root_cause: Export completeness undefined
+    failure: Export completeness undefined
+    evidence_mode: Export completeness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-03
+    pillar: DATA-M
+    name: Export confidentiality
+    cwe: [CWE-200]
+    root_cause: Export confidentiality missing
+    failure: Export confidentiality missing
+    evidence_mode: Export confidentiality enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-04
+    pillar: DATA-M
+    name: Export format integrity
+    cwe: [CWE-354]
+    root_cause: Export format integrity missing
+    failure: Export format integrity missing
+    evidence_mode: Export format integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-05
+    pillar: DATA-M
+    name: Export destination protection
+    cwe: [CWE-552]
+    root_cause: Export destination unprotected
+    failure: Export destination unprotected
+    evidence_mode: Export destination protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-06
+    pillar: DATA-M
+    name: Export expiration
+    cwe: [CWE-459]
+    root_cause: Export does not expire
+    failure: Export does not expire
+    evidence_mode: Export expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-07
+    pillar: DATA-M
+    name: Export artifact cleanup
+    cwe: [CWE-459]
+    root_cause: Export artifacts not cleaned
+    failure: Export artifacts not cleaned
+    evidence_mode: Export artifact cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  - id: DATA-M-08
+    pillar: DATA-M
+    name: Export auditability
+    cwe: [CWE-778]
+    root_cause: Export actions not audited
+    failure: Export actions not audited
+    evidence_mode: Export auditability enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-m
+
+  # ─────────── DATA-N — Derivation + aggregation ───────────
+  - id: DATA-N-01
+    pillar: DATA-N
+    name: Derived-data sensitivity
+    cwe: [CWE-200]
+    root_cause: Derived-data sensitivity unclassified
+    failure: Derived-data sensitivity unclassified
+    evidence_mode: Derived-data sensitivity classified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-02
+    pillar: DATA-N
+    name: Aggregation privacy
+    cwe: [CWE-359]
+    root_cause: Aggregation privacy not preserved
+    failure: Aggregation privacy not preserved
+    evidence_mode: Aggregation privacy preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-03
+    pillar: DATA-N
+    name: Statistical disclosure resistance
+    cwe: [CWE-203]
+    root_cause: Statistical disclosure resistance absent
+    failure: Statistical disclosure resistance absent
+    evidence_mode: Statistical disclosure resistance enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-04
+    pillar: DATA-N
+    name: Re-identification resistance
+    cwe: [CWE-203]
+    root_cause: Re-identification resistance absent
+    failure: Re-identification resistance absent
+    evidence_mode: Re-identification resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+    maps_to_hypothesis: [small-group-reidentification]
+
+  - id: DATA-N-05
+    pillar: DATA-N
+    name: Derived-data provenance
+    cwe: [CWE-1164]
+    root_cause: Derived-data provenance missing
+    failure: Derived-data provenance missing
+    evidence_mode: Derived-data provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-06
+    pillar: DATA-N
+    name: Transformation integrity
+    cwe: [CWE-345]
+    root_cause: Transformation integrity missing
+    failure: Transformation integrity missing
+    evidence_mode: Transformation integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-07
+    pillar: DATA-N
+    name: Inference disclosure controls
+    cwe: [CWE-200]
+    root_cause: Inference disclosure controls absent
+    failure: Inference disclosure controls absent
+    evidence_mode: Inference disclosure controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  - id: DATA-N-08
+    pillar: DATA-N
+    name: Derived-data retention
+    cwe: [CWE-359]
+    root_cause: Derived-data retention unmanaged
+    failure: Derived-data retention unmanaged
+    evidence_mode: Derived-data retention managed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-n
+
+  # ─────────── DATA-O — Privacy governance ───────────
+  - id: DATA-O-01
+    pillar: DATA-O
+    name: Data subject access handling
+    cwe: [CWE-359]
+    root_cause: Subject-access handling missing
+    failure: Subject-access handling missing
+    evidence_mode: Subject-access handling present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  - id: DATA-O-02
+    pillar: DATA-O
+    name: Correction request propagation
+    cwe: [CWE-359]
+    root_cause: Correction not propagated downstream
+    failure: Correction not propagated downstream
+    evidence_mode: Correction propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  - id: DATA-O-03
+    pillar: DATA-O
+    name: Deletion request propagation
+    cwe: [CWE-359]
+    root_cause: Deletion not propagated downstream
+    failure: Deletion not propagated downstream
+    evidence_mode: Deletion propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+    maps_to_hypothesis: [gdpr-deletion-not-propagated]
+
+  - id: DATA-O-04
+    pillar: DATA-O
+    name: Processing-purpose enforcement
+    cwe: [CWE-359]
+    root_cause: Processing-purpose not enforced
+    failure: Processing-purpose not enforced
+    evidence_mode: Processing-purpose enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  - id: DATA-O-05
+    pillar: DATA-O
+    name: Consent-state consistency
+    cwe: [CWE-359]
+    root_cause: Consent state inconsistent across systems
+    failure: Consent state inconsistent across systems
+    evidence_mode: Consent-state consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+    maps_to_hypothesis: [consent-withdrawal-ignored]
+
+  - id: DATA-O-06
+    pillar: DATA-O
+    name: Data residency enforcement
+    cwe: [CWE-668]
+    root_cause: Data residency not enforced
+    failure: Data residency not enforced
+    evidence_mode: Data residency enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  - id: DATA-O-07
+    pillar: DATA-O
+    name: Third-party processing visibility
+    cwe: [CWE-359]
+    root_cause: Third-party processing visibility missing
+    failure: Third-party processing visibility missing
+    evidence_mode: Third-party processing visibility present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  - id: DATA-O-08
+    pillar: DATA-O
+    name: Privacy request auditability
+    cwe: [CWE-778]
+    root_cause: Privacy requests not auditable
+    failure: Privacy requests not auditable
+    evidence_mode: Privacy request auditability enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-o
+
+  # ─────────── DATA-P — Backup + recovery ───────────
+  - id: DATA-P-01
+    pillar: DATA-P
+    name: Backup confidentiality
+    cwe: [CWE-311]
+    root_cause: Backup confidentiality missing
+    failure: Backup confidentiality missing
+    evidence_mode: Backup confidentiality enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-02
+    pillar: DATA-P
+    name: Backup integrity
+    cwe: [CWE-345]
+    root_cause: Backup integrity not validated
+    failure: Backup integrity not validated
+    evidence_mode: Backup integrity validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-03
+    pillar: DATA-P
+    name: Backup access restrictions
+    cwe: [CWE-732]
+    root_cause: Backup access permissive
+    failure: Backup access permissive
+    evidence_mode: Backup access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-04
+    pillar: DATA-P
+    name: Recovery authenticity
+    cwe: [CWE-345]
+    root_cause: Recovery authenticity not validated
+    failure: Recovery authenticity not validated
+    evidence_mode: Recovery authenticity validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-05
+    pillar: DATA-P
+    name: Restoration consistency
+    cwe: [CWE-664]
+    root_cause: Restoration reintroduces deleted/corrected data
+    failure: Restoration reintroduces deleted/corrected data
+    evidence_mode: Restoration consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+    maps_to_hypothesis: [restore-reintroduces-deleted]
+
+  - id: DATA-P-06
+    pillar: DATA-P
+    name: Historical data protection
+    cwe: [CWE-922]
+    root_cause: Historical data unprotected
+    failure: Historical data unprotected
+    evidence_mode: Historical data protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-07
+    pillar: DATA-P
+    name: Backup expiration
+    cwe: [CWE-459]
+    root_cause: Backups retained past retention policy
+    failure: Backups retained past retention policy
+    evidence_mode: Backup expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p
+
+  - id: DATA-P-08
+    pillar: DATA-P
+    name: Recovery verification
+    cwe: [CWE-693]
+    root_cause: Recovery not verified
+    failure: Recovery not verified
+    evidence_mode: Recovery verification performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#data-p

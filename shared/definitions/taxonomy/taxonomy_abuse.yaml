@@ -1,0 +1,1277 @@
+# Ars0n Custom Research — ABUSE Taxonomy (resource abuse, rate-limit
+# weaknesses, quota exhaustion, concurrency abuse, economic abuse,
+# automation abuse and service availability controls). Covers the
+# economic and behavioural consequences of unrestricted legitimate
+# functionality — individually valid requests that produce harmful
+# outcomes through repetition, automation or scale.
+#
+# 128 requirements across 16 architectural pillars (ABUSE-A..ABUSE-P).
+# Same shape as the preceding twenty-four volumes. Boundary:
+#   CONCUR owns race conditions and synchronization correctness
+#   LOGIC owns business-logic correctness
+#   AUTHZ owns whether an action is authorized
+#   ABUSE owns resource consumption + abuse economics +
+#          whether authorized usage exceeds its intended allocation
+#
+# Sources: OWASP Automated Threats to Web Applications (OAT-001..021),
+# OWASP API Security Top 10 2023 (API4 Unrestricted Resource Consumption,
+# API6 Unrestricted Access to Sensitive Business Flows), OWASP Business
+# Logic Testing (WSTG-BUSLOGIC), OWASP Bot Management Cheat Sheet,
+# MITRE CWE 5.0 (CWE-200/284/345/362/367/400/668/682/693/770/778/789/
+# 799/834/837/841/863).
+#
+# uses_capability names the operator's existing arsenal — caido,
+# nuclei, Semgrep, reaStudio, interactsh. Build-on-top rule: zero
+# new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: ABUSE
+family_name: Resource + economic + automated abuse — rate limits, consumption, cost amplification, bots, account farming, inventory abuse, payment abuse, quotas, referrals, scraping, messaging, computational abuse, workflow abuse, amplification, detection and multi-tenant fairness
+source_authorities:
+  - OWASP Automated Threats to Web Applications OAT-001..021
+  - OWASP API Security Top 10 2023 API4
+  - OWASP API Security Top 10 2023 API6
+  - OWASP Business Logic Testing WSTG-BUSLOGIC
+  - OWASP Bot Management Cheat Sheet
+  - MITRE CWE 5.0
+
+pillars:
+  - id: ABUSE-A
+    name: Rate limiting and interaction frequency
+    objective: Enforce per-account, per-IP, per-session, per-endpoint and per-operation rate limits with distributed enforcement.
+  - id: ABUSE-B
+    name: Resource consumption and exhaustion
+    objective: Bound CPU, memory, storage, bandwidth, file descriptors, worker processes and execution time; enforce fairness.
+  - id: ABUSE-C
+    name: Expensive operations and cost amplification
+    objective: Limit per-operation and third-party costs (SMS, email, AI inference, cloud exec); attribute cost per tenant.
+  - id: ABUSE-D
+    name: Automated interaction and bot abuse
+    objective: Detect automation, resist credential stuffing, enforce scraping/account-creation controls while allowing legitimate automation.
+  - id: ABUSE-E
+    name: Account creation and account farming
+    objective: Restrict registration frequency, enforce uniqueness, verification and detect disposable/referral/trial farming.
+  - id: ABUSE-F
+    name: Inventory, reservations and availability abuse
+    objective: Limit reservations, enforce expiration, cleanup, ownership and prevent denial-of-inventory (scalping/sniping).
+  - id: ABUSE-G
+    name: Financial and payment abuse
+    objective: Restrict payment attempts, enforce coupon/promotion eligibility, refund controls and payment-state integrity.
+  - id: ABUSE-H
+    name: Quotas, subscriptions and entitlements
+    objective: Enforce usage quotas, entitlement consistency, trial expiration, counter integrity and cross-device/tenant scoping.
+  - id: ABUSE-I
+    name: Referral, rewards and incentive manipulation
+    objective: Enforce referral uniqueness, reward eligibility, attribution integrity, self-referral restrictions and reward reversal.
+  - id: ABUSE-J
+    name: Scraping and data harvesting abuse
+    objective: Restrict automated collection, enumeration, pagination, bulk export and differentiate legitimate crawlers.
+  - id: ABUSE-K
+    name: Communication and messaging abuse
+    objective: Restrict email/SMS/notification sending, bulk messaging, spam and messaging-provider cost controls.
+  - id: ABUSE-L
+    name: Search, query and computational abuse
+    objective: Restrict query complexity, GraphQL depth, batch operations, aggregation and DB execution limits.
+  - id: ABUSE-M
+    name: Workflow and business-process abuse
+    objective: Restrict workflow repetition, enforce prerequisites, eligibility, cancellation and detect abuse of sensitive business flows.
+  - id: ABUSE-N
+    name: Concurrency, amplification and repeated execution
+    objective: Suppress repeated actions, enforce idempotency, dedup jobs and limit distributed execution.
+  - id: ABUSE-O
+    name: Detection, response and abuse resilience
+    objective: Detect behavioural anomalies, correlate cross-account abuse, enforce automated response and preserve evidence.
+  - id: ABUSE-P
+    name: Multi-tenant abuse and shared-resource fairness
+    objective: Enforce per-tenant consumption limits, shared-resource isolation, noisy-neighbor protection and fair scheduling.
+
+requirements:
+  # ─────────── ABUSE-A — Rate limiting (whole-pillar CWE-799 anchor) ───────────
+  - id: ABUSE-A-01
+    pillar: ABUSE-A
+    name: Per-account request limits
+    cwe: [CWE-799]
+    root_cause: Per-account request rate not enforced
+    failure: Per-account request rate not enforced
+    evidence_mode: Per-account rate limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+    maps_to_hypothesis: [missing-account-ratelimit]
+
+  - id: ABUSE-A-02
+    pillar: ABUSE-A
+    name: Per-IP request limits
+    cwe: [CWE-799]
+    root_cause: Per-IP request rate not enforced
+    failure: Per-IP request rate not enforced
+    evidence_mode: Per-IP rate limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+
+  - id: ABUSE-A-03
+    pillar: ABUSE-A
+    name: Per-session request limits
+    cwe: [CWE-799]
+    root_cause: Per-session request rate not enforced
+    failure: Per-session request rate not enforced
+    evidence_mode: Per-session rate limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+
+  - id: ABUSE-A-04
+    pillar: ABUSE-A
+    name: Per-endpoint limits
+    cwe: [CWE-799]
+    root_cause: Per-endpoint rate limit absent
+    failure: Per-endpoint rate limit absent
+    evidence_mode: Per-endpoint rate limit enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+
+  - id: ABUSE-A-05
+    pillar: ABUSE-A
+    name: Per-operation limits
+    cwe: [CWE-799]
+    root_cause: Per-operation rate limit absent
+    failure: Per-operation rate limit absent
+    evidence_mode: Per-operation rate limit enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+
+  - id: ABUSE-A-06
+    pillar: ABUSE-A
+    name: Distributed rate-limit enforcement
+    cwe: [CWE-799]
+    root_cause: Rate limit enforced per-instance not per-service
+    failure: Rate limit enforced per-instance not per-service
+    evidence_mode: Distributed rate limit enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+    maps_to_hypothesis: [per-instance-ratelimit]
+
+  - id: ABUSE-A-07
+    pillar: ABUSE-A
+    name: Rate-limit reset integrity
+    cwe: [CWE-799]
+    root_cause: Rate-limit counter can be reset by the client
+    failure: Rate-limit counter can be reset by the client
+    evidence_mode: Reset counter integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+
+  - id: ABUSE-A-08
+    pillar: ABUSE-A
+    name: Rate-limit bypass resistance
+    cwe: [CWE-799]
+    root_cause: Rate-limit bypass via header/case manipulation
+    failure: Rate-limit bypass via header/case manipulation
+    evidence_mode: Bypass vectors blocked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-a
+    uses_capability: [caido]
+    maps_to_hypothesis: [ratelimit-header-bypass]
+
+  # ─────────── ABUSE-B — Resource consumption ───────────
+  - id: ABUSE-B-01
+    pillar: ABUSE-B
+    name: CPU consumption limits
+    cwe: [CWE-400]
+    root_cause: CPU consumption unbounded per request
+    failure: CPU consumption unbounded per request
+    evidence_mode: CPU consumption bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-02
+    pillar: ABUSE-B
+    name: Memory consumption limits
+    cwe: [CWE-770]
+    root_cause: Memory consumption unbounded per request
+    failure: Memory consumption unbounded per request
+    evidence_mode: Memory consumption bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-03
+    pillar: ABUSE-B
+    name: Storage consumption limits
+    cwe: [CWE-770]
+    root_cause: Storage consumption unbounded per user
+    failure: Storage consumption unbounded per user
+    evidence_mode: Storage consumption bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-04
+    pillar: ABUSE-B
+    name: Network bandwidth restrictions
+    cwe: [CWE-400]
+    root_cause: Bandwidth per user not restricted
+    failure: Bandwidth per user not restricted
+    evidence_mode: Bandwidth restriction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-05
+    pillar: ABUSE-B
+    name: File descriptor limits
+    cwe: [CWE-770]
+    root_cause: File descriptor exhaustion possible
+    failure: File descriptor exhaustion possible
+    evidence_mode: FD limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-06
+    pillar: ABUSE-B
+    name: Process and worker limits
+    cwe: [CWE-770]
+    root_cause: Process/worker pool exhaustion
+    failure: Process/worker pool exhaustion
+    evidence_mode: Worker pool limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-07
+    pillar: ABUSE-B
+    name: Request execution time limits
+    cwe: [CWE-834]
+    root_cause: Request execution unbounded
+    failure: Request execution unbounded
+    evidence_mode: Request timeouts enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  - id: ABUSE-B-08
+    pillar: ABUSE-B
+    name: Resource allocation fairness
+    cwe: [CWE-400]
+    root_cause: Resource allocation not fair across users
+    failure: Resource allocation not fair across users
+    evidence_mode: Fair allocation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-b
+
+  # ─────────── ABUSE-C — Cost amplification ───────────
+  - id: ABUSE-C-01
+    pillar: ABUSE-C
+    name: Per-operation cost controls
+    cwe: [CWE-770]
+    root_cause: Per-operation cost unbounded
+    failure: Per-operation cost unbounded
+    evidence_mode: Per-op cost ceilings enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  - id: ABUSE-C-02
+    pillar: ABUSE-C
+    name: Third-party API spending limits
+    cwe: [CWE-400]
+    root_cause: Third-party API spending not capped
+    failure: Third-party API spending not capped
+    evidence_mode: 3p API spending capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  - id: ABUSE-C-03
+    pillar: ABUSE-C
+    name: SMS and email expenditure restrictions
+    cwe: [CWE-400]
+    root_cause: SMS/email expenditure uncapped
+    failure: SMS/email expenditure uncapped
+    evidence_mode: SMS/email spend capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+    maps_to_hypothesis: [sms-cost-amplification]
+
+  - id: ABUSE-C-04
+    pillar: ABUSE-C
+    name: AI inference consumption limits
+    cwe: [CWE-400]
+    root_cause: AI inference consumption uncapped
+    failure: AI inference consumption uncapped
+    evidence_mode: AI inference consumption capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+    maps_to_hypothesis: [ai-inference-cost-abuse]
+
+  - id: ABUSE-C-05
+    pillar: ABUSE-C
+    name: Cloud execution cost restrictions
+    cwe: [CWE-400]
+    root_cause: Cloud execution cost uncapped
+    failure: Cloud execution cost uncapped
+    evidence_mode: Cloud exec cost capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  - id: ABUSE-C-06
+    pillar: ABUSE-C
+    name: Billing threshold enforcement
+    cwe: [CWE-799]
+    root_cause: Billing thresholds not enforced
+    failure: Billing thresholds not enforced
+    evidence_mode: Billing thresholds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  - id: ABUSE-C-07
+    pillar: ABUSE-C
+    name: Cost attribution per tenant
+    cwe: [CWE-778]
+    root_cause: Cost attribution missing per tenant
+    failure: Cost attribution missing per tenant
+    evidence_mode: Cost attribution per tenant recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  - id: ABUSE-C-08
+    pillar: ABUSE-C
+    name: Cost anomaly detection
+    cwe: [CWE-778]
+    root_cause: Cost anomaly detection absent
+    failure: Cost anomaly detection absent
+    evidence_mode: Cost anomaly detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-c
+
+  # ─────────── ABUSE-D — Automation + bot abuse ───────────
+  - id: ABUSE-D-01
+    pillar: ABUSE-D
+    name: Automation detection
+    cwe: [CWE-799]
+    root_cause: Automation not detected
+    failure: Automation not detected
+    evidence_mode: Automation detection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  - id: ABUSE-D-02
+    pillar: ABUSE-D
+    name: Behavioral anomaly detection
+    cwe: [CWE-693]
+    root_cause: Behavioral anomaly detection absent
+    failure: Behavioral anomaly detection absent
+    evidence_mode: Behavioral detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  - id: ABUSE-D-03
+    pillar: ABUSE-D
+    name: Automated account creation restrictions
+    cwe: [CWE-837]
+    root_cause: Automated account creation unrestricted
+    failure: Automated account creation unrestricted
+    evidence_mode: Auto account creation restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+    maps_to_hypothesis: [oat-019-account-creation]
+
+  - id: ABUSE-D-04
+    pillar: ABUSE-D
+    name: Credential-stuffing resistance
+    cwe: [CWE-799]
+    root_cause: Credential stuffing not resisted
+    failure: Credential stuffing not resisted
+    evidence_mode: Credential stuffing resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+    maps_to_hypothesis: [oat-008-credential-stuffing]
+
+  - id: ABUSE-D-05
+    pillar: ABUSE-D
+    name: Scraping protection
+    cwe: [CWE-799]
+    root_cause: Scraping protection absent
+    failure: Scraping protection absent
+    evidence_mode: Scraping protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  - id: ABUSE-D-06
+    pillar: ABUSE-D
+    name: Automated transaction restrictions
+    cwe: [CWE-837]
+    root_cause: Automated transactions unrestricted
+    failure: Automated transactions unrestricted
+    evidence_mode: Automated transaction restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  - id: ABUSE-D-07
+    pillar: ABUSE-D
+    name: Bot reputation and trust signals
+    cwe: [CWE-693]
+    root_cause: Bot reputation signals unused
+    failure: Bot reputation signals unused
+    evidence_mode: Bot reputation signals applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  - id: ABUSE-D-08
+    pillar: ABUSE-D
+    name: Legitimate automation exceptions
+    cwe: [CWE-863]
+    root_cause: Legitimate automation blocked while abuse permitted
+    failure: Legitimate automation blocked while abuse permitted
+    evidence_mode: Legitimate automation exception documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-d
+
+  # ─────────── ABUSE-E — Account creation + farming ───────────
+  - id: ABUSE-E-01
+    pillar: ABUSE-E
+    name: Registration frequency controls
+    cwe: [CWE-799]
+    root_cause: Registration frequency uncontrolled
+    failure: Registration frequency uncontrolled
+    evidence_mode: Registration frequency controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-02
+    pillar: ABUSE-E
+    name: Account uniqueness enforcement
+    cwe: [CWE-837]
+    root_cause: Account uniqueness not enforced
+    failure: Account uniqueness not enforced
+    evidence_mode: Account uniqueness enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-03
+    pillar: ABUSE-E
+    name: Disposable identity restrictions
+    cwe: [CWE-837]
+    root_cause: Disposable identities accepted
+    failure: Disposable identities accepted
+    evidence_mode: Disposable identity restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-04
+    pillar: ABUSE-E
+    name: Referral-account abuse prevention
+    cwe: [CWE-841]
+    root_cause: Referral-account abuse unchecked
+    failure: Referral-account abuse unchecked
+    evidence_mode: Referral abuse prevention enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-05
+    pillar: ABUSE-E
+    name: Trial-account creation controls
+    cwe: [CWE-841]
+    root_cause: Trial creation unrestricted
+    failure: Trial creation unrestricted
+    evidence_mode: Trial creation controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+    maps_to_hypothesis: [trial-farm]
+
+  - id: ABUSE-E-06
+    pillar: ABUSE-E
+    name: Account reputation establishment
+    cwe: [CWE-693]
+    root_cause: Account reputation not established before privileged ops
+    failure: Account reputation not established before privileged ops
+    evidence_mode: Reputation gating enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-07
+    pillar: ABUSE-E
+    name: Account verification requirements
+    cwe: [CWE-345]
+    root_cause: Account verification insufficient
+    failure: Account verification insufficient
+    evidence_mode: Account verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  - id: ABUSE-E-08
+    pillar: ABUSE-E
+    name: Account farming detection
+    cwe: [CWE-778]
+    root_cause: Account farming detection absent
+    failure: Account farming detection absent
+    evidence_mode: Account farming detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-e
+
+  # ─────────── ABUSE-F — Inventory + reservations ───────────
+  - id: ABUSE-F-01
+    pillar: ABUSE-F
+    name: Inventory reservation limits
+    cwe: [CWE-799]
+    root_cause: Inventory reservation unlimited
+    failure: Inventory reservation unlimited
+    evidence_mode: Reservation limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+    maps_to_hypothesis: [oat-021-denial-of-inventory]
+
+  - id: ABUSE-F-02
+    pillar: ABUSE-F
+    name: Reservation expiration
+    cwe: [CWE-841]
+    root_cause: Reservations do not expire
+    failure: Reservations do not expire
+    evidence_mode: Reservation expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-03
+    pillar: ABUSE-F
+    name: Uncompleted checkout cleanup
+    cwe: [CWE-459]
+    root_cause: Abandoned checkout state not cleaned
+    failure: Abandoned checkout state not cleaned
+    evidence_mode: Checkout cleanup enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-04
+    pillar: ABUSE-F
+    name: Stock allocation fairness
+    cwe: [CWE-841]
+    root_cause: Stock allocation not fair
+    failure: Stock allocation not fair
+    evidence_mode: Stock allocation fair
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-05
+    pillar: ABUSE-F
+    name: Reservation ownership enforcement
+    cwe: [CWE-863]
+    root_cause: Reservation ownership not enforced
+    failure: Reservation ownership not enforced
+    evidence_mode: Reservation ownership enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-06
+    pillar: ABUSE-F
+    name: Reservation cancellation
+    cwe: [CWE-841]
+    root_cause: Reservation cancellation not propagated
+    failure: Reservation cancellation not propagated
+    evidence_mode: Cancellation propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-07
+    pillar: ABUSE-F
+    name: Inventory reconciliation
+    cwe: [CWE-345]
+    root_cause: Inventory reconciliation missing
+    failure: Inventory reconciliation missing
+    evidence_mode: Inventory reconciliation performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  - id: ABUSE-F-08
+    pillar: ABUSE-F
+    name: Denial-of-inventory prevention
+    cwe: [CWE-841]
+    root_cause: Denial-of-inventory prevention absent
+    failure: Denial-of-inventory prevention absent
+    evidence_mode: Denial-of-inventory prevention enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-f
+
+  # ─────────── ABUSE-G — Financial + payment abuse ───────────
+  - id: ABUSE-G-01
+    pillar: ABUSE-G
+    name: Payment attempt restrictions
+    cwe: [CWE-799]
+    root_cause: Payment attempts unrestricted
+    failure: Payment attempts unrestricted
+    evidence_mode: Payment attempts restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+    maps_to_hypothesis: [oat-001-carding]
+
+  - id: ABUSE-G-02
+    pillar: ABUSE-G
+    name: Transaction frequency limits
+    cwe: [CWE-799]
+    root_cause: Transaction frequency unrestricted
+    failure: Transaction frequency unrestricted
+    evidence_mode: Transaction frequency limited
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+
+  - id: ABUSE-G-03
+    pillar: ABUSE-G
+    name: Refund abuse prevention
+    cwe: [CWE-841]
+    root_cause: Refund abuse unchecked
+    failure: Refund abuse unchecked
+    evidence_mode: Refund abuse prevention enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+
+  - id: ABUSE-G-04
+    pillar: ABUSE-G
+    name: Coupon and discount eligibility
+    cwe: [CWE-841]
+    root_cause: Coupon eligibility not enforced
+    failure: Coupon eligibility not enforced
+    evidence_mode: Coupon eligibility enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+    maps_to_hypothesis: [coupon-reuse-abuse]
+
+  - id: ABUSE-G-05
+    pillar: ABUSE-G
+    name: Promotional credit restrictions
+    cwe: [CWE-841]
+    root_cause: Promotional credit restrictions missing
+    failure: Promotional credit restrictions missing
+    evidence_mode: Promotional credit restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+
+  - id: ABUSE-G-06
+    pillar: ABUSE-G
+    name: Payment state integrity
+    cwe: [CWE-345]
+    root_cause: Payment state integrity missing
+    failure: Payment state integrity missing
+    evidence_mode: Payment state integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+
+  - id: ABUSE-G-07
+    pillar: ABUSE-G
+    name: Financial anomaly detection
+    cwe: [CWE-778]
+    root_cause: Financial anomaly detection absent
+    failure: Financial anomaly detection absent
+    evidence_mode: Financial anomaly detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+
+  - id: ABUSE-G-08
+    pillar: ABUSE-G
+    name: Cash-out abuse prevention
+    cwe: [CWE-841]
+    root_cause: Cash-out abuse unchecked
+    failure: Cash-out abuse unchecked
+    evidence_mode: Cash-out abuse prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-g
+    maps_to_hypothesis: [oat-012-cashing-out]
+
+  # ─────────── ABUSE-H — Quotas + entitlements ───────────
+  - id: ABUSE-H-01
+    pillar: ABUSE-H
+    name: Usage quota enforcement
+    cwe: [CWE-841]
+    root_cause: Usage quota not enforced
+    failure: Usage quota not enforced
+    evidence_mode: Usage quota enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-02
+    pillar: ABUSE-H
+    name: Subscription entitlement consistency
+    cwe: [CWE-863]
+    root_cause: Subscription entitlement inconsistent across APIs
+    failure: Subscription entitlement inconsistent across APIs
+    evidence_mode: Subscription entitlement consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+    maps_to_hypothesis: [stale-subscription-privilege]
+
+  - id: ABUSE-H-03
+    pillar: ABUSE-H
+    name: Trial expiration enforcement
+    cwe: [CWE-841]
+    root_cause: Trial expiration not enforced
+    failure: Trial expiration not enforced
+    evidence_mode: Trial expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-04
+    pillar: ABUSE-H
+    name: Plan downgrade restrictions
+    cwe: [CWE-841]
+    root_cause: Downgrade retains premium entitlements
+    failure: Downgrade retains premium entitlements
+    evidence_mode: Downgrade entitlement scope verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-05
+    pillar: ABUSE-H
+    name: Usage counter integrity
+    cwe: [CWE-682]
+    root_cause: Usage counter integrity missing
+    failure: Usage counter integrity missing
+    evidence_mode: Usage counter integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-06
+    pillar: ABUSE-H
+    name: Quota reset consistency
+    cwe: [CWE-682]
+    root_cause: Quota reset inconsistent
+    failure: Quota reset inconsistent
+    evidence_mode: Quota reset consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-07
+    pillar: ABUSE-H
+    name: Cross-device quota enforcement
+    cwe: [CWE-863]
+    root_cause: Quota enforced per-device not per-account
+    failure: Quota enforced per-device not per-account
+    evidence_mode: Quota enforced per-account across devices
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  - id: ABUSE-H-08
+    pillar: ABUSE-H
+    name: Tenant quota isolation
+    cwe: [CWE-668]
+    root_cause: Tenant quotas not isolated
+    failure: Tenant quotas not isolated
+    evidence_mode: Tenant quota isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-h
+
+  # ─────────── ABUSE-I — Referral + rewards ───────────
+  - id: ABUSE-I-01
+    pillar: ABUSE-I
+    name: Referral uniqueness
+    cwe: [CWE-837]
+    root_cause: Referral uniqueness not enforced
+    failure: Referral uniqueness not enforced
+    evidence_mode: Referral uniqueness enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-02
+    pillar: ABUSE-I
+    name: Reward eligibility enforcement
+    cwe: [CWE-841]
+    root_cause: Reward eligibility not enforced
+    failure: Reward eligibility not enforced
+    evidence_mode: Reward eligibility enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-03
+    pillar: ABUSE-I
+    name: Referral attribution integrity
+    cwe: [CWE-345]
+    root_cause: Referral attribution forgeable
+    failure: Referral attribution forgeable
+    evidence_mode: Referral attribution integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+    maps_to_hypothesis: [referral-attribution-forge]
+
+  - id: ABUSE-I-04
+    pillar: ABUSE-I
+    name: Self-referral restrictions
+    cwe: [CWE-841]
+    root_cause: Self-referral permitted
+    failure: Self-referral permitted
+    evidence_mode: Self-referral restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-05
+    pillar: ABUSE-I
+    name: Reward issuance limits
+    cwe: [CWE-799]
+    root_cause: Reward issuance uncapped
+    failure: Reward issuance uncapped
+    evidence_mode: Reward issuance capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-06
+    pillar: ABUSE-I
+    name: Referral cancellation handling
+    cwe: [CWE-841]
+    root_cause: Referral cancellation not propagated
+    failure: Referral cancellation not propagated
+    evidence_mode: Cancellation propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-07
+    pillar: ABUSE-I
+    name: Reward reversal integrity
+    cwe: [CWE-345]
+    root_cause: Reward reversal forgeable
+    failure: Reward reversal forgeable
+    evidence_mode: Reversal integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  - id: ABUSE-I-08
+    pillar: ABUSE-I
+    name: Incentive abuse detection
+    cwe: [CWE-778]
+    root_cause: Incentive abuse detection absent
+    failure: Incentive abuse detection absent
+    evidence_mode: Incentive abuse detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-i
+
+  # ─────────── ABUSE-J — Scraping + harvesting ───────────
+  - id: ABUSE-J-01
+    pillar: ABUSE-J
+    name: Automated collection restrictions
+    cwe: [CWE-799]
+    root_cause: Automated collection unrestricted
+    failure: Automated collection unrestricted
+    evidence_mode: Automated collection restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+    maps_to_hypothesis: [oat-011-scraping]
+
+  - id: ABUSE-J-02
+    pillar: ABUSE-J
+    name: Enumeration resistance
+    cwe: [CWE-204]
+    root_cause: Enumeration resistance absent
+    failure: Enumeration resistance absent
+    evidence_mode: Enumeration resistance enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-03
+    pillar: ABUSE-J
+    name: Pagination abuse controls
+    cwe: [CWE-770]
+    root_cause: Pagination controls bypassable
+    failure: Pagination controls bypassable
+    evidence_mode: Pagination controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-04
+    pillar: ABUSE-J
+    name: Search harvesting restrictions
+    cwe: [CWE-799]
+    root_cause: Search harvesting unrestricted
+    failure: Search harvesting unrestricted
+    evidence_mode: Search harvesting restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-05
+    pillar: ABUSE-J
+    name: Bulk export restrictions
+    cwe: [CWE-200]
+    root_cause: Bulk export unrestricted
+    failure: Bulk export unrestricted
+    evidence_mode: Bulk export restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-06
+    pillar: ABUSE-J
+    name: Data collection anomaly detection
+    cwe: [CWE-778]
+    root_cause: Collection anomaly detection absent
+    failure: Collection anomaly detection absent
+    evidence_mode: Collection anomaly detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-07
+    pillar: ABUSE-J
+    name: Public API consumption controls
+    cwe: [CWE-770]
+    root_cause: Public API consumption uncontrolled
+    failure: Public API consumption uncontrolled
+    evidence_mode: Public API consumption controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  - id: ABUSE-J-08
+    pillar: ABUSE-J
+    name: Legitimate crawler differentiation
+    cwe: [CWE-863]
+    root_cause: Legitimate crawlers not differentiated
+    failure: Legitimate crawlers not differentiated
+    evidence_mode: Crawler differentiation present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-j
+
+  # ─────────── ABUSE-K — Messaging ───────────
+  - id: ABUSE-K-01
+    pillar: ABUSE-K
+    name: Email sending restrictions
+    cwe: [CWE-770]
+    root_cause: Email sending unrestricted
+    failure: Email sending unrestricted
+    evidence_mode: Email sending restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-02
+    pillar: ABUSE-K
+    name: SMS sending restrictions
+    cwe: [CWE-770]
+    root_cause: SMS sending unrestricted
+    failure: SMS sending unrestricted
+    evidence_mode: SMS sending restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-03
+    pillar: ABUSE-K
+    name: Notification frequency controls
+    cwe: [CWE-799]
+    root_cause: Notification frequency uncontrolled
+    failure: Notification frequency uncontrolled
+    evidence_mode: Notification frequency controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-04
+    pillar: ABUSE-K
+    name: Message recipient limits
+    cwe: [CWE-770]
+    root_cause: Recipient count unbounded per message
+    failure: Recipient count unbounded per message
+    evidence_mode: Recipient limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-05
+    pillar: ABUSE-K
+    name: Bulk messaging authorization
+    cwe: [CWE-863]
+    root_cause: Bulk messaging not authorized
+    failure: Bulk messaging not authorized
+    evidence_mode: Bulk messaging authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-06
+    pillar: ABUSE-K
+    name: Spam detection
+    cwe: [CWE-778]
+    root_cause: Spam detection absent
+    failure: Spam detection absent
+    evidence_mode: Spam detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+    maps_to_hypothesis: [oat-017-spamming]
+
+  - id: ABUSE-K-07
+    pillar: ABUSE-K
+    name: Abuse reporting mechanisms
+    cwe: [CWE-778]
+    root_cause: Abuse reporting mechanisms absent
+    failure: Abuse reporting mechanisms absent
+    evidence_mode: Abuse reporting present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  - id: ABUSE-K-08
+    pillar: ABUSE-K
+    name: Messaging provider cost controls
+    cwe: [CWE-400]
+    root_cause: Messaging provider cost uncapped
+    failure: Messaging provider cost uncapped
+    evidence_mode: Messaging provider cost capped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-k
+
+  # ─────────── ABUSE-L — Query + compute abuse ───────────
+  - id: ABUSE-L-01
+    pillar: ABUSE-L
+    name: Search complexity restrictions
+    cwe: [CWE-834]
+    root_cause: Search complexity unrestricted
+    failure: Search complexity unrestricted
+    evidence_mode: Search complexity bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-02
+    pillar: ABUSE-L
+    name: Query execution limits
+    cwe: [CWE-400]
+    root_cause: Query execution unbounded
+    failure: Query execution unbounded
+    evidence_mode: Query execution bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-03
+    pillar: ABUSE-L
+    name: GraphQL complexity restrictions
+    cwe: [CWE-770]
+    root_cause: GraphQL complexity unrestricted
+    failure: GraphQL complexity unrestricted
+    evidence_mode: GraphQL complexity bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+    uses_capability: [nuclei]
+    maps_to_hypothesis: [graphql-complexity-dos]
+
+  - id: ABUSE-L-04
+    pillar: ABUSE-L
+    name: Nested query depth limits
+    cwe: [CWE-674]
+    root_cause: Query depth unbounded
+    failure: Query depth unbounded
+    evidence_mode: Query depth bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-05
+    pillar: ABUSE-L
+    name: Batch operation limits
+    cwe: [CWE-770]
+    root_cause: Batch operations unbounded
+    failure: Batch operations unbounded
+    evidence_mode: Batch operations bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-06
+    pillar: ABUSE-L
+    name: Expensive aggregation restrictions
+    cwe: [CWE-789]
+    root_cause: Aggregation cost unrestricted
+    failure: Aggregation cost unrestricted
+    evidence_mode: Aggregation cost bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-07
+    pillar: ABUSE-L
+    name: Database query timeouts
+    cwe: [CWE-834]
+    root_cause: DB query timeouts missing
+    failure: DB query timeouts missing
+    evidence_mode: DB timeouts enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  - id: ABUSE-L-08
+    pillar: ABUSE-L
+    name: Computational fairness
+    cwe: [CWE-400]
+    root_cause: Computational fairness violated
+    failure: Computational fairness violated
+    evidence_mode: Computational fairness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-l
+
+  # ─────────── ABUSE-M — Workflow abuse ───────────
+  - id: ABUSE-M-01
+    pillar: ABUSE-M
+    name: Workflow frequency restrictions
+    cwe: [CWE-799]
+    root_cause: Workflow frequency unrestricted
+    failure: Workflow frequency unrestricted
+    evidence_mode: Workflow frequency restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-02
+    pillar: ABUSE-M
+    name: Process completion requirements
+    cwe: [CWE-841]
+    root_cause: Process completion not required
+    failure: Process completion not required
+    evidence_mode: Process completion required
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-03
+    pillar: ABUSE-M
+    name: Workflow progression integrity
+    cwe: [CWE-841]
+    root_cause: Workflow progression skippable
+    failure: Workflow progression skippable
+    evidence_mode: Workflow progression integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-04
+    pillar: ABUSE-M
+    name: Repeated action restrictions
+    cwe: [CWE-799]
+    root_cause: Repeated actions unrestricted
+    failure: Repeated actions unrestricted
+    evidence_mode: Repeated actions restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-05
+    pillar: ABUSE-M
+    name: Eligibility enforcement
+    cwe: [CWE-841]
+    root_cause: Eligibility not enforced per iteration
+    failure: Eligibility not enforced per iteration
+    evidence_mode: Eligibility enforced per iteration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-06
+    pillar: ABUSE-M
+    name: Workflow cancellation controls
+    cwe: [CWE-841]
+    root_cause: Workflow cancellation uncontrolled
+    failure: Workflow cancellation uncontrolled
+    evidence_mode: Workflow cancellation controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-07
+    pillar: ABUSE-M
+    name: Business-process abuse detection
+    cwe: [CWE-778]
+    root_cause: Business-process abuse detection absent
+    failure: Business-process abuse detection absent
+    evidence_mode: Business-process abuse detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  - id: ABUSE-M-08
+    pillar: ABUSE-M
+    name: Automated workflow safeguards
+    cwe: [CWE-837]
+    root_cause: Automated workflow safeguards absent
+    failure: Automated workflow safeguards absent
+    evidence_mode: Automated workflow safeguards enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-m
+
+  # ─────────── ABUSE-N — Repeated execution + amplification ───────────
+  - id: ABUSE-N-01
+    pillar: ABUSE-N
+    name: Repeated action suppression
+    cwe: [CWE-837]
+    root_cause: Repeated action not suppressed
+    failure: Repeated action not suppressed
+    evidence_mode: Repeated action suppressed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-02
+    pillar: ABUSE-N
+    name: Idempotency enforcement
+    cwe: [CWE-840]
+    root_cause: Idempotency key not enforced
+    failure: Idempotency key not enforced
+    evidence_mode: Idempotency enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+    maps_to_hypothesis: [missing-idempotency]
+
+  - id: ABUSE-N-03
+    pillar: ABUSE-N
+    name: Duplicate operation handling
+    cwe: [CWE-362]
+    root_cause: Duplicate operations create multiple side effects
+    failure: Duplicate operations create multiple side effects
+    evidence_mode: Duplicate operation handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-04
+    pillar: ABUSE-N
+    name: Concurrent resource allocation limits
+    cwe: [CWE-770]
+    root_cause: Concurrent resource allocation unbounded
+    failure: Concurrent resource allocation unbounded
+    evidence_mode: Concurrent allocation bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-05
+    pillar: ABUSE-N
+    name: Amplification control
+    cwe: [CWE-400]
+    root_cause: Amplification factor unbounded
+    failure: Amplification factor unbounded
+    evidence_mode: Amplification controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-06
+    pillar: ABUSE-N
+    name: Retry policy restrictions
+    cwe: [CWE-770]
+    root_cause: Retry policy unbounded
+    failure: Retry policy unbounded
+    evidence_mode: Retry policy bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-07
+    pillar: ABUSE-N
+    name: Background job duplication prevention
+    cwe: [CWE-837]
+    root_cause: Background job duplication not prevented
+    failure: Background job duplication not prevented
+    evidence_mode: Background job dedup enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  - id: ABUSE-N-08
+    pillar: ABUSE-N
+    name: Distributed execution limits
+    cwe: [CWE-770]
+    root_cause: Distributed execution unbounded
+    failure: Distributed execution unbounded
+    evidence_mode: Distributed execution bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-n
+
+  # ─────────── ABUSE-O — Detection + response ───────────
+  - id: ABUSE-O-01
+    pillar: ABUSE-O
+    name: Behavioral anomaly detection
+    cwe: [CWE-778]
+    root_cause: Behavioral anomaly detection absent
+    failure: Behavioral anomaly detection absent
+    evidence_mode: Behavioral detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-02
+    pillar: ABUSE-O
+    name: Cross-account abuse correlation
+    cwe: [CWE-778]
+    root_cause: Cross-account abuse not correlated
+    failure: Cross-account abuse not correlated
+    evidence_mode: Cross-account correlation present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-03
+    pillar: ABUSE-O
+    name: Distributed abuse detection
+    cwe: [CWE-778]
+    root_cause: Distributed abuse undetected
+    failure: Distributed abuse undetected
+    evidence_mode: Distributed detection enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-04
+    pillar: ABUSE-O
+    name: Automated response controls
+    cwe: [CWE-693]
+    root_cause: Automated response absent
+    failure: Automated response absent
+    evidence_mode: Automated response configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-05
+    pillar: ABUSE-O
+    name: Account restriction consistency
+    cwe: [CWE-863]
+    root_cause: Account restriction inconsistent
+    failure: Account restriction inconsistent
+    evidence_mode: Account restriction consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-06
+    pillar: ABUSE-O
+    name: False-positive handling
+    cwe: [CWE-693]
+    root_cause: False-positive handling absent
+    failure: False-positive handling absent
+    evidence_mode: False-positive handling defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-07
+    pillar: ABUSE-O
+    name: Abuse incident evidence retention
+    cwe: [CWE-778]
+    root_cause: Abuse evidence not retained
+    failure: Abuse evidence not retained
+    evidence_mode: Abuse evidence retained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+
+  - id: ABUSE-O-08
+    pillar: ABUSE-O
+    name: Detection bypass resistance
+    cwe: [CWE-693]
+    root_cause: Detection bypass possible
+    failure: Detection bypass possible
+    evidence_mode: Detection bypass blocked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-o
+    uses_capability: [Semgrep]
+
+  # ─────────── ABUSE-P — Multi-tenant fairness ───────────
+  - id: ABUSE-P-01
+    pillar: ABUSE-P
+    name: Per-tenant consumption limits
+    cwe: [CWE-770]
+    root_cause: Per-tenant consumption uncontrolled
+    failure: Per-tenant consumption uncontrolled
+    evidence_mode: Per-tenant limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-02
+    pillar: ABUSE-P
+    name: Shared-resource isolation
+    cwe: [CWE-668]
+    root_cause: Shared-resource isolation absent
+    failure: Shared-resource isolation absent
+    evidence_mode: Shared-resource isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+    maps_to_hypothesis: [noisy-neighbor]
+
+  - id: ABUSE-P-03
+    pillar: ABUSE-P
+    name: Tenant-specific concurrency limits
+    cwe: [CWE-770]
+    root_cause: Tenant concurrency unbounded
+    failure: Tenant concurrency unbounded
+    evidence_mode: Tenant concurrency bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-04
+    pillar: ABUSE-P
+    name: Tenant-specific cost attribution
+    cwe: [CWE-778]
+    root_cause: Cost attribution missing per tenant
+    failure: Cost attribution missing per tenant
+    evidence_mode: Cost attribution per tenant recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-05
+    pillar: ABUSE-P
+    name: Noisy-neighbor protection
+    cwe: [CWE-400]
+    root_cause: Noisy-neighbor protection absent
+    failure: Noisy-neighbor protection absent
+    evidence_mode: Noisy-neighbor protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-06
+    pillar: ABUSE-P
+    name: Tenant quota reset isolation
+    cwe: [CWE-682]
+    root_cause: Tenant quota resets interfere
+    failure: Tenant quota resets interfere
+    evidence_mode: Tenant quota reset isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-07
+    pillar: ABUSE-P
+    name: Cross-tenant abuse correlation
+    cwe: [CWE-778]
+    root_cause: Cross-tenant abuse not correlated
+    failure: Cross-tenant abuse not correlated
+    evidence_mode: Cross-tenant correlation present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p
+
+  - id: ABUSE-P-08
+    pillar: ABUSE-P
+    name: Fair resource scheduling
+    cwe: [CWE-400]
+    root_cause: Resource scheduling unfair
+    failure: Resource scheduling unfair
+    evidence_mode: Fair scheduling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#abuse-p

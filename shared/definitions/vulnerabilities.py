@@ -151,6 +151,8 @@ class Protocol(StrEnum):
     JAVASCRIPT = "javascript"
     WEBSOCKET = "websocket"
     WHOIS = "whois"
+    BINARY = "binary"
+    MOBILE_APP = "mobile_app"
     OTHER = "other"
 
 

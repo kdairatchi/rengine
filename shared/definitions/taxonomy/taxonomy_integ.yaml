@@ -1,0 +1,1295 @@
+# Ars0n Custom Research — INTEG Taxonomy (Integrations, webhooks,
+# third-party trust and asynchronous workflow security)
+#
+# 128 requirements across 16 architectural pillars (INTEG-A..INTEG-P).
+# Same shape as the preceding fifteen volumes — index only; actions
+# live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP Web Security Testing Guide, OWASP API Security Top 10
+# 2023, RFC 9700 (OAuth 2.0 Security BCP), RFC 9421 (HTTP Message
+# Signatures), RFC 6749 (OAuth 2.0 framework), RFC 7636 (PKCE), GitHub
+# Webhooks documentation, Stripe Webhooks documentation, AWS
+# EventBridge permissions, AWS SQS security best practices, OWASP Top
+# 10 2021, MITRE CWE 5.0 (CWE-20/200/209/269/284/287/294/306/320/327/
+# 345/347/352/362/434/444/494/532/601/613/636/640/665/668/672/693/770/
+# 778/798/841/862/863/918).
+#
+# uses_capability names the operator's existing integration arsenal —
+# caido, noir, reaStudio, httpx, axbi — so the taxonomy is actionable
+# without a new scanner. Build-on-top rule: zero new scanners, zero
+# new DBs, zero new MCPs. Note: caido drives HTTP inspection + replay,
+# noir drives endpoint discovery, reaStudio drives source analysis of
+# SDK/connector code, httpx drives OAST callback probing, axbi drives
+# idempotency-key fuzz.
+
+version: 1
+family: INTEG
+family_name: Integrations, webhooks, third-party trust and asynchronous workflow security
+source_authorities:
+  - OWASP Web Security Testing Guide
+  - OWASP API Security Top 10 2023
+  - RFC 9700 OAuth 2.0 Security BCP
+  - RFC 9421 HTTP Message Signatures
+  - RFC 6749 OAuth 2.0 framework
+  - RFC 7636 PKCE
+  - GitHub Webhooks documentation
+  - Stripe Webhooks documentation
+  - AWS EventBridge permissions documentation
+  - AWS SQS security best practices
+  - OWASP Top 10 2021
+  - MITRE CWE 5.0
+
+pillars:
+  - id: INTEG-A
+    name: Webhook authentication
+    objective: Establish that incoming events originate from an authorized integration and belong to the expected application or customer.
+  - id: INTEG-B
+    name: Signature verification
+    objective: Ensure signed messages are verified against the correct secret, message bytes, algorithm and intended context.
+  - id: INTEG-C
+    name: Event replay and freshness
+    objective: Ensure previously valid events cannot be reused to perform unauthorized or duplicate business operations.
+  - id: INTEG-D
+    name: Callback destination security
+    objective: Ensure applications sending requests to external callback destinations cannot be manipulated into accessing unauthorized network resources.
+  - id: INTEG-E
+    name: OAuth integrations
+    objective: Ensure delegated authorization, token issuance and external application connections remain bound to the correct user, client and intended resources.
+  - id: INTEG-F
+    name: Third-party API authorization
+    objective: Ensure integrations can access only the external resources and operations explicitly authorized by their owner.
+  - id: INTEG-G
+    name: SaaS connector isolation
+    objective: Ensure SaaS integrations remain isolated across users, tenants, organizations and connected external accounts.
+  - id: INTEG-H
+    name: Event brokers and message queues
+    objective: Ensure messages and events are delivered only to authorized consumers and cannot cross intended producer, consumer or tenant boundaries.
+  - id: INTEG-I
+    name: Asynchronous processing integrity
+    objective: Ensure background jobs, retries, delayed operations and asynchronous workers preserve the original authorization context and execute business operations exactly as intended.
+  - id: INTEG-J
+    name: Synchronization and data consistency
+    objective: Ensure data synchronized between applications maintains correct ownership, integrity, authorization and conflict-resolution semantics.
+  - id: INTEG-K
+    name: Tenant and ownership mapping
+    objective: Preserve resource ownership and tenant identity across all integration operations.
+  - id: INTEG-L
+    name: Integration lifecycle and revocation
+    objective: Ensure integrations can be created, modified, suspended, disconnected and permanently revoked without leaving unintended access behind.
+  - id: INTEG-M
+    name: Workflow and automation security
+    objective: Ensure automated workflows preserve authorization, trust, execution order and data boundaries across multiple systems.
+  - id: INTEG-N
+    name: File and attachment integrations
+    objective: Ensure files transferred between external services retain correct ownership, confidentiality, validation and access restrictions.
+  - id: INTEG-O
+    name: Error handling and observability
+    objective: Ensure integration failures cannot expose sensitive information, bypass security checks or leave untraceable business operations.
+  - id: INTEG-P
+    name: Supply-chain and partner trust
+    objective: Ensure third-party services, integration packages, event providers and partner-controlled infrastructure cannot introduce unauthorized behavior into the application's trust boundary.
+
+requirements:
+
+  # ───────────── INTEG-A : Webhook authentication ─────────────
+
+  - id: INTEG-A-01
+    pillar: INTEG-A
+    name: Missing authentication
+    cwe: [CWE-306]
+    root_cause: Unauthenticated senders can submit events
+    failure: Unauthenticated senders can submit events
+    evidence_mode: Unauthenticated senders can submit webhook events
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+    uses_capability: [caido]
+    maps_to_hypothesis: [unsigned-webhook]
+
+  - id: INTEG-A-02
+    pillar: INTEG-A
+    name: Weak shared-secret validation
+    cwe: [CWE-347]
+    root_cause: Insufficient credential validation permits forged events
+    failure: Insufficient credential validation permits forged events
+    evidence_mode: Shared-secret validation permits forged events
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  - id: INTEG-A-03
+    pillar: INTEG-A
+    name: Sender identity confusion
+    cwe: [CWE-287]
+    root_cause: Multiple integrations are treated as the same principal
+    failure: Multiple integrations are treated as the same principal
+    evidence_mode: Multiple integrations are treated as the same principal
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  - id: INTEG-A-04
+    pillar: INTEG-A
+    name: Tenant binding failure
+    cwe: [CWE-862]
+    root_cause: Authenticated events are accepted for another tenant
+    failure: Authenticated events are accepted for another tenant
+    evidence_mode: Authenticated event is accepted for another tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+    maps_to_hypothesis: [cross-tenant-webhook]
+
+  - id: INTEG-A-05
+    pillar: INTEG-A
+    name: Endpoint authorization
+    cwe: [CWE-863]
+    root_cause: Authenticated sender can invoke unauthorized event types
+    failure: Authenticated sender can invoke unauthorized event types
+    evidence_mode: Authenticated sender invokes unauthorized event type
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  - id: INTEG-A-06
+    pillar: INTEG-A
+    name: Credential disclosure
+    cwe: [CWE-200]
+    root_cause: Webhook secrets leak through configuration or logs
+    failure: Webhook secrets leak through configuration or logs
+    evidence_mode: Webhook secret leaks through configuration or logs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  - id: INTEG-A-07
+    pillar: INTEG-A
+    name: Authentication downgrade
+    cwe: [CWE-287]
+    root_cause: Alternative processing paths bypass required authentication
+    failure: Alternative processing paths bypass required authentication
+    evidence_mode: Alternative processing path bypasses required authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  - id: INTEG-A-08
+    pillar: INTEG-A
+    name: Fail-open processing
+    cwe: [CWE-636]
+    root_cause: Authentication failures still produce business operations
+    failure: Authentication failures still produce business operations
+    evidence_mode: Authentication failure still produces business operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-a
+
+  # ───────────── INTEG-B : Signature verification ─────────────
+
+  - id: INTEG-B-01
+    pillar: INTEG-B
+    name: Missing signature verification
+    cwe: [CWE-347]
+    root_cause: Signed-event requirement is not enforced
+    failure: Signed-event requirement is not enforced
+    evidence_mode: Signed-event requirement is not enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+    uses_capability: [caido]
+
+  - id: INTEG-B-02
+    pillar: INTEG-B
+    name: Incorrect signature comparison
+    cwe: [CWE-347]
+    root_cause: Verification does not correctly establish signature equality
+    failure: Verification does not correctly establish signature equality
+    evidence_mode: Signature comparison does not correctly establish equality
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+    maps_to_hypothesis: [timing-oracle-hmac]
+
+  - id: INTEG-B-03
+    pillar: INTEG-B
+    name: Algorithm confusion
+    cwe: [CWE-327]
+    root_cause: Verification accepts an unintended algorithm or interpretation
+    failure: Verification accepts an unintended algorithm or interpretation
+    evidence_mode: Verification accepts unintended signature algorithm
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+    maps_to_hypothesis: [hmac-to-none]
+
+  - id: INTEG-B-04
+    pillar: INTEG-B
+    name: Raw-body integrity
+    cwe: [CWE-345]
+    root_cause: Signature is verified against transformed rather than original content
+    failure: Signature is verified against transformed rather than original content
+    evidence_mode: Signature verified against transformed rather than raw body
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+
+  - id: INTEG-B-05
+    pillar: INTEG-B
+    name: Secret selection integrity
+    cwe: [CWE-287]
+    root_cause: Wrong tenant or integration secret is selected
+    failure: Wrong tenant or integration secret is selected
+    evidence_mode: Wrong tenant or integration secret is selected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+
+  - id: INTEG-B-06
+    pillar: INTEG-B
+    name: Signature header parsing
+    cwe: [CWE-444]
+    root_cause: Ambiguous or duplicate signature fields cause inconsistent validation
+    failure: Ambiguous or duplicate signature fields cause inconsistent validation
+    evidence_mode: Ambiguous signature header causes inconsistent validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+
+  - id: INTEG-B-07
+    pillar: INTEG-B
+    name: Key rotation integrity
+    cwe: [CWE-320]
+    root_cause: Old or unauthorized signing keys remain accepted
+    failure: Old or unauthorized signing keys remain accepted
+    evidence_mode: Old or unauthorized signing key remains accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+
+  - id: INTEG-B-08
+    pillar: INTEG-B
+    name: Signed-context integrity
+    cwe: [CWE-345]
+    root_cause: Important request context is not included in the signed material
+    failure: Important request context is not included in the signed material
+    evidence_mode: Important request context is not included in signed material
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-b
+
+  # ───────────── INTEG-C : Event replay and freshness ─────────────
+
+  - id: INTEG-C-01
+    pillar: INTEG-C
+    name: Timestamp validation
+    cwe: [CWE-294]
+    root_cause: Old signed messages remain acceptable
+    failure: Old signed messages remain acceptable
+    evidence_mode: Old signed message remains acceptable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  - id: INTEG-C-02
+    pillar: INTEG-C
+    name: Nonce uniqueness
+    cwe: [CWE-294]
+    root_cause: Reused nonces are accepted
+    failure: Reused nonces are accepted
+    evidence_mode: Reused nonce is accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  - id: INTEG-C-03
+    pillar: INTEG-C
+    name: Event-ID uniqueness
+    cwe: [CWE-841]
+    root_cause: Previously processed events are accepted again
+    failure: Previously processed events are accepted again
+    evidence_mode: Previously processed event is accepted again
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+    maps_to_hypothesis: [duplicate-event-processing]
+
+  - id: INTEG-C-04
+    pillar: INTEG-C
+    name: Replay-window enforcement
+    cwe: [CWE-613]
+    root_cause: Event freshness requirements are missing
+    failure: Event freshness requirements are missing
+    evidence_mode: Event freshness requirement is missing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  - id: INTEG-C-05
+    pillar: INTEG-C
+    name: Atomic deduplication
+    cwe: [CWE-362]
+    root_cause: Concurrent requests process the same event multiple times
+    failure: Concurrent requests process the same event multiple times
+    evidence_mode: Concurrent requests process same event multiple times
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+    uses_capability: [axbi]
+
+  - id: INTEG-C-06
+    pillar: INTEG-C
+    name: Idempotency-key binding
+    cwe: [CWE-841]
+    root_cause: Idempotency keys are not bound to the intended operation
+    failure: Idempotency keys are not bound to the intended operation
+    evidence_mode: Idempotency key is not bound to intended operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  - id: INTEG-C-07
+    pillar: INTEG-C
+    name: Retry authorization
+    cwe: [CWE-863]
+    root_cause: Retry mechanisms bypass normal authorization
+    failure: Retry mechanisms bypass normal authorization
+    evidence_mode: Retry mechanism bypasses normal authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  - id: INTEG-C-08
+    pillar: INTEG-C
+    name: Expiration enforcement
+    cwe: [CWE-613]
+    root_cause: Expired events still trigger business operations
+    failure: Expired events still trigger business operations
+    evidence_mode: Expired event still triggers business operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-c
+
+  # ───────────── INTEG-D : Callback destination security ─────────────
+
+  - id: INTEG-D-01
+    pillar: INTEG-D
+    name: Destination allowlisting
+    cwe: [CWE-918]
+    root_cause: Untrusted destinations are accepted
+    failure: Untrusted destinations are accepted
+    evidence_mode: Untrusted callback destination is accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+    uses_capability: [httpx]
+    maps_to_hypothesis: [webhook-callback-ssrf]
+
+  - id: INTEG-D-02
+    pillar: INTEG-D
+    name: DNS resolution integrity
+    cwe: [CWE-918]
+    root_cause: Destination validation and actual connection resolution differ
+    failure: Destination validation and actual connection resolution differ
+    evidence_mode: Validation-time DNS differs from connection-time DNS
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+    maps_to_hypothesis: [dns-rebinding-callback]
+
+  - id: INTEG-D-03
+    pillar: INTEG-D
+    name: Redirect destination validation
+    cwe: [CWE-918]
+    root_cause: Redirects reach destinations outside approved policy
+    failure: Redirects reach destinations outside approved policy
+    evidence_mode: Redirect reaches destination outside approved policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  - id: INTEG-D-04
+    pillar: INTEG-D
+    name: Scheme enforcement
+    cwe: [CWE-918]
+    root_cause: Unsafe or unintended URI schemes are accepted
+    failure: Unsafe or unintended URI schemes are accepted
+    evidence_mode: Unsafe URI scheme is accepted (file://, gopher://, etc)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  - id: INTEG-D-05
+    pillar: INTEG-D
+    name: Port restriction
+    cwe: [CWE-918]
+    root_cause: Callback requests reach unauthorized services
+    failure: Callback requests reach unauthorized services
+    evidence_mode: Callback request reaches unauthorized service port
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  - id: INTEG-D-06
+    pillar: INTEG-D
+    name: Network-boundary enforcement
+    cwe: [CWE-918]
+    root_cause: Callback functionality reaches restricted network resources
+    failure: Callback functionality reaches restricted network resources
+    evidence_mode: Callback functionality reaches restricted network resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  - id: INTEG-D-07
+    pillar: INTEG-D
+    name: Destination revalidation
+    cwe: [CWE-367]
+    root_cause: Destination changes after initial validation
+    failure: Destination changes after initial validation
+    evidence_mode: Destination changes between validation and connection (TOCTOU)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  - id: INTEG-D-08
+    pillar: INTEG-D
+    name: Callback response isolation
+    cwe: [CWE-200]
+    root_cause: Sensitive internal response data is exposed to external callers
+    failure: Sensitive internal response data is exposed to external callers
+    evidence_mode: Sensitive internal response data exposed to external caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-d
+
+  # ───────────── INTEG-E : OAuth integrations ─────────────
+
+  - id: INTEG-E-01
+    pillar: INTEG-E
+    name: Redirect URI integrity
+    cwe: [CWE-601]
+    root_cause: Authorization responses reach unintended callback destinations
+    failure: Authorization responses reach unintended callback destinations
+    evidence_mode: Authorization response reaches unintended callback destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+    uses_capability: [caido]
+    maps_to_hypothesis: [oauth-redirect-takeover]
+
+  - id: INTEG-E-02
+    pillar: INTEG-E
+    name: State parameter integrity
+    cwe: [CWE-352]
+    root_cause: Authorization responses are not bound to the initiating session
+    failure: Authorization responses are not bound to the initiating session
+    evidence_mode: Authorization response is not bound to initiating session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-03
+    pillar: INTEG-E
+    name: PKCE enforcement
+    cwe: [CWE-287]
+    root_cause: Authorization-code interception protections are missing or weakened
+    failure: Authorization-code interception protections are missing or weakened
+    evidence_mode: PKCE enforcement is missing or weakened
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-04
+    pillar: INTEG-E
+    name: Scope restriction
+    cwe: [CWE-269]
+    root_cause: Integration receives excessive delegated permissions
+    failure: Integration receives excessive delegated permissions
+    evidence_mode: Integration receives excessive delegated permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-05
+    pillar: INTEG-E
+    name: Audience restriction
+    cwe: [CWE-287]
+    root_cause: Access tokens are accepted by unintended resource servers
+    failure: Access tokens are accepted by unintended resource servers
+    evidence_mode: Access token is accepted by unintended resource server
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-06
+    pillar: INTEG-E
+    name: Token lifecycle
+    cwe: [CWE-613]
+    root_cause: Revoked or expired credentials remain usable
+    failure: Revoked or expired credentials remain usable
+    evidence_mode: Revoked or expired OAuth credential remains usable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-07
+    pillar: INTEG-E
+    name: Authorization-code single use
+    cwe: [CWE-294]
+    root_cause: Authorization codes can be reused
+    failure: Authorization codes can be reused
+    evidence_mode: Authorization code can be reused
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  - id: INTEG-E-08
+    pillar: INTEG-E
+    name: Client and tenant binding
+    cwe: [CWE-863]
+    root_cause: OAuth client credentials or tokens are associated with the wrong tenant
+    failure: OAuth client credentials or tokens are associated with the wrong tenant
+    evidence_mode: OAuth client or token is associated with wrong tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-e
+
+  # ───────────── INTEG-F : Third-party API authorization ─────────────
+
+  - id: INTEG-F-01
+    pillar: INTEG-F
+    name: API credential scope
+    cwe: [CWE-269]
+    root_cause: API key or token grants excessive operations
+    failure: API key or token grants excessive operations
+    evidence_mode: API key or token grants excessive operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-02
+    pillar: INTEG-F
+    name: Resource ownership binding
+    cwe: [CWE-862]
+    root_cause: Integration accesses resources belonging to another account
+    failure: Integration accesses resources belonging to another account
+    evidence_mode: Integration accesses resources belonging to another account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-03
+    pillar: INTEG-F
+    name: Endpoint authorization
+    cwe: [CWE-863]
+    root_cause: Integration can invoke unauthorized API operations
+    failure: Integration can invoke unauthorized API operations
+    evidence_mode: Integration invokes unauthorized API operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-04
+    pillar: INTEG-F
+    name: Object-level permission
+    cwe: [CWE-862]
+    root_cause: Third-party API exposes objects beyond granted access
+    failure: Third-party API exposes objects beyond granted access
+    evidence_mode: Third-party API exposes object beyond granted access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-05
+    pillar: INTEG-F
+    name: API version consistency
+    cwe: [CWE-863]
+    root_cause: Different API versions enforce inconsistent authorization
+    failure: Different API versions enforce inconsistent authorization
+    evidence_mode: Different API versions enforce inconsistent authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-06
+    pillar: INTEG-F
+    name: Pagination authorization
+    cwe: [CWE-862]
+    root_cause: Subsequent pages bypass original resource restrictions
+    failure: Subsequent pages bypass original resource restrictions
+    evidence_mode: Subsequent pages bypass original resource restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-07
+    pillar: INTEG-F
+    name: Credential audience validation
+    cwe: [CWE-287]
+    root_cause: Credentials are accepted by unintended services
+    failure: Credentials are accepted by unintended services
+    evidence_mode: Credentials are accepted by unintended services
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  - id: INTEG-F-08
+    pillar: INTEG-F
+    name: External API response trust
+    cwe: [CWE-20]
+    root_cause: Untrusted API responses cause unsafe privileged operations
+    failure: Untrusted API responses cause unsafe privileged operations
+    evidence_mode: Untrusted API response causes unsafe privileged operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-f
+
+  # ───────────── INTEG-G : SaaS connector isolation ─────────────
+
+  - id: INTEG-G-01
+    pillar: INTEG-G
+    name: Connector tenant binding
+    cwe: [CWE-863]
+    root_cause: Connector credentials are associated with the wrong tenant
+    failure: Connector credentials are associated with the wrong tenant
+    evidence_mode: Connector credentials are associated with wrong tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+    uses_capability: [noir]
+
+  - id: INTEG-G-02
+    pillar: INTEG-G
+    name: Shared credential isolation
+    cwe: [CWE-668]
+    root_cause: Multiple tenants share insufficiently isolated credentials
+    failure: Multiple tenants share insufficiently isolated credentials
+    evidence_mode: Multiple tenants share insufficiently isolated credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-03
+    pillar: INTEG-G
+    name: Connector ownership
+    cwe: [CWE-862]
+    root_cause: One user can manage another user's integration
+    failure: One user can manage another user's integration
+    evidence_mode: One user can manage another user's integration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-04
+    pillar: INTEG-G
+    name: External account mapping
+    cwe: [CWE-863]
+    root_cause: External identities are mapped to the wrong internal account
+    failure: External identities are mapped to the wrong internal account
+    evidence_mode: External identity mapped to wrong internal account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-05
+    pillar: INTEG-G
+    name: Data retrieval isolation
+    cwe: [CWE-862]
+    root_cause: Connector retrieves another tenant's records
+    failure: Connector retrieves another tenant's records
+    evidence_mode: Connector retrieves another tenant's records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-06
+    pillar: INTEG-G
+    name: Connector configuration authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized users can modify integration settings
+    failure: Unauthorized users can modify integration settings
+    evidence_mode: Unauthorized users can modify integration settings
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-07
+    pillar: INTEG-G
+    name: Delegated access isolation
+    cwe: [CWE-269]
+    root_cause: One connector can inherit another connector's authority
+    failure: One connector can inherit another connector's authority
+    evidence_mode: One connector inherits another connector's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  - id: INTEG-G-08
+    pillar: INTEG-G
+    name: Connector deletion integrity
+    cwe: [CWE-665]
+    root_cause: Deleting a connector leaves active access or orphaned credentials
+    failure: Deleting a connector leaves active access or orphaned credentials
+    evidence_mode: Deleting a connector leaves active access or orphaned credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-g
+
+  # ───────────── INTEG-H : Event brokers and message queues ─────────────
+
+  - id: INTEG-H-01
+    pillar: INTEG-H
+    name: Producer authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized identities publish events
+    failure: Unauthorized identities publish events
+    evidence_mode: Unauthorized identities publish events
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-02
+    pillar: INTEG-H
+    name: Consumer authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized identities retrieve messages
+    failure: Unauthorized identities retrieve messages
+    evidence_mode: Unauthorized identities retrieve messages
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-03
+    pillar: INTEG-H
+    name: Topic isolation
+    cwe: [CWE-668]
+    root_cause: Consumers access another tenant's topics
+    failure: Consumers access another tenant's topics
+    evidence_mode: Consumers access another tenant's topics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-04
+    pillar: INTEG-H
+    name: Queue ownership
+    cwe: [CWE-863]
+    root_cause: Queue identifiers are not bound to their intended owner
+    failure: Queue identifiers are not bound to their intended owner
+    evidence_mode: Queue identifier is not bound to intended owner
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-05
+    pillar: INTEG-H
+    name: Message confidentiality
+    cwe: [CWE-200]
+    root_cause: Sensitive payloads are exposed to unintended consumers
+    failure: Sensitive payloads are exposed to unintended consumers
+    evidence_mode: Sensitive payload is exposed to unintended consumer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-06
+    pillar: INTEG-H
+    name: Dead-letter queue isolation
+    cwe: [CWE-200]
+    root_cause: Failed messages expose data across trust boundaries
+    failure: Failed messages expose data across trust boundaries
+    evidence_mode: Failed messages expose data across trust boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-07
+    pillar: INTEG-H
+    name: Message integrity
+    cwe: [CWE-345]
+    root_cause: Untrusted actors can modify message content or metadata
+    failure: Untrusted actors can modify message content or metadata
+    evidence_mode: Untrusted actor modifies message content or metadata
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  - id: INTEG-H-08
+    pillar: INTEG-H
+    name: Broker administration
+    cwe: [CWE-284]
+    root_cause: Unauthorized identities can alter topics, queues or access policies
+    failure: Unauthorized identities can alter topics, queues or access policies
+    evidence_mode: Unauthorized identities can alter topics, queues or access policies
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-h
+
+  # ───────────── INTEG-I : Asynchronous processing integrity ─────────────
+
+  - id: INTEG-I-01
+    pillar: INTEG-I
+    name: Job authorization
+    cwe: [CWE-862]
+    root_cause: Background jobs execute without verifying the originating authorization
+    failure: Background jobs execute without verifying the originating authorization
+    evidence_mode: Background job executes without verifying originating authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+    uses_capability: [reaStudio]
+
+  - id: INTEG-I-02
+    pillar: INTEG-I
+    name: Identity-context preservation
+    cwe: [CWE-863]
+    root_cause: Worker loses or incorrectly reconstructs the initiating identity
+    failure: Worker loses or incorrectly reconstructs the initiating identity
+    evidence_mode: Worker loses or incorrectly reconstructs initiating identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+
+  - id: INTEG-I-03
+    pillar: INTEG-I
+    name: Duplicate job execution
+    cwe: [CWE-362]
+    root_cause: Multiple workers execute the same operation
+    failure: Multiple workers execute the same operation
+    evidence_mode: Multiple workers execute the same operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+    uses_capability: [axbi]
+
+  - id: INTEG-I-04
+    pillar: INTEG-I
+    name: Retry-state integrity
+    cwe: [CWE-841]
+    root_cause: Retried operations bypass original validation
+    failure: Retried operations bypass original validation
+    evidence_mode: Retried operation bypasses original validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+
+  - id: INTEG-I-05
+    pillar: INTEG-I
+    name: Job ownership
+    cwe: [CWE-862]
+    root_cause: One tenant can access another tenant's job results
+    failure: One tenant can access another tenant's job results
+    evidence_mode: One tenant accesses another tenant's job results
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+
+  - id: INTEG-I-06
+    pillar: INTEG-I
+    name: Delayed authorization
+    cwe: [CWE-863]
+    root_cause: Permissions are not revalidated when a delayed operation executes
+    failure: Permissions are not revalidated when a delayed operation executes
+    evidence_mode: Permissions not revalidated when delayed operation executes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+    maps_to_hypothesis: [revoked-perm-delayed-job]
+
+  - id: INTEG-I-07
+    pillar: INTEG-I
+    name: Atomic state transitions
+    cwe: [CWE-362]
+    root_cause: Concurrent workers produce inconsistent business state
+    failure: Concurrent workers produce inconsistent business state
+    evidence_mode: Concurrent workers produce inconsistent business state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+
+  - id: INTEG-I-08
+    pillar: INTEG-I
+    name: Job cancellation
+    cwe: [CWE-613]
+    root_cause: Cancelled or expired work continues executing
+    failure: Cancelled or expired work continues executing
+    evidence_mode: Cancelled or expired work continues executing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-i
+
+  # ───────────── INTEG-J : Synchronization and data consistency ─────────────
+
+  - id: INTEG-J-01
+    pillar: INTEG-J
+    name: Source-of-truth integrity
+    cwe: [CWE-345]
+    root_cause: Untrusted systems overwrite authoritative records
+    failure: Untrusted systems overwrite authoritative records
+    evidence_mode: Untrusted system overwrites authoritative record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-02
+    pillar: INTEG-J
+    name: Synchronization authorization
+    cwe: [CWE-862]
+    root_cause: Sync operations modify resources outside authorized scope
+    failure: Sync operations modify resources outside authorized scope
+    evidence_mode: Sync operation modifies resource outside authorized scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-03
+    pillar: INTEG-J
+    name: Tenant mapping consistency
+    cwe: [CWE-863]
+    root_cause: Records become associated with the wrong tenant
+    failure: Records become associated with the wrong tenant
+    evidence_mode: Record becomes associated with wrong tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-04
+    pillar: INTEG-J
+    name: Conflict-resolution integrity
+    cwe: [CWE-362]
+    root_cause: Concurrent updates produce unauthorized final state
+    failure: Concurrent updates produce unauthorized final state
+    evidence_mode: Concurrent updates produce unauthorized final state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-05
+    pillar: INTEG-J
+    name: Deletion propagation
+    cwe: [CWE-284]
+    root_cause: External deletion removes protected internal records
+    failure: External deletion removes protected internal records
+    evidence_mode: External deletion removes protected internal records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-06
+    pillar: INTEG-J
+    name: Partial synchronization
+    cwe: [CWE-841]
+    root_cause: Failed operations leave inconsistent authorization or business state
+    failure: Failed operations leave inconsistent authorization or business state
+    evidence_mode: Failed operation leaves inconsistent authorization/business state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-07
+    pillar: INTEG-J
+    name: Version consistency
+    cwe: [CWE-362]
+    root_cause: Stale records overwrite newer authoritative data
+    failure: Stale records overwrite newer authoritative data
+    evidence_mode: Stale record overwrites newer authoritative data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  - id: INTEG-J-08
+    pillar: INTEG-J
+    name: Data transformation integrity
+    cwe: [CWE-20]
+    root_cause: Mapping or conversion changes protected record meaning
+    failure: Mapping or conversion changes protected record meaning
+    evidence_mode: Mapping or conversion changes protected record meaning
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-j
+
+  # ───────────── INTEG-K : Tenant and ownership mapping ─────────────
+
+  - id: INTEG-K-01
+    pillar: INTEG-K
+    name: Tenant identifier integrity
+    cwe: [CWE-863]
+    root_cause: Caller-controlled tenant ID overrides trusted identity context
+    failure: Caller-controlled tenant ID overrides trusted identity context
+    evidence_mode: Caller-controlled tenant ID overrides trusted identity context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+    uses_capability: [caido]
+
+  - id: INTEG-K-02
+    pillar: INTEG-K
+    name: External-to-internal mapping
+    cwe: [CWE-863]
+    root_cause: External account maps to the wrong internal tenant
+    failure: External account maps to the wrong internal tenant
+    evidence_mode: External account maps to wrong internal tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-03
+    pillar: INTEG-K
+    name: Resource ownership verification
+    cwe: [CWE-862]
+    root_cause: Integration operates on another tenant's resource
+    failure: Integration operates on another tenant's resource
+    evidence_mode: Integration operates on another tenant's resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-04
+    pillar: INTEG-K
+    name: Organization binding
+    cwe: [CWE-863]
+    root_cause: External organization is incorrectly associated with an internal organization
+    failure: External organization is incorrectly associated with an internal organization
+    evidence_mode: External org is incorrectly associated with internal org
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-05
+    pillar: INTEG-K
+    name: User-to-connector binding
+    cwe: [CWE-862]
+    root_cause: A connector is associated with an unauthorized user
+    failure: A connector is associated with an unauthorized user
+    evidence_mode: Connector is associated with an unauthorized user
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-06
+    pillar: INTEG-K
+    name: Shared resource authorization
+    cwe: [CWE-284]
+    root_cause: Shared resources are treated as tenant-owned resources
+    failure: Shared resources are treated as tenant-owned resources
+    evidence_mode: Shared resource is treated as tenant-owned resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-07
+    pillar: INTEG-K
+    name: Ownership transfer integrity
+    cwe: [CWE-862]
+    root_cause: Integration ownership changes without proper authorization
+    failure: Integration ownership changes without proper authorization
+    evidence_mode: Integration ownership changes without proper authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  - id: INTEG-K-08
+    pillar: INTEG-K
+    name: Tenant deletion integrity
+    cwe: [CWE-668]
+    root_cause: Disconnecting one tenant affects another tenant's integration
+    failure: Disconnecting one tenant affects another tenant's integration
+    evidence_mode: Disconnecting one tenant affects another tenant's integration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-k
+
+  # ───────────── INTEG-L : Integration lifecycle and revocation ─────────────
+
+  - id: INTEG-L-01
+    pillar: INTEG-L
+    name: Installation authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized users install integrations
+    failure: Unauthorized users install integrations
+    evidence_mode: Unauthorized user installs integration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-02
+    pillar: INTEG-L
+    name: Integration ownership
+    cwe: [CWE-862]
+    root_cause: Users can administer integrations they do not own
+    failure: Users can administer integrations they do not own
+    evidence_mode: Users administer integrations they do not own
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-03
+    pillar: INTEG-L
+    name: Credential revocation
+    cwe: [CWE-613]
+    root_cause: Disconnected integrations retain usable credentials
+    failure: Disconnected integrations retain usable credentials
+    evidence_mode: Disconnected integration retains usable credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+    maps_to_hypothesis: [disconnect-token-still-valid]
+
+  - id: INTEG-L-04
+    pillar: INTEG-L
+    name: Token invalidation
+    cwe: [CWE-613]
+    root_cause: Previously issued access tokens remain valid contrary to revocation policy
+    failure: Previously issued access tokens remain valid contrary to revocation policy
+    evidence_mode: Previously issued access token remains valid contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-05
+    pillar: INTEG-L
+    name: Subscription cleanup
+    cwe: [CWE-665]
+    root_cause: Webhook subscriptions remain active after disconnection
+    failure: Webhook subscriptions remain active after disconnection
+    evidence_mode: Webhook subscription remains active after disconnection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-06
+    pillar: INTEG-L
+    name: Background-job cleanup
+    cwe: [CWE-665]
+    root_cause: Queued jobs continue operating after integration removal
+    failure: Queued jobs continue operating after integration removal
+    evidence_mode: Queued job continues operating after integration removal
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-07
+    pillar: INTEG-L
+    name: Permission reduction
+    cwe: [CWE-269]
+    root_cause: Reduced integration permissions are not reflected in effective access
+    failure: Reduced integration permissions are not reflected in effective access
+    evidence_mode: Reduced integration permissions not reflected in effective access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  - id: INTEG-L-08
+    pillar: INTEG-L
+    name: Orphaned credential cleanup
+    cwe: [CWE-672]
+    root_cause: Unassociated credentials remain active and usable
+    failure: Unassociated credentials remain active and usable
+    evidence_mode: Unassociated credential remains active and usable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-l
+
+  # ───────────── INTEG-M : Workflow and automation security ─────────────
+
+  - id: INTEG-M-01
+    pillar: INTEG-M
+    name: Workflow authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized identities trigger privileged workflows
+    failure: Unauthorized identities trigger privileged workflows
+    evidence_mode: Unauthorized identity triggers privileged workflow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-02
+    pillar: INTEG-M
+    name: Step authorization
+    cwe: [CWE-863]
+    root_cause: Individual workflow steps lack required authorization
+    failure: Individual workflow steps lack required authorization
+    evidence_mode: Individual workflow step lacks required authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-03
+    pillar: INTEG-M
+    name: Workflow ownership
+    cwe: [CWE-862]
+    root_cause: One tenant modifies another tenant's automation
+    failure: One tenant modifies another tenant's automation
+    evidence_mode: One tenant modifies another tenant's automation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-04
+    pillar: INTEG-M
+    name: Variable trust
+    cwe: [CWE-20]
+    root_cause: Untrusted event values enter privileged workflow variables
+    failure: Untrusted event values enter privileged workflow variables
+    evidence_mode: Untrusted event value enters privileged workflow variable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-05
+    pillar: INTEG-M
+    name: Execution-order integrity
+    cwe: [CWE-841]
+    root_cause: Workflow steps execute in an unsafe or unintended order
+    failure: Workflow steps execute in an unsafe or unintended order
+    evidence_mode: Workflow steps execute in unsafe or unintended order
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-06
+    pillar: INTEG-M
+    name: Approval integrity
+    cwe: [CWE-862]
+    root_cause: Required approval can be bypassed or incorrectly attributed
+    failure: Required approval can be bypassed or incorrectly attributed
+    evidence_mode: Required approval can be bypassed or incorrectly attributed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-07
+    pillar: INTEG-M
+    name: Connector privilege inheritance
+    cwe: [CWE-269]
+    root_cause: Workflow receives excessive authority from connected services
+    failure: Workflow receives excessive authority from connected services
+    evidence_mode: Workflow receives excessive authority from connected service
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  - id: INTEG-M-08
+    pillar: INTEG-M
+    name: Workflow modification integrity
+    cwe: [CWE-494]
+    root_cause: Untrusted actors modify executable automation definitions
+    failure: Untrusted actors modify executable automation definitions
+    evidence_mode: Untrusted actor modifies executable automation definition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-m
+
+  # ───────────── INTEG-N : File and attachment integrations ─────────────
+
+  - id: INTEG-N-01
+    pillar: INTEG-N
+    name: File ownership binding
+    cwe: [CWE-862]
+    root_cause: Imported files become associated with the wrong tenant
+    failure: Imported files become associated with the wrong tenant
+    evidence_mode: Imported file becomes associated with wrong tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-02
+    pillar: INTEG-N
+    name: External file authorization
+    cwe: [CWE-862]
+    root_cause: Integration accesses files outside the approved scope
+    failure: Integration accesses files outside the approved scope
+    evidence_mode: Integration accesses files outside approved scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-03
+    pillar: INTEG-N
+    name: File content validation
+    cwe: [CWE-20]
+    root_cause: Untrusted content is processed without adequate validation
+    failure: Untrusted content is processed without adequate validation
+    evidence_mode: Untrusted content processed without adequate validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-04
+    pillar: INTEG-N
+    name: Filename and path integrity
+    cwe: [CWE-22]
+    root_cause: Unsafe filenames or paths affect file handling
+    failure: Unsafe filenames or paths affect file handling
+    evidence_mode: Unsafe filename or path affects file handling
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-05
+    pillar: INTEG-N
+    name: MIME-type trust
+    cwe: [CWE-434]
+    root_cause: Untrusted content is accepted based on incorrect type metadata
+    failure: Untrusted content is accepted based on incorrect type metadata
+    evidence_mode: Untrusted content accepted based on incorrect type metadata
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-06
+    pillar: INTEG-N
+    name: Temporary URL exposure
+    cwe: [CWE-200]
+    root_cause: Temporary download URLs leak or remain usable too long
+    failure: Temporary download URLs leak or remain usable too long
+    evidence_mode: Temporary download URL leaks or remains usable too long
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-07
+    pillar: INTEG-N
+    name: Attachment synchronization
+    cwe: [CWE-284]
+    root_cause: Updates or deletions affect unintended files
+    failure: Updates or deletions affect unintended files
+    evidence_mode: Updates or deletions affect unintended files
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  - id: INTEG-N-08
+    pillar: INTEG-N
+    name: Malware and content inspection
+    cwe: [CWE-693]
+    root_cause: Transferred content bypasses required security inspection
+    failure: Transferred content bypasses required security inspection
+    evidence_mode: Transferred content bypasses required security inspection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-n
+
+  # ───────────── INTEG-O : Error handling and observability ─────────────
+
+  - id: INTEG-O-01
+    pillar: INTEG-O
+    name: Error-detail disclosure
+    cwe: [CWE-209]
+    root_cause: Internal service information leaks in integration errors
+    failure: Internal service information leaks in integration errors
+    evidence_mode: Internal service information leaks in integration error
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-02
+    pillar: INTEG-O
+    name: Credential leakage
+    cwe: [CWE-532]
+    root_cause: Tokens or secrets appear in diagnostic responses
+    failure: Tokens or secrets appear in diagnostic responses
+    evidence_mode: Token or secret appears in diagnostic response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-03
+    pillar: INTEG-O
+    name: Authorization-error consistency
+    cwe: [CWE-200]
+    root_cause: Error handling reveals protected resource information
+    failure: Error handling reveals protected resource information
+    evidence_mode: Error handling reveals protected resource information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-04
+    pillar: INTEG-O
+    name: Retry-error integrity
+    cwe: [CWE-841]
+    root_cause: Failed operations are retried without correct security checks
+    failure: Failed operations are retried without correct security checks
+    evidence_mode: Failed operation retried without correct security checks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-05
+    pillar: INTEG-O
+    name: Correlation-ID integrity
+    cwe: [CWE-778]
+    root_cause: Events cannot be reliably associated with their originating operation
+    failure: Events cannot be reliably associated with their originating operation
+    evidence_mode: Events cannot be reliably associated with originating operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-06
+    pillar: INTEG-O
+    name: Audit completeness
+    cwe: [CWE-778]
+    root_cause: Integration actions are missing from audit records
+    failure: Integration actions are missing from audit records
+    evidence_mode: Integration actions missing from audit records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-07
+    pillar: INTEG-O
+    name: Failure-state integrity
+    cwe: [CWE-841]
+    root_cause: Failed authorization leaves partially committed business state
+    failure: Failed authorization leaves partially committed business state
+    evidence_mode: Failed authorization leaves partially committed business state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  - id: INTEG-O-08
+    pillar: INTEG-O
+    name: Monitoring isolation
+    cwe: [CWE-284]
+    root_cause: Unauthorized actors can alter integration security alerts
+    failure: Unauthorized actors can alter integration security alerts
+    evidence_mode: Unauthorized actor alters integration security alert
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-o
+
+  # ───────────── INTEG-P : Supply-chain and partner trust ─────────────
+
+  - id: INTEG-P-01
+    pillar: INTEG-P
+    name: Partner identity validation
+    cwe: [CWE-287]
+    root_cause: Untrusted partner identities are accepted
+    failure: Untrusted partner identities are accepted
+    evidence_mode: Untrusted partner identity is accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-02
+    pillar: INTEG-P
+    name: Package provenance
+    cwe: [CWE-494]
+    root_cause: Untrusted integration packages are deployed
+    failure: Untrusted integration packages are deployed
+    evidence_mode: Untrusted integration package is deployed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-03
+    pillar: INTEG-P
+    name: Dependency integrity
+    cwe: [CWE-494]
+    root_cause: Integration dependencies are modified or substituted
+    failure: Integration dependencies are modified or substituted
+    evidence_mode: Integration dependencies are modified or substituted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-04
+    pillar: INTEG-P
+    name: Partner credential isolation
+    cwe: [CWE-269]
+    root_cause: Partner credentials grant unintended access
+    failure: Partner credentials grant unintended access
+    evidence_mode: Partner credentials grant unintended access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-05
+    pillar: INTEG-P
+    name: Third-party update integrity
+    cwe: [CWE-494]
+    root_cause: External updates execute without adequate verification
+    failure: External updates execute without adequate verification
+    evidence_mode: External update executes without adequate verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-06
+    pillar: INTEG-P
+    name: Vendor tenant separation
+    cwe: [CWE-668]
+    root_cause: Partner environments access customer data across boundaries
+    failure: Partner environments access customer data across boundaries
+    evidence_mode: Partner environment accesses customer data across boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-07
+    pillar: INTEG-P
+    name: Trust inheritance
+    cwe: [CWE-269]
+    root_cause: Third-party permissions are inherited without independent authorization
+    failure: Third-party permissions are inherited without independent authorization
+    evidence_mode: Third-party permissions inherited without independent authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p
+
+  - id: INTEG-P-08
+    pillar: INTEG-P
+    name: Partner offboarding
+    cwe: [CWE-672]
+    root_cause: Partner access remains active after the relationship ends
+    failure: Partner access remains active after the relationship ends
+    evidence_mode: Partner access remains active after relationship ends
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#integ-p

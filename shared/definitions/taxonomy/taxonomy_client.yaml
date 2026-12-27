@@ -1,0 +1,1274 @@
+# Ars0n Custom Research — CLIENT Taxonomy (browser-side execution,
+# client trust boundaries, frontend state, browser APIs, local
+# persistence, cross-window communication, rendering and desktop
+# web runtimes).
+#
+# 128 requirements across 16 architectural pillars (CLIENT-A..CLIENT-P).
+# Same shape as the preceding twenty-six volumes. Boundary:
+#   XSS owns script injection where untrusted input executes
+#   AUTH owns authentication + identity verification
+#   SESS owns session + token lifecycle
+#   MOBILE owns native Android + iOS
+#   CLIENT owns security assumptions + trust boundaries within
+#          browser-based and desktop client applications
+# CLIENT-G (DOM + browser APIs) evaluates broader trust that
+# does not necessarily produce XSS; CLIENT-C (browser storage)
+# is independent of SESS session-token correctness.
+#
+# Sources: OWASP WSTG, MDN postMessage/Service Worker/IndexedDB,
+# W3C CSP Level 3, OWASP ASVS, OWASP Electron Security Checklist,
+# MITRE CWE 5.0 (CWE-20/79/116/200/250/269/284/312/345/346/359/
+# 434/441/451/494/525/532/540/601/602/668/693/778/798/807/829/841/
+# 862/922/1021/1104).
+#
+# uses_capability names the operator's existing arsenal — Semgrep,
+# caido, nuclei, Electronegativity, Playwright, reaStudio, LinkFinder.
+# Build-on-top rule: zero new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: CLIENT
+family_name: Client-side security — browser trust boundaries, postMessage, storage, service workers, cache, routing, DOM APIs, permissions, feature flags, isolation policies, rendering, frontend deps, state integrity, extensions, desktop runtimes and client observability
+source_authorities:
+  - OWASP Web Security Testing Guide
+  - MDN postMessage
+  - MDN Service Worker API
+  - MDN IndexedDB
+  - W3C Content Security Policy Level 3
+  - OWASP ASVS
+  - OWASP Electron Security Checklist
+  - MITRE CWE 5.0
+
+pillars:
+  - id: CLIENT-A
+    name: Browser trust boundaries
+    objective: Separate client/server trust; validate client-controlled state; keep security decisions server-authoritative.
+  - id: CLIENT-B
+    name: Cross-window communication and postMessage
+    objective: Enforce exact targetOrigin, verify event.origin/source, validate schema and prevent cross-window privilege leaks.
+  - id: CLIENT-C
+    name: Browser storage security
+    objective: Restrict sensitive data in localStorage/sessionStorage/IndexedDB/Cache; expire + clean up on logout.
+  - id: CLIENT-D
+    name: Service worker security
+    objective: Restrict SW registration + scope + cache interception; verify update lifecycle and revocation.
+  - id: CLIENT-E
+    name: Browser cache and client-side response handling
+    objective: Restrict sensitive-response caching, enforce cache keys, invalidation and bfcache handling.
+  - id: CLIENT-F
+    name: Client-side routing and navigation
+    objective: Validate route authorization server-side, destinations, navigation state and external navigation.
+  - id: CLIENT-G
+    name: DOM manipulation and browser APIs
+    objective: Use safe DOM APIs, enforce Trusted Types, restrict dynamic HTML and protect sensitive DOM state.
+  - id: CLIENT-H
+    name: Browser permissions and capability management
+    objective: Restrict camera/mic/geolocation/clipboard/notification capabilities; align with purpose; honor revocation.
+  - id: CLIENT-I
+    name: Frontend configuration and feature flags
+    objective: Keep secrets out of frontend bundles; validate feature flags server-side; protect runtime config.
+  - id: CLIENT-J
+    name: Browser isolation and security policies
+    objective: Enforce CSP, COOP/COEP/CORP, Permissions Policy, sandbox + origin isolation consistently.
+  - id: CLIENT-K
+    name: Browser rendering and document handling
+    objective: Enforce MIME types, content sniffing, Blob + object URL lifecycle and document preview isolation.
+  - id: CLIENT-L
+    name: Frontend dependency and resource trust
+    objective: Verify third-party script provenance, SRI, dependency versions and third-party execution isolation.
+  - id: CLIENT-M
+    name: Client-side state and application integrity
+    objective: Keep client state consistent, validate transitions, reconcile with server and detect tampering.
+  - id: CLIENT-N
+    name: Browser extension and injected-content boundaries
+    objective: Validate extension origin + messaging, restrict host permissions and verify extension update integrity.
+  - id: CLIENT-O
+    name: Desktop web runtimes and embedded browsers
+    objective: Isolate embedded browsers (Electron/CEF/WebView2/Tauri), restrict native bridge, filesystem and navigation.
+  - id: CLIENT-P
+    name: Client security observability and incident handling
+    objective: Record client security events, redact telemetry, attribute source and preserve incident evidence.
+
+requirements:
+  # ─────────── CLIENT-A — Trust boundaries ───────────
+  - id: CLIENT-A-01
+    pillar: CLIENT-A
+    name: Client/server trust separation
+    cwe: [CWE-602]
+    root_cause: Client-side checks treated as authoritative
+    failure: Client-side checks treated as authoritative
+    evidence_mode: Server-authoritative checks enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+    maps_to_hypothesis: [client-side-authority]
+
+  - id: CLIENT-A-02
+    pillar: CLIENT-A
+    name: Client-controlled state validation
+    cwe: [CWE-807]
+    root_cause: Client-controlled state not validated server-side
+    failure: Client-controlled state not validated server-side
+    evidence_mode: Client-state server validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-03
+    pillar: CLIENT-A
+    name: Browser-origin trust enforcement
+    cwe: [CWE-346]
+    root_cause: Browser origin trusted without validation
+    failure: Browser origin trusted without validation
+    evidence_mode: Origin trust validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-04
+    pillar: CLIENT-A
+    name: Untrusted client metadata handling
+    cwe: [CWE-807]
+    root_cause: Client metadata trusted blindly
+    failure: Client metadata trusted blindly
+    evidence_mode: Client metadata validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-05
+    pillar: CLIENT-A
+    name: Client-side privilege assumption restrictions
+    cwe: [CWE-602]
+    root_cause: Client-side privilege checks authoritative
+    failure: Client-side privilege checks authoritative
+    evidence_mode: Server-side privilege checks enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-06
+    pillar: CLIENT-A
+    name: Browser execution-context isolation
+    cwe: [CWE-668]
+    root_cause: Execution contexts share trust
+    failure: Execution contexts share trust
+    evidence_mode: Execution context isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-07
+    pillar: CLIENT-A
+    name: Client-controlled configuration validation
+    cwe: [CWE-807]
+    root_cause: Client-provided configuration trusted
+    failure: Client-provided configuration trusted
+    evidence_mode: Client configuration validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  - id: CLIENT-A-08
+    pillar: CLIENT-A
+    name: Server-authoritative security decisions
+    cwe: [CWE-602]
+    root_cause: Security decisions depend only on client state
+    failure: Security decisions depend only on client state
+    evidence_mode: Server-authoritative security decisions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-a
+
+  # ─────────── CLIENT-B — postMessage (whole-pillar CWE-346 anchor) ───────────
+  - id: CLIENT-B-01
+    pillar: CLIENT-B
+    name: Exact target-origin enforcement
+    cwe: [CWE-346]
+    root_cause: targetOrigin uses wildcard
+    failure: targetOrigin uses wildcard
+    evidence_mode: Exact targetOrigin enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+    maps_to_hypothesis: [postmessage-wildcard-target]
+
+  - id: CLIENT-B-02
+    pillar: CLIENT-B
+    name: Message-origin verification
+    cwe: [CWE-346]
+    root_cause: event.origin not validated
+    failure: event.origin not validated
+    evidence_mode: event.origin verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+    maps_to_hypothesis: [postmessage-origin-unchecked]
+
+  - id: CLIENT-B-03
+    pillar: CLIENT-B
+    name: Message-source verification
+    cwe: [CWE-346]
+    root_cause: event.source not validated
+    failure: event.source not validated
+    evidence_mode: event.source verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  - id: CLIENT-B-04
+    pillar: CLIENT-B
+    name: Message schema validation
+    cwe: [CWE-346]
+    root_cause: Message schema not validated
+    failure: Message schema not validated
+    evidence_mode: Message schema validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  - id: CLIENT-B-05
+    pillar: CLIENT-B
+    name: Message type validation
+    cwe: [CWE-346]
+    root_cause: Message type not validated
+    failure: Message type not validated
+    evidence_mode: Message type validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  - id: CLIENT-B-06
+    pillar: CLIENT-B
+    name: Sensitive message confidentiality
+    cwe: [CWE-346]
+    root_cause: Sensitive messages leaked cross-origin
+    failure: Sensitive messages leaked cross-origin
+    evidence_mode: Sensitive message confidentiality verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  - id: CLIENT-B-07
+    pillar: CLIENT-B
+    name: Cross-window privilege separation
+    cwe: [CWE-346]
+    root_cause: Cross-window privilege not separated
+    failure: Cross-window privilege not separated
+    evidence_mode: Cross-window privilege separation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  - id: CLIENT-B-08
+    pillar: CLIENT-B
+    name: Message replay and transaction correlation
+    cwe: [CWE-346]
+    root_cause: Message replay not prevented
+    failure: Message replay not prevented
+    evidence_mode: Message replay prevention verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-b
+
+  # ─────────── CLIENT-C — Browser storage ───────────
+  - id: CLIENT-C-01
+    pillar: CLIENT-C
+    name: LocalStorage sensitivity restrictions
+    cwe: [CWE-922]
+    root_cause: Sensitive data in localStorage
+    failure: Sensitive data in localStorage
+    evidence_mode: localStorage sensitive-data policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+    maps_to_hypothesis: [tokens-in-localstorage]
+
+  - id: CLIENT-C-02
+    pillar: CLIENT-C
+    name: SessionStorage sensitivity restrictions
+    cwe: [CWE-922]
+    root_cause: Sensitive data in sessionStorage
+    failure: Sensitive data in sessionStorage
+    evidence_mode: sessionStorage policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-03
+    pillar: CLIENT-C
+    name: IndexedDB access restrictions
+    cwe: [CWE-312]
+    root_cause: IndexedDB stores sensitive data unprotected
+    failure: IndexedDB stores sensitive data unprotected
+    evidence_mode: IndexedDB access controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-04
+    pillar: CLIENT-C
+    name: Cache Storage data protection
+    cwe: [CWE-922]
+    root_cause: Cache Storage holds sensitive data unprotected
+    failure: Cache Storage holds sensitive data unprotected
+    evidence_mode: Cache Storage protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-05
+    pillar: CLIENT-C
+    name: Browser database isolation
+    cwe: [CWE-668]
+    root_cause: Browser database shared across trust boundaries
+    failure: Browser database shared across trust boundaries
+    evidence_mode: Browser database isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-06
+    pillar: CLIENT-C
+    name: Sensitive-data expiration
+    cwe: [CWE-459]
+    root_cause: Sensitive client data does not expire
+    failure: Sensitive client data does not expire
+    evidence_mode: Sensitive-data expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-07
+    pillar: CLIENT-C
+    name: Storage integrity verification
+    cwe: [CWE-345]
+    root_cause: Storage integrity not verified
+    failure: Storage integrity not verified
+    evidence_mode: Storage integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+
+  - id: CLIENT-C-08
+    pillar: CLIENT-C
+    name: Client-side persistence cleanup
+    cwe: [CWE-459]
+    root_cause: Logout does not clean persistent storage
+    failure: Logout does not clean persistent storage
+    evidence_mode: Logout storage cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-c
+    maps_to_hypothesis: [stale-storage-after-logout]
+
+  # ─────────── CLIENT-D — Service worker ───────────
+  - id: CLIENT-D-01
+    pillar: CLIENT-D
+    name: Service worker registration restrictions
+    cwe: [CWE-829]
+    root_cause: SW registered from untrusted origin
+    failure: SW registered from untrusted origin
+    evidence_mode: SW registration restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-02
+    pillar: CLIENT-D
+    name: Script-origin integrity
+    cwe: [CWE-345]
+    root_cause: SW script origin integrity not verified
+    failure: SW script origin integrity not verified
+    evidence_mode: SW script integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-03
+    pillar: CLIENT-D
+    name: Service worker scope restrictions
+    cwe: [CWE-693]
+    root_cause: SW scope too broad
+    failure: SW scope too broad
+    evidence_mode: SW scope scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-04
+    pillar: CLIENT-D
+    name: Cache interception security
+    cwe: [CWE-525]
+    root_cause: SW cache interception leaks sensitive response
+    failure: SW cache interception leaks sensitive response
+    evidence_mode: SW cache interception policy verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-05
+    pillar: CLIENT-D
+    name: Update lifecycle integrity
+    cwe: [CWE-345]
+    root_cause: SW update lifecycle insecure
+    failure: SW update lifecycle insecure
+    evidence_mode: SW update lifecycle verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-06
+    pillar: CLIENT-D
+    name: Worker message validation
+    cwe: [CWE-346]
+    root_cause: SW message not validated
+    failure: SW message not validated
+    evidence_mode: SW message validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-07
+    pillar: CLIENT-D
+    name: Sensitive response caching restrictions
+    cwe: [CWE-525]
+    root_cause: Sensitive responses cached by SW
+    failure: Sensitive responses cached by SW
+    evidence_mode: Sensitive SW caching restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+
+  - id: CLIENT-D-08
+    pillar: CLIENT-D
+    name: Worker revocation and cleanup
+    cwe: [CWE-459]
+    root_cause: SW revocation incomplete
+    failure: SW revocation incomplete
+    evidence_mode: SW revocation + cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-d
+    maps_to_hypothesis: [stale-sw-after-deploy]
+
+  # ─────────── CLIENT-E — Browser cache ───────────
+  - id: CLIENT-E-01
+    pillar: CLIENT-E
+    name: Sensitive response cache restrictions
+    cwe: [CWE-525]
+    root_cause: Sensitive response cached in browser
+    failure: Sensitive response cached in browser
+    evidence_mode: Sensitive response cache restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-02
+    pillar: CLIENT-E
+    name: Cache-Control consistency
+    cwe: [CWE-524]
+    root_cause: Cache-Control headers inconsistent
+    failure: Cache-Control headers inconsistent
+    evidence_mode: Cache-Control consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-03
+    pillar: CLIENT-E
+    name: Shared-cache separation
+    cwe: [CWE-524]
+    root_cause: Shared cache not separated
+    failure: Shared cache not separated
+    evidence_mode: Shared-cache separation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-04
+    pillar: CLIENT-E
+    name: Authenticated response isolation
+    cwe: [CWE-524]
+    root_cause: Authenticated response isolation missing
+    failure: Authenticated response isolation missing
+    evidence_mode: Authenticated response isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-05
+    pillar: CLIENT-E
+    name: Cache invalidation integrity
+    cwe: [CWE-525]
+    root_cause: Cache invalidation incomplete
+    failure: Cache invalidation incomplete
+    evidence_mode: Cache invalidation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-06
+    pillar: CLIENT-E
+    name: Browser back-forward cache handling
+    cwe: [CWE-524]
+    root_cause: bfcache retains sensitive state
+    failure: bfcache retains sensitive state
+    evidence_mode: bfcache handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  - id: CLIENT-E-07
+    pillar: CLIENT-E
+    name: Stale response restrictions
+    cwe: [CWE-525]
+    root_cause: Stale response served after account switch
+    failure: Stale response served after account switch
+    evidence_mode: Stale response policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+    maps_to_hypothesis: [cross-user-cache-leak]
+
+  - id: CLIENT-E-08
+    pillar: CLIENT-E
+    name: Cache key integrity
+    cwe: [CWE-345]
+    root_cause: Cache key integrity missing
+    failure: Cache key integrity missing
+    evidence_mode: Cache key integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-e
+
+  # ─────────── CLIENT-F — Routing ───────────
+  - id: CLIENT-F-01
+    pillar: CLIENT-F
+    name: Route authorization assumptions
+    cwe: [CWE-602]
+    root_cause: Route visibility treated as authorization
+    failure: Route visibility treated as authorization
+    evidence_mode: Route authorization enforced server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-02
+    pillar: CLIENT-F
+    name: Redirect destination validation
+    cwe: [CWE-601]
+    root_cause: Redirect destination not validated
+    failure: Redirect destination not validated
+    evidence_mode: Redirect destination validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-03
+    pillar: CLIENT-F
+    name: Navigation state integrity
+    cwe: [CWE-345]
+    root_cause: Navigation state tamperable
+    failure: Navigation state tamperable
+    evidence_mode: Navigation state integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-04
+    pillar: CLIENT-F
+    name: Route parameter validation
+    cwe: [CWE-20]
+    root_cause: Route parameters not validated
+    failure: Route parameters not validated
+    evidence_mode: Route parameter validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-05
+    pillar: CLIENT-F
+    name: Deep-link trust boundaries
+    cwe: [CWE-20]
+    root_cause: Deep-link trust boundaries undefined
+    failure: Deep-link trust boundaries undefined
+    evidence_mode: Deep-link trust boundaries defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-06
+    pillar: CLIENT-F
+    name: Client-side route exposure
+    cwe: [CWE-540]
+    root_cause: Client-side routes expose hidden endpoints
+    failure: Client-side routes expose hidden endpoints
+    evidence_mode: Route exposure audited
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-07
+    pillar: CLIENT-F
+    name: Navigation history integrity
+    cwe: [CWE-345]
+    root_cause: Navigation history tamperable
+    failure: Navigation history tamperable
+    evidence_mode: Navigation history integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  - id: CLIENT-F-08
+    pillar: CLIENT-F
+    name: External navigation restrictions
+    cwe: [CWE-601]
+    root_cause: External navigation unrestricted
+    failure: External navigation unrestricted
+    evidence_mode: External navigation restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-f
+
+  # ─────────── CLIENT-G — DOM + browser APIs ───────────
+  - id: CLIENT-G-01
+    pillar: CLIENT-G
+    name: Safe DOM API usage
+    cwe: [CWE-79]
+    root_cause: Unsafe DOM API used
+    failure: Unsafe DOM API used
+    evidence_mode: Safe DOM APIs used
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+    uses_capability: [Semgrep]
+
+  - id: CLIENT-G-02
+    pillar: CLIENT-G
+    name: Trusted Types enforcement
+    cwe: [CWE-79]
+    root_cause: Trusted Types not enforced
+    failure: Trusted Types not enforced
+    evidence_mode: Trusted Types enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-03
+    pillar: CLIENT-G
+    name: Dynamic HTML assignment restrictions
+    cwe: [CWE-79]
+    root_cause: Dynamic HTML assignment unrestricted
+    failure: Dynamic HTML assignment unrestricted
+    evidence_mode: Dynamic HTML assignment restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-04
+    pillar: CLIENT-G
+    name: DOM object lifecycle integrity
+    cwe: [CWE-116]
+    root_cause: DOM object lifecycle integrity missing
+    failure: DOM object lifecycle integrity missing
+    evidence_mode: DOM object lifecycle integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-05
+    pillar: CLIENT-G
+    name: Browser API permission restrictions
+    cwe: [CWE-250]
+    root_cause: Browser API permissions excessive
+    failure: Browser API permissions excessive
+    evidence_mode: Browser API permissions scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-06
+    pillar: CLIENT-G
+    name: Sensitive DOM state protection
+    cwe: [CWE-200]
+    root_cause: Sensitive DOM state unprotected
+    failure: Sensitive DOM state unprotected
+    evidence_mode: Sensitive DOM state protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-07
+    pillar: CLIENT-G
+    name: Dynamic component boundary validation
+    cwe: [CWE-20]
+    root_cause: Dynamic component boundaries not validated
+    failure: Dynamic component boundaries not validated
+    evidence_mode: Dynamic component boundaries validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  - id: CLIENT-G-08
+    pillar: CLIENT-G
+    name: DOM mutation observer trust
+    cwe: [CWE-20]
+    root_cause: DOM mutation observer trusts attacker input
+    failure: DOM mutation observer trusts attacker input
+    evidence_mode: DOM mutation observer trust verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-g
+
+  # ─────────── CLIENT-H — Permissions + capabilities ───────────
+  - id: CLIENT-H-01
+    pillar: CLIENT-H
+    name: Camera permission restrictions
+    cwe: [CWE-250]
+    root_cause: Camera permission requested without need
+    failure: Camera permission requested without need
+    evidence_mode: Camera permission scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-02
+    pillar: CLIENT-H
+    name: Microphone permission restrictions
+    cwe: [CWE-250]
+    root_cause: Microphone permission requested without need
+    failure: Microphone permission requested without need
+    evidence_mode: Microphone permission scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-03
+    pillar: CLIENT-H
+    name: Geolocation permission handling
+    cwe: [CWE-359]
+    root_cause: Geolocation permission handled unsafely
+    failure: Geolocation permission handled unsafely
+    evidence_mode: Geolocation permission handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-04
+    pillar: CLIENT-H
+    name: Clipboard access restrictions
+    cwe: [CWE-359]
+    root_cause: Clipboard access unrestricted
+    failure: Clipboard access unrestricted
+    evidence_mode: Clipboard access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-05
+    pillar: CLIENT-H
+    name: Notification permission restrictions
+    cwe: [CWE-250]
+    root_cause: Notification permission requested without need
+    failure: Notification permission requested without need
+    evidence_mode: Notification permission scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-06
+    pillar: CLIENT-H
+    name: File and device capability restrictions
+    cwe: [CWE-284]
+    root_cause: File/device capabilities permissive
+    failure: File/device capabilities permissive
+    evidence_mode: File/device capabilities scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-07
+    pillar: CLIENT-H
+    name: Permission revocation handling
+    cwe: [CWE-862]
+    root_cause: Permission revocation not honored
+    failure: Permission revocation not honored
+    evidence_mode: Permission revocation honored
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  - id: CLIENT-H-08
+    pillar: CLIENT-H
+    name: Permission-purpose consistency
+    cwe: [CWE-250]
+    root_cause: Permission use inconsistent with purpose
+    failure: Permission use inconsistent with purpose
+    evidence_mode: Permission purpose consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-h
+
+  # ─────────── CLIENT-I — Frontend config + flags ───────────
+  - id: CLIENT-I-01
+    pillar: CLIENT-I
+    name: Public configuration classification
+    cwe: [CWE-540]
+    root_cause: Public configuration not classified
+    failure: Public configuration not classified
+    evidence_mode: Public configuration classified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  - id: CLIENT-I-02
+    pillar: CLIENT-I
+    name: Secret exclusion from frontend bundles
+    cwe: [CWE-798]
+    root_cause: Secrets embedded in frontend bundle
+    failure: Secrets embedded in frontend bundle
+    evidence_mode: Frontend bundle secret-free
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+    uses_capability: [LinkFinder]
+    maps_to_hypothesis: [bundle-embedded-secret]
+
+  - id: CLIENT-I-03
+    pillar: CLIENT-I
+    name: Feature-flag authorization
+    cwe: [CWE-602]
+    root_cause: Feature flag not authorized server-side
+    failure: Feature flag not authorized server-side
+    evidence_mode: Feature-flag authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+    maps_to_hypothesis: [feature-flag-client-only]
+
+  - id: CLIENT-I-04
+    pillar: CLIENT-I
+    name: Environment configuration consistency
+    cwe: [CWE-16]
+    root_cause: Environment configuration inconsistent
+    failure: Environment configuration inconsistent
+    evidence_mode: Environment config consistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  - id: CLIENT-I-05
+    pillar: CLIENT-I
+    name: Debug configuration restrictions
+    cwe: [CWE-489]
+    root_cause: Debug config reachable in production
+    failure: Debug config reachable in production
+    evidence_mode: Debug config restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  - id: CLIENT-I-06
+    pillar: CLIENT-I
+    name: Runtime configuration integrity
+    cwe: [CWE-345]
+    root_cause: Runtime configuration integrity missing
+    failure: Runtime configuration integrity missing
+    evidence_mode: Runtime config integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  - id: CLIENT-I-07
+    pillar: CLIENT-I
+    name: Client feature entitlement validation
+    cwe: [CWE-602]
+    root_cause: Client feature entitlement not validated server-side
+    failure: Client feature entitlement not validated server-side
+    evidence_mode: Server-side entitlement validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  - id: CLIENT-I-08
+    pillar: CLIENT-I
+    name: Configuration update authenticity
+    cwe: [CWE-345]
+    root_cause: Runtime configuration update unauthenticated
+    failure: Runtime configuration update unauthenticated
+    evidence_mode: Configuration update authenticity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-i
+
+  # ─────────── CLIENT-J — Isolation + policies ───────────
+  - id: CLIENT-J-01
+    pillar: CLIENT-J
+    name: Content Security Policy enforcement
+    cwe: [CWE-693]
+    root_cause: CSP missing or permissive
+    failure: CSP missing or permissive
+    evidence_mode: CSP enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+    uses_capability: [nuclei]
+
+  - id: CLIENT-J-02
+    pillar: CLIENT-J
+    name: Cross-Origin-Opener-Policy integrity
+    cwe: [CWE-1021]
+    root_cause: COOP missing or weak
+    failure: COOP missing or weak
+    evidence_mode: COOP enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-03
+    pillar: CLIENT-J
+    name: Cross-Origin-Embedder-Policy integrity
+    cwe: [CWE-693]
+    root_cause: COEP missing or weak
+    failure: COEP missing or weak
+    evidence_mode: COEP enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-04
+    pillar: CLIENT-J
+    name: Cross-Origin-Resource-Policy integrity
+    cwe: [CWE-346]
+    root_cause: CORP missing or weak
+    failure: CORP missing or weak
+    evidence_mode: CORP enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-05
+    pillar: CLIENT-J
+    name: Permissions Policy enforcement
+    cwe: [CWE-693]
+    root_cause: Permissions-Policy missing
+    failure: Permissions-Policy missing
+    evidence_mode: Permissions-Policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-06
+    pillar: CLIENT-J
+    name: Sandbox attribute restrictions
+    cwe: [CWE-1021]
+    root_cause: Sandbox attribute too permissive
+    failure: Sandbox attribute too permissive
+    evidence_mode: Sandbox attribute scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-07
+    pillar: CLIENT-J
+    name: Origin isolation
+    cwe: [CWE-668]
+    root_cause: Origin isolation missing
+    failure: Origin isolation missing
+    evidence_mode: Origin isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  - id: CLIENT-J-08
+    pillar: CLIENT-J
+    name: Security-header consistency
+    cwe: [CWE-693]
+    root_cause: Security headers inconsistent across routes
+    failure: Security headers inconsistent across routes
+    evidence_mode: Security-header consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-j
+
+  # ─────────── CLIENT-K — Rendering + documents ───────────
+  - id: CLIENT-K-01
+    pillar: CLIENT-K
+    name: MIME-type enforcement
+    cwe: [CWE-451]
+    root_cause: MIME type not enforced
+    failure: MIME type not enforced
+    evidence_mode: MIME enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-02
+    pillar: CLIENT-K
+    name: Content sniffing restrictions
+    cwe: [CWE-451]
+    root_cause: X-Content-Type-Options absent
+    failure: X-Content-Type-Options absent
+    evidence_mode: Content sniffing disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-03
+    pillar: CLIENT-K
+    name: Download handling integrity
+    cwe: [CWE-434]
+    root_cause: Download handling unsafe
+    failure: Download handling unsafe
+    evidence_mode: Download handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-04
+    pillar: CLIENT-K
+    name: Blob URL lifecycle
+    cwe: [CWE-459]
+    root_cause: Blob URL lifecycle unsafe
+    failure: Blob URL lifecycle unsafe
+    evidence_mode: Blob URL lifecycle verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-05
+    pillar: CLIENT-K
+    name: Object URL revocation
+    cwe: [CWE-459]
+    root_cause: Object URL revocation absent
+    failure: Object URL revocation absent
+    evidence_mode: Object URL revocation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-06
+    pillar: CLIENT-K
+    name: PDF and document rendering boundaries
+    cwe: [CWE-693]
+    root_cause: PDF/document rendering escapes boundary
+    failure: PDF/document rendering escapes boundary
+    evidence_mode: Document rendering boundaries enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-07
+    pillar: CLIENT-K
+    name: Embedded document restrictions
+    cwe: [CWE-1021]
+    root_cause: Embedded documents unrestricted
+    failure: Embedded documents unrestricted
+    evidence_mode: Embedded document restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  - id: CLIENT-K-08
+    pillar: CLIENT-K
+    name: File preview isolation
+    cwe: [CWE-829]
+    root_cause: File preview lacks isolation
+    failure: File preview lacks isolation
+    evidence_mode: File preview isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-k
+
+  # ─────────── CLIENT-L — Frontend deps ───────────
+  - id: CLIENT-L-01
+    pillar: CLIENT-L
+    name: Third-party script provenance
+    cwe: [CWE-829]
+    root_cause: Third-party script provenance not verified
+    failure: Third-party script provenance not verified
+    evidence_mode: Third-party script provenance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+    maps_to_hypothesis: [third-party-script-compromise]
+
+  - id: CLIENT-L-02
+    pillar: CLIENT-L
+    name: Subresource Integrity enforcement
+    cwe: [CWE-494]
+    root_cause: SRI not enforced
+    failure: SRI not enforced
+    evidence_mode: SRI enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-03
+    pillar: CLIENT-L
+    name: Dependency origin restrictions
+    cwe: [CWE-829]
+    root_cause: Dependency origin unrestricted
+    failure: Dependency origin unrestricted
+    evidence_mode: Dependency origin restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-04
+    pillar: CLIENT-L
+    name: CDN resource integrity
+    cwe: [CWE-494]
+    root_cause: CDN resource integrity not verified
+    failure: CDN resource integrity not verified
+    evidence_mode: CDN resource integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-05
+    pillar: CLIENT-L
+    name: Dynamic script loading controls
+    cwe: [CWE-829]
+    root_cause: Dynamic script loading unrestricted
+    failure: Dynamic script loading unrestricted
+    evidence_mode: Dynamic script loading restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-06
+    pillar: CLIENT-L
+    name: Frontend dependency version integrity
+    cwe: [CWE-1104]
+    root_cause: Frontend dependency versions unpinned
+    failure: Frontend dependency versions unpinned
+    evidence_mode: Dependency versions pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-07
+    pillar: CLIENT-L
+    name: Resource update verification
+    cwe: [CWE-494]
+    root_cause: Resource updates not verified
+    failure: Resource updates not verified
+    evidence_mode: Resource update verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  - id: CLIENT-L-08
+    pillar: CLIENT-L
+    name: Third-party execution isolation
+    cwe: [CWE-668]
+    root_cause: Third-party execution shares trust
+    failure: Third-party execution shares trust
+    evidence_mode: Third-party execution isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-l
+
+  # ─────────── CLIENT-M — State integrity ───────────
+  - id: CLIENT-M-01
+    pillar: CLIENT-M
+    name: Client state consistency
+    cwe: [CWE-345]
+    root_cause: Client state inconsistent across tabs
+    failure: Client state inconsistent across tabs
+    evidence_mode: Client state consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-02
+    pillar: CLIENT-M
+    name: State transition validation
+    cwe: [CWE-841]
+    root_cause: State transition validation missing
+    failure: State transition validation missing
+    evidence_mode: State transition validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-03
+    pillar: CLIENT-M
+    name: Sensitive UI state isolation
+    cwe: [CWE-668]
+    root_cause: Sensitive UI state shared across tabs
+    failure: Sensitive UI state shared across tabs
+    evidence_mode: Sensitive UI state isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-04
+    pillar: CLIENT-M
+    name: State restoration integrity
+    cwe: [CWE-345]
+    root_cause: State restoration integrity missing
+    failure: State restoration integrity missing
+    evidence_mode: State restoration integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+    maps_to_hypothesis: [client-state-restore-tampered]
+
+  - id: CLIENT-M-05
+    pillar: CLIENT-M
+    name: Client-side transaction correlation
+    cwe: [CWE-841]
+    root_cause: Client transaction correlation missing
+    failure: Client transaction correlation missing
+    evidence_mode: Client transaction correlation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-06
+    pillar: CLIENT-M
+    name: Browser tab state isolation
+    cwe: [CWE-668]
+    root_cause: Tab state not isolated
+    failure: Tab state not isolated
+    evidence_mode: Tab state isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-07
+    pillar: CLIENT-M
+    name: State tampering detection
+    cwe: [CWE-345]
+    root_cause: State tampering not detected
+    failure: State tampering not detected
+    evidence_mode: State tampering detection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  - id: CLIENT-M-08
+    pillar: CLIENT-M
+    name: Server reconciliation
+    cwe: [CWE-602]
+    root_cause: Server reconciliation missing after client state changes
+    failure: Server reconciliation missing after client state changes
+    evidence_mode: Server reconciliation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-m
+
+  # ─────────── CLIENT-N — Extensions ───────────
+  - id: CLIENT-N-01
+    pillar: CLIENT-N
+    name: Extension-origin trust
+    cwe: [CWE-346]
+    root_cause: Extension origin trusted blindly
+    failure: Extension origin trusted blindly
+    evidence_mode: Extension origin validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-02
+    pillar: CLIENT-N
+    name: Content-script isolation
+    cwe: [CWE-668]
+    root_cause: Content script isolation missing
+    failure: Content script isolation missing
+    evidence_mode: Content script isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-03
+    pillar: CLIENT-N
+    name: Extension messaging validation
+    cwe: [CWE-346]
+    root_cause: Extension messaging not validated
+    failure: Extension messaging not validated
+    evidence_mode: Extension messaging validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-04
+    pillar: CLIENT-N
+    name: DOM interaction restrictions
+    cwe: [CWE-862]
+    root_cause: Extension DOM interaction unrestricted
+    failure: Extension DOM interaction unrestricted
+    evidence_mode: DOM interaction restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-05
+    pillar: CLIENT-N
+    name: Privileged API access restrictions
+    cwe: [CWE-269]
+    root_cause: Extension privileged API access unrestricted
+    failure: Extension privileged API access unrestricted
+    evidence_mode: Privileged API access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-06
+    pillar: CLIENT-N
+    name: Extension storage isolation
+    cwe: [CWE-668]
+    root_cause: Extension storage shared across contexts
+    failure: Extension storage shared across contexts
+    evidence_mode: Extension storage isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-07
+    pillar: CLIENT-N
+    name: Host permission restrictions
+    cwe: [CWE-250]
+    root_cause: Host permissions over-granted
+    failure: Host permissions over-granted
+    evidence_mode: Host permissions scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  - id: CLIENT-N-08
+    pillar: CLIENT-N
+    name: Extension update integrity
+    cwe: [CWE-494]
+    root_cause: Extension update integrity not verified
+    failure: Extension update integrity not verified
+    evidence_mode: Extension update integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-n
+
+  # ─────────── CLIENT-O — Desktop runtimes ───────────
+  - id: CLIENT-O-01
+    pillar: CLIENT-O
+    name: Embedded browser isolation
+    cwe: [CWE-668]
+    root_cause: Embedded browser isolation missing
+    failure: Embedded browser isolation missing
+    evidence_mode: Embedded browser isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+    uses_capability: [Electronegativity]
+
+  - id: CLIENT-O-02
+    pillar: CLIENT-O
+    name: JavaScript bridge restrictions
+    cwe: [CWE-749]
+    root_cause: JS bridge exposed to untrusted origin
+    failure: JS bridge exposed to untrusted origin
+    evidence_mode: JS bridge scoped to trusted origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+    maps_to_hypothesis: [electron-bridge-rce]
+
+  - id: CLIENT-O-03
+    pillar: CLIENT-O
+    name: Navigation allow-list enforcement
+    cwe: [CWE-601]
+    root_cause: Navigation allow-list absent
+    failure: Navigation allow-list absent
+    evidence_mode: Navigation allow-list enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  - id: CLIENT-O-04
+    pillar: CLIENT-O
+    name: Local filesystem access restrictions
+    cwe: [CWE-22]
+    root_cause: Local filesystem access unrestricted
+    failure: Local filesystem access unrestricted
+    evidence_mode: Local filesystem access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  - id: CLIENT-O-05
+    pillar: CLIENT-O
+    name: Native capability exposure restrictions
+    cwe: [CWE-269]
+    root_cause: Native capability exposure over-broad
+    failure: Native capability exposure over-broad
+    evidence_mode: Native capability exposure scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  - id: CLIENT-O-06
+    pillar: CLIENT-O
+    name: Runtime debugging restrictions
+    cwe: [CWE-489]
+    root_cause: Runtime debugging reachable in production
+    failure: Runtime debugging reachable in production
+    evidence_mode: Runtime debugging restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  - id: CLIENT-O-07
+    pillar: CLIENT-O
+    name: Embedded-origin validation
+    cwe: [CWE-346]
+    root_cause: Embedded origin not validated
+    failure: Embedded origin not validated
+    evidence_mode: Embedded origin validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  - id: CLIENT-O-08
+    pillar: CLIENT-O
+    name: Browser runtime update integrity
+    cwe: [CWE-494]
+    root_cause: Browser runtime update integrity missing
+    failure: Browser runtime update integrity missing
+    evidence_mode: Runtime update integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-o
+
+  # ─────────── CLIENT-P — Observability ───────────
+  - id: CLIENT-P-01
+    pillar: CLIENT-P
+    name: Security-relevant client event coverage
+    cwe: [CWE-778]
+    root_cause: Client security events not covered
+    failure: Client security events not covered
+    evidence_mode: Client security event coverage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-02
+    pillar: CLIENT-P
+    name: Browser error reporting integrity
+    cwe: [CWE-345]
+    root_cause: Browser error reporting tamperable
+    failure: Browser error reporting tamperable
+    evidence_mode: Error reporting integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-03
+    pillar: CLIENT-P
+    name: Client event source attribution
+    cwe: [CWE-345]
+    root_cause: Client event source not attributed
+    failure: Client event source not attributed
+    evidence_mode: Client event source attribution recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-04
+    pillar: CLIENT-P
+    name: Sensitive telemetry redaction
+    cwe: [CWE-532]
+    root_cause: Sensitive telemetry not redacted
+    failure: Sensitive telemetry not redacted
+    evidence_mode: Sensitive telemetry redacted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-05
+    pillar: CLIENT-P
+    name: Security event correlation
+    cwe: [CWE-778]
+    root_cause: Security event correlation missing
+    failure: Security event correlation missing
+    evidence_mode: Security event correlation enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-06
+    pillar: CLIENT-P
+    name: Client tampering indicators
+    cwe: [CWE-693]
+    root_cause: Client tampering indicators absent
+    failure: Client tampering indicators absent
+    evidence_mode: Tampering indicators present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-07
+    pillar: CLIENT-P
+    name: Incident evidence preservation
+    cwe: [CWE-778]
+    root_cause: Client incident evidence not preserved
+    failure: Client incident evidence not preserved
+    evidence_mode: Incident evidence preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p
+
+  - id: CLIENT-P-08
+    pillar: CLIENT-P
+    name: Client security policy failure handling
+    cwe: [CWE-693]
+    root_cause: Client security policy failure handled unsafely
+    failure: Client security policy failure handled unsafely
+    evidence_mode: Client security policy failure handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#client-p

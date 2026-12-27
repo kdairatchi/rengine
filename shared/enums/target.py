@@ -7,10 +7,13 @@ class TargetType(Enum):
     IP_RANGE = "ip_range"
     ASN = "asn"
     URL = "url"
+    BINARY = "binary"
+    APK = "apk"
 
 
 HOSTNAME_TARGET_TYPES = frozenset({TargetType.DOMAIN, TargetType.URL})
 NETWORK_TARGET_TYPES = frozenset({TargetType.IP, TargetType.IP_RANGE, TargetType.ASN})
+ARTIFACT_TARGET_TYPES = frozenset({TargetType.BINARY, TargetType.APK})
 
 
 class EnrichmentKind(StrEnum):

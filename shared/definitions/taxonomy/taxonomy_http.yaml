@@ -1,0 +1,1316 @@
+# Ars0n Custom Research — HTTP Taxonomy (Protocol security, request
+# smuggling, desynchronization and intermediary trust)
+#
+# 128 requirements across 16 architectural pillars (HTTP-A..HTTP-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss / _fetch /
+# _inject / _file / _api / _logic — index only; actions live in
+# hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: RFC 9110 HTTP semantics, RFC 9111 caching, RFC 9112 HTTP/1.1,
+# RFC 9113 HTTP/2, RFC 9114 HTTP/3, RFC 7541 HPACK, RFC 9204 QPACK, RFC
+# 9000 QUIC, RFC 7239 Forwarded, RFC 8470 early data, RFC 8441 /9220
+# WebSocket over HTTP/2 and /3, OWASP ASVS 5.0 V4, OWASP HTTP Request
+# Smuggling / Host Header Testing cheat sheets, PortSwigger desync and
+# browser-powered research, MITRE CWE 5.0 (CWE-93/113/130/174/178/180/
+# 200/209/287/294/295/319/345/346/362/367/400/404/409/430/436/441/444/
+# 524/532/598/601/640/653/664/693/754/770/841/862/863/918/942/1021/
+# 1286).
+#
+# uses_capability names the operator's existing HTTP arsenal — caido,
+# noir, reaStudio, httpx, tlsx — so the taxonomy is actionable without a
+# new scanner. Build-on-top rule: zero new scanners, zero new DBs, zero
+# new MCPs.
+
+version: 1
+family: HTTP
+family_name: HTTP protocol security, request smuggling, desynchronization and intermediary trust
+source_authorities:
+  - RFC 9110 HTTP semantics
+  - RFC 9111 HTTP caching
+  - RFC 9112 HTTP/1.1
+  - RFC 9113 HTTP/2
+  - RFC 9114 HTTP/3
+  - RFC 7541 HPACK
+  - RFC 9204 QPACK
+  - RFC 9000 QUIC
+  - RFC 7239 Forwarded
+  - OWASP ASVS 5.0 V4
+  - OWASP HTTP Request Smuggling Prevention Cheat Sheet
+  - OWASP Host Header Testing
+  - PortSwigger HTTP Desync research
+  - PortSwigger Browser-Powered Desync research
+  - MITRE CWE 5.0
+
+pillars:
+  - id: HTTP-A
+    name: HTTP/1.1 message framing
+    objective: Ensure every HTTP/1.1 participant agrees on where each message begins and ends.
+  - id: HTTP-B
+    name: Header parsing and normalization
+    objective: Ensure HTTP fields retain consistent meaning across application and intermediary processing.
+  - id: HTTP-C
+    name: Request smuggling and server-side desynchronization
+    objective: Ensure HTTP intermediaries and downstream servers preserve identical request boundaries.
+  - id: HTTP-D
+    name: HTTP/2 protocol integrity
+    objective: Preserve security-relevant HTTP semantics across HTTP/2's binary framing and multiplexed streams.
+  - id: HTTP-E
+    name: HTTP/3 and QUIC security
+    objective: Ensure HTTP semantics remain secure when transported over QUIC, including stream isolation, field compression and connection lifecycle.
+  - id: HTTP-F
+    name: Protocol translation and downgrading
+    objective: Ensure conversion between HTTP versions maintains message boundaries, resource identity and security metadata.
+  - id: HTTP-G
+    name: Host, authority and origin integrity
+    objective: Ensure application routing and security-sensitive URL generation use trusted resource identities.
+  - id: HTTP-H
+    name: URL routing and path interpretation
+    objective: Ensure security enforcement and application routing interpret the same resource path.
+  - id: HTTP-I
+    name: Trusted proxy and forwarded metadata
+    objective: Ensure security-sensitive intermediary metadata originates only from approved network components.
+  - id: HTTP-J
+    name: Response splitting and response association
+    objective: Ensure response messages preserve their intended structure and remain associated with the correct request.
+  - id: HTTP-K
+    name: Connection reuse and request isolation
+    objective: Ensure persistent connections and connection pools do not transfer security-sensitive state between independent requests.
+  - id: HTTP-L
+    name: Browser and client-side desynchronization
+    objective: Ensure browser-managed connections maintain correct message boundaries and origin security when interacting with HTTP services.
+  - id: HTTP-M
+    name: Tunneling, upgrades and extended connections
+    objective: Ensure changes in connection protocol or communication mode preserve applicable authentication, authorization and routing restrictions.
+  - id: HTTP-N
+    name: Methods, redirects and conditional requests
+    objective: Ensure HTTP operation semantics remain consistent across routers, gateways and application services.
+  - id: HTTP-O
+    name: Security headers and transport policy
+    objective: Ensure browser-facing security policies and transport requirements are correctly established and maintained across applicable application responses.
+  - id: HTTP-P
+    name: Operational limits, errors and protocol regression
+    objective: Ensure HTTP implementations handle malformed messages, resource constraints and state failures safely.
+
+requirements:
+
+  # ───────────── HTTP-A : HTTP/1.1 message framing ─────────────
+
+  - id: HTTP-A-01
+    pillar: HTTP-A
+    name: Content-Length integrity
+    cwe: [CWE-130, CWE-444]
+    root_cause: Declared message length is interpreted incorrectly
+    failure: Declared message length is interpreted incorrectly
+    evidence_mode: Parsers disagree about declared Content-Length semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+    uses_capability: [caido, httpx]
+
+  - id: HTTP-A-02
+    pillar: HTTP-A
+    name: Transfer-Encoding integrity
+    cwe: [CWE-444]
+    root_cause: Transfer coding receives inconsistent interpretation
+    failure: Transfer coding receives inconsistent interpretation
+    evidence_mode: Parsers disagree about Transfer-Encoding interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-03
+    pillar: HTTP-A
+    name: Conflicting framing metadata
+    cwe: [CWE-444]
+    root_cause: Components disagree about applicable framing rules
+    failure: Components disagree about applicable framing rules
+    evidence_mode: Components select conflicting framing rules for the same message
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-04
+    pillar: HTTP-A
+    name: Chunked-message integrity
+    cwe: [CWE-444]
+    root_cause: Chunk boundaries are processed inconsistently
+    failure: Chunk boundaries are processed inconsistently
+    evidence_mode: Chunk boundary processing diverges between parsers
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-05
+    pillar: HTTP-A
+    name: Message termination
+    cwe: [CWE-444]
+    root_cause: Parser incorrectly determines the end of a message
+    failure: Parser incorrectly determines the end of a message
+    evidence_mode: Parser determines message end differently from its peer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-06
+    pillar: HTTP-A
+    name: Trailer-field handling
+    cwe: [CWE-436]
+    root_cause: Trailer information changes security-sensitive semantics
+    failure: Trailer information changes security-sensitive semantics
+    evidence_mode: Trailer field alters security-sensitive downstream semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-07
+    pillar: HTTP-A
+    name: Incomplete-message handling
+    cwe: [CWE-444]
+    root_cause: Truncated requests leave unsafe connection state
+    failure: Truncated requests leave unsafe connection state
+    evidence_mode: Truncated request leaves reusable connection in unsafe state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  - id: HTTP-A-08
+    pillar: HTTP-A
+    name: Body-presence semantics
+    cwe: [CWE-444]
+    root_cause: Components disagree about whether a message contains content
+    failure: Components disagree about whether a message contains content
+    evidence_mode: Components disagree about whether message carries a body
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-a
+
+  # ───────────── HTTP-B : Header parsing and normalization ─────────────
+
+  - id: HTTP-B-01
+    pillar: HTTP-B
+    name: Duplicate-field handling
+    cwe: [CWE-436, CWE-444]
+    root_cause: Components interpret repeated fields inconsistently
+    failure: Components interpret repeated fields inconsistently
+    evidence_mode: Components interpret repeated field occurrences inconsistently
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+    uses_capability: [caido]
+
+  - id: HTTP-B-02
+    pillar: HTTP-B
+    name: Field-name validation
+    cwe: [CWE-1286]
+    root_cause: Invalid field names receive inappropriate processing
+    failure: Invalid field names receive inappropriate processing
+    evidence_mode: Invalid field name is processed instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  - id: HTTP-B-03
+    pillar: HTTP-B
+    name: Whitespace normalization
+    cwe: [CWE-436]
+    root_cause: Parsers disagree about whitespace semantics
+    failure: Parsers disagree about whitespace semantics
+    evidence_mode: Parsers disagree about header whitespace semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  - id: HTTP-B-04
+    pillar: HTTP-B
+    name: Control-character restrictions
+    cwe: [CWE-113]
+    root_cause: Header content alters message structure
+    failure: Header content alters message structure
+    evidence_mode: Control character in header value alters message structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+    maps_to_hypothesis: [crlf-injection-header]
+
+  - id: HTTP-B-05
+    pillar: HTTP-B
+    name: Field-combination semantics
+    cwe: [CWE-436]
+    root_cause: Fields are combined contrary to their defined grammar
+    failure: Fields are combined contrary to their defined grammar
+    evidence_mode: Fields are combined contrary to their defined grammar
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  - id: HTTP-B-06
+    pillar: HTTP-B
+    name: Obsolete syntax handling
+    cwe: [CWE-444]
+    root_cause: Legacy syntax creates inconsistent interpretation
+    failure: Legacy syntax creates inconsistent interpretation
+    evidence_mode: Legacy syntax creates inconsistent interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  - id: HTTP-B-07
+    pillar: HTTP-B
+    name: Header-value normalization
+    cwe: [CWE-436, CWE-180]
+    root_cause: Transformed field values change security decisions
+    failure: Transformed field values change security decisions
+    evidence_mode: Transformed field value changes downstream security decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  - id: HTTP-B-08
+    pillar: HTTP-B
+    name: Hop-by-hop field handling
+    cwe: [CWE-436, CWE-693]
+    root_cause: Connection-specific processing alters required intermediary policy
+    failure: Connection-specific processing alters required intermediary policy
+    evidence_mode: Hop-by-hop handling removes or forwards fields contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-b
+
+  # ───────────── HTTP-C : Request smuggling and server-side desync ─────────────
+
+  - id: HTTP-C-01
+    pillar: HTTP-C
+    name: CL.TE interpretation
+    cwe: [CWE-444]
+    root_cause: Components disagree between length-based and transfer-coded framing
+    failure: Components disagree between length-based and transfer-coded framing
+    evidence_mode: Frontend uses Content-Length while backend uses Transfer-Encoding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    uses_capability: [caido]
+    maps_to_hypothesis: [smuggling-cl-te]
+
+  - id: HTTP-C-02
+    pillar: HTTP-C
+    name: TE.CL interpretation
+    cwe: [CWE-444]
+    root_cause: Components apply conflicting framing decisions in the opposite direction
+    failure: Components apply conflicting framing decisions in the opposite direction
+    evidence_mode: Frontend uses Transfer-Encoding while backend uses Content-Length
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    maps_to_hypothesis: [smuggling-te-cl]
+
+  - id: HTTP-C-03
+    pillar: HTTP-C
+    name: TE.TE interpretation
+    cwe: [CWE-444]
+    root_cause: Transfer-encoding metadata is recognized inconsistently
+    failure: Transfer-encoding metadata is recognized inconsistently
+    evidence_mode: Transfer-Encoding metadata is recognized inconsistently
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    maps_to_hypothesis: [smuggling-te-te]
+
+  - id: HTTP-C-04
+    pillar: HTTP-C
+    name: CL.0 behavior
+    cwe: [CWE-444]
+    root_cause: Components disagree about whether declared content is consumed
+    failure: Components disagree about whether declared content is consumed
+    evidence_mode: Components disagree about whether declared body is consumed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    maps_to_hypothesis: [smuggling-cl-0]
+
+  - id: HTTP-C-05
+    pillar: HTTP-C
+    name: Request-boundary synchronization
+    cwe: [CWE-444]
+    root_cause: Downstream parser state diverges from intermediary state
+    failure: Downstream parser state diverges from intermediary state
+    evidence_mode: Downstream parser state diverges from intermediary state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+
+  - id: HTTP-C-06
+    pillar: HTTP-C
+    name: Request tunneling
+    cwe: [CWE-444]
+    root_cause: Intermediary observes different operation boundaries than the backend
+    failure: Intermediary observes different operation boundaries than the backend
+    evidence_mode: Intermediary and backend observe different operation counts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    maps_to_hypothesis: [request-tunneling]
+
+  - id: HTTP-C-07
+    pillar: HTTP-C
+    name: Response-queue association
+    cwe: [CWE-444, CWE-436]
+    root_cause: Responses are associated with incorrect request contexts
+    failure: Responses are associated with incorrect request contexts
+    evidence_mode: Response associates with an incorrect request context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+    maps_to_hypothesis: [response-queue-poisoning]
+
+  - id: HTTP-C-08
+    pillar: HTTP-C
+    name: Parser-error isolation
+    cwe: [CWE-444]
+    root_cause: Ambiguous parser state persists across subsequent requests
+    failure: Ambiguous parser state persists across subsequent requests
+    evidence_mode: Ambiguous parser state persists across subsequent requests
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-c
+
+  # ───────────── HTTP-D : HTTP/2 protocol integrity ─────────────
+
+  - id: HTTP-D-01
+    pillar: HTTP-D
+    name: Pseudo-header validation
+    cwe: [CWE-436]
+    root_cause: Invalid control fields receive inappropriate interpretation
+    failure: Invalid control fields receive inappropriate interpretation
+    evidence_mode: Invalid pseudo-header is accepted instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+    uses_capability: [reaStudio]
+
+  - id: HTTP-D-02
+    pillar: HTTP-D
+    name: Frame-length integrity
+    cwe: [CWE-130]
+    root_cause: Frame processing violates its defined boundaries
+    failure: Frame processing violates its defined boundaries
+    evidence_mode: Frame length processing violates its defined boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-03
+    pillar: HTTP-D
+    name: Content-length consistency
+    cwe: [CWE-130, CWE-444]
+    root_cause: Declared content length disagrees with actual stream content
+    failure: Declared content length disagrees with actual stream content
+    evidence_mode: Declared content length disagrees with actual stream content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-04
+    pillar: HTTP-D
+    name: Connection-field restrictions
+    cwe: [CWE-444]
+    root_cause: Prohibited connection-specific fields are incorrectly processed
+    failure: Prohibited connection-specific fields are incorrectly processed
+    evidence_mode: Prohibited connection-specific field is processed instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-05
+    pillar: HTTP-D
+    name: Stream-state enforcement
+    cwe: [CWE-841]
+    root_cause: Frames are accepted outside permitted stream state
+    failure: Frames are accepted outside permitted stream state
+    evidence_mode: Frame is accepted outside the stream's permitted state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-06
+    pillar: HTTP-D
+    name: HPACK decoding integrity
+    cwe: [CWE-770]
+    root_cause: Header compression processing violates format or resource constraints
+    failure: Header compression processing violates format or resource constraints
+    evidence_mode: HPACK decoder processing violates format or resource constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-07
+    pillar: HTTP-D
+    name: Stream isolation
+    cwe: [CWE-653]
+    root_cause: One stream improperly influences another stream's state
+    failure: One stream improperly influences another stream's state
+    evidence_mode: One stream improperly influences another stream's state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+
+  - id: HTTP-D-08
+    pillar: HTTP-D
+    name: Flow-control enforcement
+    cwe: [CWE-770]
+    root_cause: Stream or connection processing exceeds approved resource budgets
+    failure: Stream or connection processing exceeds approved resource budgets
+    evidence_mode: Stream processing exceeds approved flow-control budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-d
+    maps_to_hypothesis: [rapid-reset]
+
+  # ───────────── HTTP-E : HTTP/3 and QUIC security ─────────────
+
+  - id: HTTP-E-01
+    pillar: HTTP-E
+    name: HTTP/3 frame validation
+    cwe: [CWE-130, CWE-1286]
+    root_cause: Invalid frame structure receives unintended processing
+    failure: Invalid frame structure receives unintended processing
+    evidence_mode: Invalid HTTP/3 frame structure is processed instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  - id: HTTP-E-02
+    pillar: HTTP-E
+    name: Stream-type enforcement
+    cwe: [CWE-436]
+    root_cause: Stream is processed outside its defined protocol role
+    failure: Stream is processed outside its defined protocol role
+    evidence_mode: Stream is processed outside its defined protocol role
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  - id: HTTP-E-03
+    pillar: HTTP-E
+    name: QPACK decoder integrity
+    cwe: [CWE-770]
+    root_cause: Compressed fields violate decoding or resource constraints
+    failure: Compressed fields violate decoding or resource constraints
+    evidence_mode: QPACK decoder processing violates format or resource constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  - id: HTTP-E-04
+    pillar: HTTP-E
+    name: Early-data policy
+    cwe: [CWE-294, CWE-841]
+    root_cause: Replay-sensitive operations receive inappropriate early-data processing
+    failure: Replay-sensitive operations receive inappropriate early-data processing
+    evidence_mode: Replay-sensitive operation accepts 0-RTT early data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+    maps_to_hypothesis: [zero-rtt-replay]
+
+  - id: HTTP-E-05
+    pillar: HTTP-E
+    name: Connection migration integrity
+    cwe: [CWE-287]
+    root_cause: Network-path changes disrupt applicable identity or security context
+    failure: Network-path changes disrupt applicable identity or security context
+    evidence_mode: Connection migration disrupts identity or security context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  - id: HTTP-E-06
+    pillar: HTTP-E
+    name: Stream cancellation
+    cwe: [CWE-404, CWE-400]
+    root_cause: Cancelled operations continue beyond intended resource policy
+    failure: Cancelled operations continue beyond intended resource policy
+    evidence_mode: Cancelled stream continues beyond intended resource policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  - id: HTTP-E-07
+    pillar: HTTP-E
+    name: Transport identity
+    cwe: [CWE-295]
+    root_cause: Connection does not preserve expected cryptographic peer assurance
+    failure: Connection does not preserve expected cryptographic peer assurance
+    evidence_mode: Connection does not preserve expected cryptographic peer assurance
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+    uses_capability: [tlsx]
+
+  - id: HTTP-E-08
+    pillar: HTTP-E
+    name: HTTP/3 gateway parity
+    cwe: [CWE-444, CWE-436]
+    root_cause: Translation to another HTTP version changes security-relevant semantics
+    failure: Translation to another HTTP version changes security-relevant semantics
+    evidence_mode: HTTP/3-to-HTTP/x translation changes security-relevant semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-e
+
+  # ───────────── HTTP-F : Protocol translation and downgrading ─────────────
+
+  - id: HTTP-F-01
+    pillar: HTTP-F
+    name: HTTP/2-to-HTTP/1.1 conversion
+    cwe: [CWE-444]
+    root_cause: Translated request violates downstream framing rules
+    failure: Translated request violates downstream framing rules
+    evidence_mode: Translated HTTP/2 request violates HTTP/1.1 downstream framing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+    uses_capability: [caido]
+    maps_to_hypothesis: [h2-cl, h2-te]
+
+  - id: HTTP-F-02
+    pillar: HTTP-F
+    name: HTTP/3-to-HTTP/1.1 conversion
+    cwe: [CWE-444]
+    root_cause: Translation produces inconsistent message structure
+    failure: Translation produces inconsistent message structure
+    evidence_mode: Translation produces inconsistent downstream message structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-03
+    pillar: HTTP-F
+    name: Content-length reconstruction
+    cwe: [CWE-130, CWE-444]
+    root_cause: Generated length metadata disagrees with translated content
+    failure: Generated length metadata disagrees with translated content
+    evidence_mode: Generated Content-Length disagrees with translated content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-04
+    pillar: HTTP-F
+    name: Transfer-coding reconstruction
+    cwe: [CWE-444]
+    root_cause: Translator constructs inconsistent transfer metadata
+    failure: Translator constructs inconsistent transfer metadata
+    evidence_mode: Translator constructs inconsistent transfer metadata
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-05
+    pillar: HTTP-F
+    name: Authority conversion
+    cwe: [CWE-436]
+    root_cause: Pseudo-header translation changes intended host association
+    failure: Pseudo-header translation changes intended host association
+    evidence_mode: Pseudo-header translation changes intended host association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-06
+    pillar: HTTP-F
+    name: Header sanitization
+    cwe: [CWE-113, CWE-444]
+    root_cause: Translation introduces invalid textual header structure
+    failure: Translation introduces invalid textual header structure
+    evidence_mode: Translation introduces invalid textual header structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-07
+    pillar: HTTP-F
+    name: Stream-to-connection isolation
+    cwe: [CWE-653, CWE-444]
+    root_cause: Independent streams lose isolation on downstream connections
+    failure: Independent streams lose isolation on downstream connections
+    evidence_mode: Independent streams lose isolation across downstream connections
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  - id: HTTP-F-08
+    pillar: HTTP-F
+    name: Translation-error handling
+    cwe: [CWE-444]
+    root_cause: Invalid conversion leaves an unsafe reusable connection
+    failure: Invalid conversion leaves an unsafe reusable connection
+    evidence_mode: Invalid conversion leaves an unsafe reusable connection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-f
+
+  # ───────────── HTTP-G : Host, authority and origin integrity ─────────────
+
+  - id: HTTP-G-01
+    pillar: HTTP-G
+    name: Host validation
+    cwe: [CWE-346]
+    root_cause: Request authority violates approved host policy
+    failure: Request authority violates approved host policy
+    evidence_mode: Request authority violates the approved host policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+    uses_capability: [caido, httpx]
+    maps_to_hypothesis: [host-header-injection]
+
+  - id: HTTP-G-02
+    pillar: HTTP-G
+    name: Virtual-host routing
+    cwe: [CWE-436, CWE-863]
+    root_cause: Request is associated with an unintended application
+    failure: Request is associated with an unintended application
+    evidence_mode: Virtual-host routing selects an unintended application
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+
+  - id: HTTP-G-03
+    pillar: HTTP-G
+    name: Absolute-target consistency
+    cwe: [CWE-436]
+    root_cause: Components disagree about the destination authority
+    failure: Components disagree about the destination authority
+    evidence_mode: Components disagree about destination authority between Host and absolute target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+
+  - id: HTTP-G-04
+    pillar: HTTP-G
+    name: Canonical URL generation
+    cwe: [CWE-346]
+    root_cause: Untrusted request metadata determines trusted application URLs
+    failure: Untrusted request metadata determines trusted application URLs
+    evidence_mode: Untrusted request metadata determines trusted application URL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+
+  - id: HTTP-G-05
+    pillar: HTTP-G
+    name: Security-link generation
+    cwe: [CWE-346, CWE-640]
+    root_cause: Account or transaction links use an unintended authority
+    failure: Account or transaction links use an unintended authority
+    evidence_mode: Password-reset or account link uses an unintended authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+    maps_to_hypothesis: [reset-link-host-poison]
+
+  - id: HTTP-G-06
+    pillar: HTTP-G
+    name: Origin association
+    cwe: [CWE-346]
+    root_cause: Application confuses distinct web security origins
+    failure: Application confuses distinct web security origins
+    evidence_mode: Application confuses distinct web security origins
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+
+  - id: HTTP-G-07
+    pillar: HTTP-G
+    name: TLS-to-HTTP identity consistency
+    cwe: [CWE-295, CWE-346]
+    root_cause: Transport identity and request authority violate deployment policy
+    failure: Transport identity and request authority violate deployment policy
+    evidence_mode: TLS peer identity disagrees with HTTP request authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+    uses_capability: [tlsx]
+
+  - id: HTTP-G-08
+    pillar: HTTP-G
+    name: Tenant-host association
+    cwe: [CWE-863]
+    root_cause: Host-based routing establishes incorrect tenant context
+    failure: Host-based routing establishes incorrect tenant context
+    evidence_mode: Host-based routing establishes an incorrect tenant context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-g
+
+  # ───────────── HTTP-H : URL routing and path interpretation ─────────────
+
+  - id: HTTP-H-01
+    pillar: HTTP-H
+    name: Path canonicalization
+    cwe: [CWE-180, CWE-436]
+    root_cause: Security policy evaluates a different representation from the router
+    failure: Security policy evaluates a different representation from the router
+    evidence_mode: Security policy evaluates a different path representation than the router
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [auth-bypass-path-normalize]
+
+  - id: HTTP-H-02
+    pillar: HTTP-H
+    name: Segment normalization
+    cwe: [CWE-436]
+    root_cause: Application components disagree about path hierarchy
+    failure: Application components disagree about path hierarchy
+    evidence_mode: Application components disagree about path hierarchy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  - id: HTTP-H-03
+    pillar: HTTP-H
+    name: Percent-decoding consistency
+    cwe: [CWE-174, CWE-436]
+    root_cause: Later decoding changes the selected resource
+    failure: Later decoding changes the selected resource
+    evidence_mode: Double-decoding selects a different resource than initial evaluation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+    maps_to_hypothesis: [double-decode-bypass]
+
+  - id: HTTP-H-04
+    pillar: HTTP-H
+    name: Path-case handling
+    cwe: [CWE-178]
+    root_cause: Case normalization changes routing or access decisions
+    failure: Case normalization changes routing or access decisions
+    evidence_mode: Case normalization changes routing or access decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  - id: HTTP-H-05
+    pillar: HTTP-H
+    name: Query/path separation
+    cwe: [CWE-436]
+    root_cause: Components disagree about request-target boundaries
+    failure: Components disagree about request-target boundaries
+    evidence_mode: Components disagree about query/path boundary of the request target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  - id: HTTP-H-06
+    pillar: HTTP-H
+    name: Route-prefix enforcement
+    cwe: [CWE-863]
+    root_cause: Request reaches a service outside its approved routing policy
+    failure: Request reaches a service outside its approved routing policy
+    evidence_mode: Request reaches a service outside its approved routing prefix
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  - id: HTTP-H-07
+    pillar: HTTP-H
+    name: Rewrite-rule integrity
+    cwe: [CWE-436, CWE-863]
+    root_cause: URL rewriting loses required security context
+    failure: URL rewriting loses required security context
+    evidence_mode: URL rewriting loses required security context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  - id: HTTP-H-08
+    pillar: HTTP-H
+    name: Resource resolution
+    cwe: [CWE-863]
+    root_cause: Router resolves a resource differently from the authorization layer
+    failure: Router resolves a resource differently from the authorization layer
+    evidence_mode: Router resolves a resource differently from authorization layer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-h
+
+  # ───────────── HTTP-I : Trusted proxy and forwarded metadata ─────────────
+
+  - id: HTTP-I-01
+    pillar: HTTP-I
+    name: Forwarded-address integrity
+    cwe: [CWE-346]
+    root_cause: Untrusted metadata determines client network identity
+    failure: Untrusted metadata determines client network identity
+    evidence_mode: Untrusted forwarded-address metadata determines client identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+    uses_capability: [caido]
+    maps_to_hypothesis: [x-forwarded-for-spoof]
+
+  - id: HTTP-I-02
+    pillar: HTTP-I
+    name: Forwarded-host integrity
+    cwe: [CWE-346]
+    root_cause: Client-influenced metadata determines trusted authority
+    failure: Client-influenced metadata determines trusted authority
+    evidence_mode: Client-controlled X-Forwarded-Host determines trusted authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  - id: HTTP-I-03
+    pillar: HTTP-I
+    name: Forwarded-scheme integrity
+    cwe: [CWE-346]
+    root_cause: Untrusted metadata changes transport-security decisions
+    failure: Untrusted metadata changes transport-security decisions
+    evidence_mode: Untrusted X-Forwarded-Proto changes transport-security decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  - id: HTTP-I-04
+    pillar: HTTP-I
+    name: Identity-header integrity
+    cwe: [CWE-287, CWE-345]
+    root_cause: Application accepts unverified intermediary authentication context
+    failure: Application accepts unverified intermediary authentication context
+    evidence_mode: Application accepts unverified intermediary authentication header
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+    maps_to_hypothesis: [spoofed-identity-header]
+
+  - id: HTTP-I-05
+    pillar: HTTP-I
+    name: Proxy-chain validation
+    cwe: [CWE-346]
+    root_cause: Application incorrectly identifies trusted forwarding hops
+    failure: Application incorrectly identifies trusted forwarding hops
+    evidence_mode: Application incorrectly identifies trusted forwarding hops
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  - id: HTTP-I-06
+    pillar: HTTP-I
+    name: Metadata replacement
+    cwe: [CWE-345]
+    root_cause: Client-supplied values survive where trusted metadata is required
+    failure: Client-supplied values survive where trusted metadata is required
+    evidence_mode: Client-supplied metadata survives where trusted metadata is required
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  - id: HTTP-I-07
+    pillar: HTTP-I
+    name: Network-policy association
+    cwe: [CWE-863]
+    root_cause: Incorrect client classification grants unintended privileges
+    failure: Incorrect client classification grants unintended privileges
+    evidence_mode: Incorrect network-based classification grants unintended privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  - id: HTTP-I-08
+    pillar: HTTP-I
+    name: Security-header preservation
+    cwe: [CWE-693, CWE-436]
+    root_cause: Intermediary processing removes required security context
+    failure: Intermediary processing removes required security context
+    evidence_mode: Intermediary removes required security-context header
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-i
+
+  # ───────────── HTTP-J : Response splitting and association ─────────────
+
+  - id: HTTP-J-01
+    pillar: HTTP-J
+    name: Response-header construction
+    cwe: [CWE-113]
+    root_cause: Untrusted values alter response field structure
+    failure: Untrusted values alter response field structure
+    evidence_mode: Untrusted value alters response header field structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+    uses_capability: [caido]
+    maps_to_hypothesis: [response-splitting]
+
+  - id: HTTP-J-02
+    pillar: HTTP-J
+    name: CRLF neutralization
+    cwe: [CWE-113]
+    root_cause: Untrusted control characters alter message boundaries
+    failure: Untrusted control characters alter message boundaries
+    evidence_mode: Untrusted CRLF characters alter response-message boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-03
+    pillar: HTTP-J
+    name: Response-body framing
+    cwe: [CWE-444, CWE-130]
+    root_cause: Recipients disagree about response completeness
+    failure: Recipients disagree about response completeness
+    evidence_mode: Recipients disagree about response-body completeness
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-04
+    pillar: HTTP-J
+    name: Response-queue integrity
+    cwe: [CWE-444]
+    root_cause: Response becomes associated with an incorrect request
+    failure: Response becomes associated with an incorrect request
+    evidence_mode: Response becomes associated with an incorrect request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-05
+    pillar: HTTP-J
+    name: Interim-response handling
+    cwe: [CWE-436]
+    root_cause: Informational response changes final-response association
+    failure: Informational response changes final-response association
+    evidence_mode: Informational response changes final-response association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-06
+    pillar: HTTP-J
+    name: Error-response isolation
+    cwe: [CWE-200, CWE-653]
+    root_cause: Processing failures expose or affect unrelated request state
+    failure: Processing failures expose or affect unrelated request state
+    evidence_mode: Processing failure affects state of an unrelated request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-07
+    pillar: HTTP-J
+    name: Response-trailer integrity
+    cwe: [CWE-436]
+    root_cause: Trailer fields alter unintended downstream semantics
+    failure: Trailer fields alter unintended downstream semantics
+    evidence_mode: Response trailer alters unintended downstream semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  - id: HTTP-J-08
+    pillar: HTTP-J
+    name: Cached-response association
+    cwe: [CWE-524, CWE-436]
+    root_cause: Response is stored under an incorrect resource or identity context
+    failure: Response is stored under an incorrect resource or identity context
+    evidence_mode: Response stored under incorrect resource or identity context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-j
+
+  # ───────────── HTTP-K : Connection reuse and request isolation ─────────────
+
+  - id: HTTP-K-01
+    pillar: HTTP-K
+    name: Connection-pool isolation
+    cwe: [CWE-653]
+    root_cause: Independent trust contexts share inappropriate connection state
+    failure: Independent trust contexts share inappropriate connection state
+    evidence_mode: Independent trust contexts share inappropriate connection state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-02
+    pillar: HTTP-K
+    name: Request-context reset
+    cwe: [CWE-664, CWE-653]
+    root_cause: Previous request's state affects a subsequent request
+    failure: Previous request's state affects a subsequent request
+    evidence_mode: Previous request state affects a subsequent request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-03
+    pillar: HTTP-K
+    name: Body-consumption integrity
+    cwe: [CWE-444]
+    root_cause: Unconsumed content influences later parsing
+    failure: Unconsumed content influences later parsing
+    evidence_mode: Unconsumed body content influences later parsing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-04
+    pillar: HTTP-K
+    name: Connection-bound authentication
+    cwe: [CWE-287]
+    root_cause: Reused connection inherits unintended identity
+    failure: Reused connection inherits unintended identity
+    evidence_mode: Reused connection inherits unintended authenticated identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+    maps_to_hypothesis: [connection-sticky-auth]
+
+  - id: HTTP-K-05
+    pillar: HTTP-K
+    name: Error-state cleanup
+    cwe: [CWE-404, CWE-444]
+    root_cause: Failed request leaves invalid connection state
+    failure: Failed request leaves invalid connection state
+    evidence_mode: Failed request leaves invalid reusable connection state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-06
+    pillar: HTTP-K
+    name: Cross-origin connection policy
+    cwe: [CWE-295, CWE-346]
+    root_cause: Reuse violates applicable authority or certificate restrictions
+    failure: Reuse violates applicable authority or certificate restrictions
+    evidence_mode: Connection reuse violates applicable authority or certificate restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-07
+    pillar: HTTP-K
+    name: Stream-to-request association
+    cwe: [CWE-436]
+    root_cause: Multiplexed operations receive incorrect request context
+    failure: Multiplexed operations receive incorrect request context
+    evidence_mode: Multiplexed stream receives incorrect request context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  - id: HTTP-K-08
+    pillar: HTTP-K
+    name: Connection termination
+    cwe: [CWE-404, CWE-444]
+    root_cause: Unsafe or invalid connection remains available for reuse
+    failure: Unsafe or invalid connection remains available for reuse
+    evidence_mode: Unsafe connection remains available for reuse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-k
+
+  # ───────────── HTTP-L : Browser and client-side desynchronization ─────────────
+
+  - id: HTTP-L-01
+    pillar: HTTP-L
+    name: Browser-server framing
+    cwe: [CWE-444]
+    root_cause: Browser and server disagree about message completeness
+    failure: Browser and server disagree about message completeness
+    evidence_mode: Browser and server disagree about message completeness
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+    maps_to_hypothesis: [browser-desync]
+
+  - id: HTTP-L-02
+    pillar: HTTP-L
+    name: Persistent-connection safety
+    cwe: [CWE-444]
+    root_cause: Earlier operation affects subsequent browser requests
+    failure: Earlier operation affects subsequent browser requests
+    evidence_mode: Earlier operation affects subsequent browser request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-03
+    pillar: HTTP-L
+    name: Browser origin association
+    cwe: [CWE-346]
+    root_cause: Connection state violates applicable origin restrictions
+    failure: Connection state violates applicable origin restrictions
+    evidence_mode: Connection state violates applicable origin restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-04
+    pillar: HTTP-L
+    name: Early-response handling
+    cwe: [CWE-444]
+    root_cause: Server response occurs without safely resolving remaining request content
+    failure: Server response occurs without safely resolving remaining request content
+    evidence_mode: Server response occurs without safely resolving remaining request content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-05
+    pillar: HTTP-L
+    name: Redirect-state integrity
+    cwe: [CWE-436]
+    root_cause: Navigation preserves inappropriate request or connection state
+    failure: Navigation preserves inappropriate request or connection state
+    evidence_mode: Navigation preserves inappropriate request or connection state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-06
+    pillar: HTTP-L
+    name: Request cancellation
+    cwe: [CWE-444, CWE-404]
+    root_cause: Cancelled operation leaves reusable ambiguous connection state
+    failure: Cancelled operation leaves reusable ambiguous connection state
+    evidence_mode: Cancelled operation leaves ambiguous reusable connection state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-07
+    pillar: HTTP-L
+    name: Browser cache association
+    cwe: [CWE-436]
+    root_cause: Incorrect response becomes associated with a browser resource
+    failure: Incorrect response becomes associated with a browser resource
+    evidence_mode: Incorrect response becomes associated with a browser resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  - id: HTTP-L-08
+    pillar: HTTP-L
+    name: Client protocol parity
+    cwe: [CWE-444, CWE-436]
+    root_cause: Browser protocol negotiation changes security guarantees
+    failure: Browser protocol negotiation changes security guarantees
+    evidence_mode: Browser protocol negotiation changes security guarantees
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-l
+
+  # ───────────── HTTP-M : Tunneling, upgrades and extended connections ─────────────
+
+  - id: HTTP-M-01
+    pillar: HTTP-M
+    name: CONNECT authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Tunnel establishes without required destination or operation authority
+    failure: Tunnel establishes without required destination or operation authority
+    evidence_mode: CONNECT tunnel establishes without required destination authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  - id: HTTP-M-02
+    pillar: HTTP-M
+    name: Tunnel destination policy
+    cwe: [CWE-918, CWE-441]
+    root_cause: Tunnel reaches resources outside approved network policy
+    failure: Tunnel reaches resources outside approved network policy
+    evidence_mode: Tunnel reaches resources outside approved network policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+    maps_to_hypothesis: [proxy-tunnel-ssrf]
+
+  - id: HTTP-M-03
+    pillar: HTTP-M
+    name: Protocol-upgrade validation
+    cwe: [CWE-436]
+    root_cause: Connection transitions to an unauthorized protocol mode
+    failure: Connection transitions to an unauthorized protocol mode
+    evidence_mode: Connection transitions to an unauthorized protocol mode
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  - id: HTTP-M-04
+    pillar: HTTP-M
+    name: WebSocket upgrade policy
+    cwe: [CWE-287, CWE-863]
+    root_cause: Upgrade loses required connection-security context
+    failure: Upgrade loses required connection-security context
+    evidence_mode: WebSocket upgrade loses required connection-security context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  - id: HTTP-M-05
+    pillar: HTTP-M
+    name: Cleartext HTTP/2 policy
+    cwe: [CWE-436, CWE-863]
+    root_cause: Protocol transition violates intended transport or gateway restrictions
+    failure: Protocol transition violates intended transport or gateway restrictions
+    evidence_mode: h2c upgrade violates intended transport or gateway restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+    maps_to_hypothesis: [h2c-smuggling]
+
+  - id: HTTP-M-06
+    pillar: HTTP-M
+    name: Extended CONNECT enforcement
+    cwe: [CWE-863]
+    root_cause: Stream-based tunneling exceeds permitted functionality
+    failure: Stream-based tunneling exceeds permitted functionality
+    evidence_mode: Extended CONNECT exceeds permitted functionality
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  - id: HTTP-M-07
+    pillar: HTTP-M
+    name: Tunnel lifecycle
+    cwe: [CWE-863]
+    root_cause: Connection retains authority beyond applicable revocation or lifetime
+    failure: Connection retains authority beyond applicable revocation or lifetime
+    evidence_mode: Tunnel retains authority beyond applicable revocation or lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  - id: HTTP-M-08
+    pillar: HTTP-M
+    name: Tunnel resource isolation
+    cwe: [CWE-770, CWE-653]
+    root_cause: Long-lived connections consume or share inappropriate resources
+    failure: Long-lived connections consume or share inappropriate resources
+    evidence_mode: Long-lived tunnel consumes or shares inappropriate resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-m
+
+  # ───────────── HTTP-N : Methods, redirects and conditional requests ─────────────
+
+  - id: HTTP-N-01
+    pillar: HTTP-N
+    name: Method-policy consistency
+    cwe: [CWE-863]
+    root_cause: Components apply different authorization to the same operation
+    failure: Components apply different authorization to the same operation
+    evidence_mode: Components apply different authorization to the same HTTP method
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+    uses_capability: [caido, noir]
+
+  - id: HTTP-N-02
+    pillar: HTTP-N
+    name: Method-override integrity
+    cwe: [CWE-436, CWE-863]
+    root_cause: Application operation differs from the method evaluated by policy
+    failure: Application operation differs from the method evaluated by policy
+    evidence_mode: X-HTTP-Method-Override bypasses method-level policy evaluation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+    maps_to_hypothesis: [method-override-bypass]
+
+  - id: HTTP-N-03
+    pillar: HTTP-N
+    name: Safe-method enforcement
+    cwe: [CWE-841]
+    root_cause: Read-only semantics receive unintended protected state effects
+    failure: Read-only semantics receive unintended protected state effects
+    evidence_mode: Nominally safe method produces protected state changes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+
+  - id: HTTP-N-04
+    pillar: HTTP-N
+    name: Redirect-method integrity
+    cwe: [CWE-841]
+    root_cause: Navigation changes operation semantics contrary to security policy
+    failure: Navigation changes operation semantics contrary to security policy
+    evidence_mode: Redirect changes operation semantics contrary to security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+
+  - id: HTTP-N-05
+    pillar: HTTP-N
+    name: Redirect-destination integrity
+    cwe: [CWE-601]
+    root_cause: Application directs navigation outside its approved authority
+    failure: Application directs navigation outside its approved authority
+    evidence_mode: Application redirects navigation to a destination outside its approved authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+    maps_to_hypothesis: [open-redirect]
+
+  - id: HTTP-N-06
+    pillar: HTTP-N
+    name: Conditional-update enforcement
+    cwe: [CWE-367, CWE-362]
+    root_cause: Resource-version checks do not preserve intended consistency
+    failure: Resource-version checks do not preserve intended consistency
+    evidence_mode: Conditional-update check does not preserve intended consistency
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+
+  - id: HTTP-N-07
+    pillar: HTTP-N
+    name: Range-request integrity
+    cwe: [CWE-862, CWE-770]
+    root_cause: Partial retrieval violates authorization or resource constraints
+    failure: Partial retrieval violates authorization or resource constraints
+    evidence_mode: Ranged request bypasses authorization or resource constraint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+
+  - id: HTTP-N-08
+    pillar: HTTP-N
+    name: Retry semantics
+    cwe: [CWE-841]
+    root_cause: Repeated logical operation produces unintended state changes
+    failure: Repeated logical operation produces unintended state changes
+    evidence_mode: Retried operation produces unintended state changes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-n
+
+  # ───────────── HTTP-O : Security headers and transport policy ─────────────
+
+  - id: HTTP-O-01
+    pillar: HTTP-O
+    name: HTTPS enforcement
+    cwe: [CWE-319]
+    root_cause: Protected communication uses an insufficiently protected channel
+    failure: Protected communication uses an insufficiently protected channel
+    evidence_mode: Protected communication uses an insufficiently protected channel
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+    uses_capability: [tlsx]
+
+  - id: HTTP-O-02
+    pillar: HTTP-O
+    name: HSTS policy
+    cwe: [CWE-693]
+    root_cause: Required transport enforcement is absent or inconsistent
+    failure: Required transport enforcement is absent or inconsistent
+    evidence_mode: Required HSTS transport enforcement is absent or inconsistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+
+  - id: HTTP-O-03
+    pillar: HTTP-O
+    name: CSP delivery
+    cwe: [CWE-693]
+    root_cause: Required execution and resource policies are not enforced
+    failure: Required execution and resource policies are not enforced
+    evidence_mode: Required CSP directive is not enforced on the applicable response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+
+  - id: HTTP-O-04
+    pillar: HTTP-O
+    name: Framing restrictions
+    cwe: [CWE-1021]
+    root_cause: Protected interfaces can be embedded contrary to policy
+    failure: Protected interfaces can be embedded contrary to policy
+    evidence_mode: Protected interface can be embedded contrary to framing policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+    maps_to_hypothesis: [clickjacking]
+
+  - id: HTTP-O-05
+    pillar: HTTP-O
+    name: MIME interpretation policy
+    cwe: [CWE-430]
+    root_cause: Content receives an unintended rendering or execution context
+    failure: Content receives an unintended rendering or execution context
+    evidence_mode: Content receives an unintended rendering or execution context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+
+  - id: HTTP-O-06
+    pillar: HTTP-O
+    name: Cross-origin policy
+    cwe: [CWE-942]
+    root_cause: Responses receive inappropriate cross-origin accessibility
+    failure: Responses receive inappropriate cross-origin accessibility
+    evidence_mode: Response receives inappropriate cross-origin accessibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+    maps_to_hypothesis: [cors-permissive]
+
+  - id: HTTP-O-07
+    pillar: HTTP-O
+    name: Referrer confidentiality
+    cwe: [CWE-200, CWE-598]
+    root_cause: Navigation discloses sensitive URL information
+    failure: Navigation discloses sensitive URL information
+    evidence_mode: Navigation discloses sensitive URL information through Referer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+
+  - id: HTTP-O-08
+    pillar: HTTP-O
+    name: Security-policy preservation
+    cwe: [CWE-693]
+    root_cause: Intermediary removes or changes applicable response protections
+    failure: Intermediary removes or changes applicable response protections
+    evidence_mode: Intermediary removes applicable security-response header
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-o
+
+  # ───────────── HTTP-P : Operational limits, errors and regression ─────────────
+
+  - id: HTTP-P-01
+    pillar: HTTP-P
+    name: Header-size limits
+    cwe: [CWE-770]
+    root_cause: Field processing consumes excessive resources
+    failure: Field processing consumes excessive resources
+    evidence_mode: Header processing exceeds documented resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-02
+    pillar: HTTP-P
+    name: Message-size limits
+    cwe: [CWE-770]
+    root_cause: Body processing exceeds configured budgets
+    failure: Body processing exceeds configured budgets
+    evidence_mode: Body processing exceeds configured resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-03
+    pillar: HTTP-P
+    name: Stream limits
+    cwe: [CWE-770]
+    root_cause: Concurrent streams consume uncontrolled resources
+    failure: Concurrent streams consume uncontrolled resources
+    evidence_mode: Concurrent streams exceed documented resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-04
+    pillar: HTTP-P
+    name: Processing deadlines
+    cwe: [CWE-400]
+    root_cause: HTTP operations occupy resources beyond permitted lifetimes
+    failure: HTTP operations occupy resources beyond permitted lifetimes
+    evidence_mode: HTTP operation occupies resources beyond permitted lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-05
+    pillar: HTTP-P
+    name: Compression limits
+    cwe: [CWE-409, CWE-770]
+    root_cause: Header or content decoding exceeds resource constraints
+    failure: Header or content decoding exceeds resource constraints
+    evidence_mode: Header or content decoding exceeds documented resource constraint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-06
+    pillar: HTTP-P
+    name: Parser exception handling
+    cwe: [CWE-754]
+    root_cause: Invalid protocol state causes unsafe processing
+    failure: Invalid protocol state causes unsafe processing
+    evidence_mode: Invalid protocol state causes unsafe processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-07
+    pillar: HTTP-P
+    name: Diagnostic confidentiality
+    cwe: [CWE-209, CWE-532]
+    root_cause: HTTP errors or logs expose protected information
+    failure: HTTP errors or logs expose protected information
+    evidence_mode: HTTP error or log exposes protected information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p
+
+  - id: HTTP-P-08
+    pillar: HTTP-P
+    name: Protocol regression management
+    cwe: [CWE-1286]
+    root_cause: Implementation changes invalidate previously established security properties
+    failure: Implementation changes invalidate previously established security properties
+    evidence_mode: Implementation change invalidates a previously established security property
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#http-p

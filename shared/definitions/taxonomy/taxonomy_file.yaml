@@ -1,0 +1,1302 @@
+# Ars0n Custom Research — FILE Taxonomy (File operations, storage and
+# processing security)
+#
+# 128 requirements across 16 architectural pillars (FILE-A..FILE-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss / _fetch /
+# _inject — index only; actions live in hypothesis_catalog.yaml, gold
+# standard in cheatsheets/.
+#
+# Sources: OWASP ASVS 5.0 V5 File Handling, OWASP File Upload Cheat Sheet,
+# OWASP Path Traversal Prevention Cheat Sheet, OWASP WSTG file-handling,
+# PortSwigger File Upload and Path Traversal academies, MITRE CWE 5.0
+# (CWE-22/23/36/59/61/62/73/78/79/88/98/178/180/200/209/250/276/362/367/
+# 377/378/379/400/409/426/430/434/436/459/530/532/552/611/639/653/732/
+# 770/829/862/863/918).
+#
+# uses_capability names the operator's existing file-security arsenal —
+# cve-bin-tool, noir, caido, jsattack, reaStudio, oast — so the taxonomy
+# is actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: FILE
+family_name: File operations, storage and processing security
+source_authorities:
+  - OWASP ASVS 5.0 V5 File Handling
+  - OWASP File Upload Cheat Sheet
+  - OWASP Path Traversal Prevention Cheat Sheet
+  - OWASP WSTG file-handling
+  - PortSwigger File Upload and Path Traversal academies
+  - MITRE CWE 5.0
+
+pillars:
+  - id: FILE-A
+    name: Upload authorization and intake
+    objective: Ensure file submission is available only to authorized identities and within the intended application feature.
+  - id: FILE-B
+    name: Filename and path interpretation
+    objective: Ensure file references remain consistent across application validation, operating-system path resolution and downstream processing.
+  - id: FILE-C
+    name: File type and content validation
+    objective: Ensure an uploaded file satisfies the actual content and execution restrictions of its intended feature.
+  - id: FILE-D
+    name: Path traversal and directory containment
+    objective: Ensure file operations cannot escape their intended filesystem directory.
+  - id: FILE-E
+    name: Arbitrary file read
+    objective: Ensure the application retrieves only filesystem resources authorized for the requesting identity and feature.
+  - id: FILE-F
+    name: Arbitrary file write and overwrite
+    objective: Ensure externally influenced file operations cannot create or modify resources outside their authorized destination and ownership.
+  - id: FILE-G
+    name: File deletion, rename and relocation
+    objective: Protect file integrity and availability throughout destructive and organizational operations.
+  - id: FILE-H
+    name: Local and remote file inclusion
+    objective: Ensure file-inclusion mechanisms process only explicitly trusted and authorized resources.
+  - id: FILE-I
+    name: Archive extraction and compressed data
+    objective: Ensure archive contents remain within approved extraction destinations, resource budgets and file-type restrictions.
+  - id: FILE-J
+    name: Symbolic links and filesystem races
+    objective: Ensure the resource evaluated by a security check remains the resource actually accessed by the filesystem operation.
+  - id: FILE-K
+    name: Temporary files and staging
+    objective: Protect intermediate file content throughout upload, processing, quarantine and cleanup.
+  - id: FILE-L
+    name: Cloud object storage
+    objective: Ensure cloud-hosted file objects preserve ownership, access permissions, resource identity and lifecycle restrictions.
+  - id: FILE-M
+    name: Download, sharing and signed URLs
+    objective: Ensure file-delivery mechanisms grant only their intended resource, operation, recipient context and lifetime.
+  - id: FILE-N
+    name: File processing and conversion
+    objective: Ensure processing engines interpret submitted files only within their intended format, resource and execution boundaries.
+  - id: FILE-O
+    name: File ownership and lifecycle
+    objective: Maintain correct resource ownership and confidentiality from file creation through sharing, modification, archival and deletion.
+  - id: FILE-P
+    name: Isolation, resource limits and operational security
+    objective: Prevent file operations from exceeding their intended resource budgets, process authority and operational security boundaries.
+
+requirements:
+
+  # ───────────── FILE-A : Upload authorization and intake ─────────────
+
+  - id: FILE-A-01
+    pillar: FILE-A
+    name: Upload authentication
+    cwe: [CWE-306]
+    root_cause: Protected upload functionality lacks authentication
+    failure: Protected upload functionality lacks authentication
+    evidence_mode: Unauthenticated request successfully uploads a file through a protected endpoint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [unauth-upload]
+
+  - id: FILE-A-02
+    pillar: FILE-A
+    name: Upload authorization
+    cwe: [CWE-862]
+    root_cause: Identity uploads files outside assigned permissions
+    failure: Identity uploads files outside assigned permissions
+    evidence_mode: Authenticated identity uploads into a feature outside its permitted scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+    uses_capability: [caido]
+
+  - id: FILE-A-03
+    pillar: FILE-A
+    name: Destination ownership
+    cwe: [CWE-863]
+    root_cause: Uploaded file is associated with an unauthorized resource
+    failure: Uploaded file is associated with an unauthorized resource
+    evidence_mode: Upload attaches to a parent object owned by a different identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  - id: FILE-A-04
+    pillar: FILE-A
+    name: Tenant association
+    cwe: [CWE-863]
+    root_cause: Upload is assigned to an incorrect organization
+    failure: Upload is assigned to an incorrect organization
+    evidence_mode: Upload crosses tenant boundary and lands in another organization's storage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  - id: FILE-A-05
+    pillar: FILE-A
+    name: Multipart integrity
+    cwe: [CWE-436]
+    root_cause: Request processing misinterprets submitted file boundaries
+    failure: Request processing misinterprets submitted file boundaries
+    evidence_mode: Multipart parser and downstream handler disagree on file boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  - id: FILE-A-06
+    pillar: FILE-A
+    name: Upload-session integrity
+    cwe: [CWE-863]
+    root_cause: Resumable upload state loses its identity association
+    failure: Resumable upload state loses its identity association
+    evidence_mode: Resumable upload identifier can be continued or finalized by a different identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  - id: FILE-A-07
+    pillar: FILE-A
+    name: Upload completion
+    cwe: [CWE-841]
+    root_cause: Incomplete or unauthorized upload becomes a valid stored resource
+    failure: Incomplete or unauthorized upload becomes a valid stored resource
+    evidence_mode: Incomplete or rejected upload is published without passing finalization checks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  - id: FILE-A-08
+    pillar: FILE-A
+    name: Intake policy consistency
+    cwe: [CWE-434, CWE-863]
+    root_cause: Different upload interfaces enforce incompatible restrictions
+    failure: Different upload interfaces enforce incompatible restrictions
+    evidence_mode: Alternate upload interface accepts files rejected by the primary handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-a
+
+  # ───────────── FILE-B : Filename and path interpretation ─────────────
+
+  - id: FILE-B-01
+    pillar: FILE-B
+    name: Filename canonicalization
+    cwe: [CWE-180]
+    root_cause: Validation precedes required filename normalization
+    failure: Validation precedes required filename normalization
+    evidence_mode: Filename passes validation prior to canonicalization and resolves differently at use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-02
+    pillar: FILE-B
+    name: Separator interpretation
+    cwe: [CWE-436, CWE-22]
+    root_cause: Components disagree about directory boundaries
+    failure: Components disagree about directory boundaries
+    evidence_mode: Upload handler and storage layer disagree about path separator interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-03
+    pillar: FILE-B
+    name: Extension interpretation
+    cwe: [CWE-434]
+    root_cause: Application and processor disagree on file classification
+    failure: Application and processor disagree on file classification
+    evidence_mode: Content type resolved by validator differs from content type resolved by processor
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-04
+    pillar: FILE-B
+    name: Case normalization
+    cwe: [CWE-178]
+    root_cause: Case handling produces unintended filename associations
+    failure: Case handling produces unintended filename associations
+    evidence_mode: Case-different filenames select the same underlying stored resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-05
+    pillar: FILE-B
+    name: Unicode normalization
+    cwe: [CWE-176, CWE-436]
+    root_cause: Equivalent names produce inconsistent security decisions
+    failure: Equivalent names produce inconsistent security decisions
+    evidence_mode: Unicode-equivalent filenames receive inconsistent security decisions across components
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-06
+    pillar: FILE-B
+    name: Reserved-name handling
+    cwe: [CWE-67, CWE-73]
+    root_cause: Filename conflicts with operating-system special names
+    failure: Filename conflicts with operating-system special names
+    evidence_mode: Reserved operating-system name used as a filename alters storage or download behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-07
+    pillar: FILE-B
+    name: Filesystem-specific semantics
+    cwe: [CWE-73, CWE-436]
+    root_cause: Special filesystem naming features violate intended policy
+    failure: Special filesystem naming features violate intended policy
+    evidence_mode: Filesystem-specific naming feature produces unexpected resource selection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  - id: FILE-B-08
+    pillar: FILE-B
+    name: Generated storage names
+    cwe: [CWE-73]
+    root_cause: Externally controlled display names determine trusted storage paths
+    failure: Externally controlled display names determine trusted storage paths
+    evidence_mode: Display name supplied by user determines the trusted on-disk storage path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-b
+
+  # ───────────── FILE-C : File type and content validation ─────────────
+
+  - id: FILE-C-01
+    pillar: FILE-C
+    name: Extension allowlisting
+    cwe: [CWE-434]
+    root_cause: Upload accepts prohibited file categories
+    failure: Upload accepts prohibited file categories
+    evidence_mode: Upload accepts an extension outside the documented allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+    uses_capability: [caido]
+    maps_to_hypothesis: [unrestricted-upload]
+
+  - id: FILE-C-02
+    pillar: FILE-C
+    name: Declared MIME handling
+    cwe: [CWE-434]
+    root_cause: Application incorrectly trusts user-supplied media type
+    failure: Application incorrectly trusts user-supplied media type
+    evidence_mode: Server honors client-declared Content-Type to classify file capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+
+  - id: FILE-C-03
+    pillar: FILE-C
+    name: File-signature validation
+    cwe: [CWE-434]
+    root_cause: Content classification relies on insufficient evidence
+    failure: Content classification relies on insufficient evidence
+    evidence_mode: Classification relies only on magic bytes or extension without structural parsing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+    uses_capability: [cve-bin-tool]
+
+  - id: FILE-C-04
+    pillar: FILE-C
+    name: Structural format validation
+    cwe: [CWE-434, CWE-20]
+    root_cause: Malformed content is accepted as an approved format
+    failure: Malformed content is accepted as an approved format
+    evidence_mode: Malformed container passes parser and is accepted as an approved format
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+
+  - id: FILE-C-05
+    pillar: FILE-C
+    name: Multi-format interpretation
+    cwe: [CWE-436, CWE-434]
+    root_cause: Different processors recognize incompatible file types
+    failure: Different processors recognize incompatible file types
+    evidence_mode: Polyglot file is interpreted as different formats by different downstream processors
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+    maps_to_hypothesis: [polyglot-upload]
+
+  - id: FILE-C-06
+    pillar: FILE-C
+    name: Embedded active-content policy
+    cwe: [CWE-434]
+    root_cause: Permitted documents contain disallowed executable capabilities
+    failure: Permitted documents contain disallowed executable capabilities
+    evidence_mode: Accepted document contains active content outside the intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+
+  - id: FILE-C-07
+    pillar: FILE-C
+    name: Content transformation
+    cwe: [CWE-434, CWE-79]
+    root_cause: Generated output fails to preserve required safety properties
+    failure: Generated output fails to preserve required safety properties
+    evidence_mode: Transformed output retains capabilities the content-policy was supposed to strip
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+
+  - id: FILE-C-08
+    pillar: FILE-C
+    name: Validation consistency
+    cwe: [CWE-436, CWE-434]
+    root_cause: Upload, storage and processing components disagree on file type
+    failure: Upload, storage and processing components disagree on file type
+    evidence_mode: Upload, storage and processing components disagree on resulting file classification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-c
+
+  # ───────────── FILE-D : Path traversal and directory containment ─────────────
+
+  - id: FILE-D-01
+    pillar: FILE-D
+    name: Relative-path containment
+    cwe: [CWE-23]
+    root_cause: Relative references resolve outside the approved directory
+    failure: Relative references resolve outside the approved directory
+    evidence_mode: Relative dot-dot segment resolves outside the intended root
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [path-traversal]
+
+  - id: FILE-D-02
+    pillar: FILE-D
+    name: Absolute-path containment
+    cwe: [CWE-36]
+    root_cause: Absolute references select an unauthorized filesystem location
+    failure: Absolute references select an unauthorized filesystem location
+    evidence_mode: Absolute path accepted by the handler selects a resource outside its root
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-03
+    pillar: FILE-D
+    name: Canonical path enforcement
+    cwe: [CWE-22, CWE-180]
+    root_cause: Effective path differs from the path evaluated by security policy
+    failure: Effective path differs from the path evaluated by security policy
+    evidence_mode: Path validated before canonicalization resolves to a different target at use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-04
+    pillar: FILE-D
+    name: Directory-boundary integrity
+    cwe: [CWE-22]
+    root_cause: String-based path checks fail to establish real containment
+    failure: String-based path checks fail to establish real containment
+    evidence_mode: String-based containment check is bypassed by an equivalent but non-literal path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-05
+    pillar: FILE-D
+    name: Path reconstruction
+    cwe: [CWE-22, CWE-436]
+    root_cause: A later component changes the validated resource location
+    failure: A later component changes the validated resource location
+    evidence_mode: Downstream component rewrites the validated path and selects a different resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-06
+    pillar: FILE-D
+    name: Cross-platform containment
+    cwe: [CWE-22]
+    root_cause: Filesystem-specific path interpretation violates policy
+    failure: Filesystem-specific path interpretation violates policy
+    evidence_mode: Platform-specific separator or filesystem feature violates the intended containment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-07
+    pillar: FILE-D
+    name: Operation-specific containment
+    cwe: [CWE-22]
+    root_cause: Read, write and delete operations apply inconsistent restrictions
+    failure: Read, write and delete operations apply inconsistent restrictions
+    evidence_mode: Read, write or delete operations apply inconsistent path restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  - id: FILE-D-08
+    pillar: FILE-D
+    name: Directory authorization
+    cwe: [CWE-863]
+    root_cause: A contained path still references a resource outside the user's authority
+    failure: A contained path still references a resource outside the user's authority
+    evidence_mode: Contained path still references a resource outside the caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-d
+
+  # ───────────── FILE-E : Arbitrary file read ─────────────
+
+  - id: FILE-E-01
+    pillar: FILE-E
+    name: File-path authorization
+    cwe: [CWE-22, CWE-73]
+    root_cause: Untrusted file references select unauthorized resources
+    failure: Untrusted file references select unauthorized resources
+    evidence_mode: Untrusted file reference selects a resource outside the authorized set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [arbitrary-file-read]
+
+  - id: FILE-E-02
+    pillar: FILE-E
+    name: File-object authorization
+    cwe: [CWE-862, CWE-639]
+    root_cause: Existing file is retrieved without ownership checks
+    failure: Existing file is retrieved without ownership checks
+    evidence_mode: Existing file identifier is retrieved without applying ownership checks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-03
+    pillar: FILE-E
+    name: Configuration confidentiality
+    cwe: [CWE-200]
+    root_cause: Application exposes configuration outside intended visibility
+    failure: Application exposes configuration outside intended visibility
+    evidence_mode: Protected configuration file becomes retrievable through a file endpoint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-04
+    pillar: FILE-E
+    name: Source-code confidentiality
+    cwe: [CWE-552]
+    root_cause: Protected application files become readable
+    failure: Protected application files become readable
+    evidence_mode: Source or template file is readable through the application
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-05
+    pillar: FILE-E
+    name: Log-file confidentiality
+    cwe: [CWE-200]
+    root_cause: File retrieval exposes restricted operational records
+    failure: File retrieval exposes restricted operational records
+    evidence_mode: Operational log file becomes accessible through a file retrieval surface
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-06
+    pillar: FILE-E
+    name: Historical-file confidentiality
+    cwe: [CWE-530, CWE-863]
+    root_cause: Backups or previous versions bypass intended access restrictions
+    failure: Backups or previous versions bypass intended access restrictions
+    evidence_mode: Backup or historical version is retrievable despite current restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-07
+    pillar: FILE-E
+    name: File metadata confidentiality
+    cwe: [CWE-200]
+    root_cause: File inspection exposes protected metadata
+    failure: File inspection exposes protected metadata
+    evidence_mode: File metadata inspection exposes protected attributes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  - id: FILE-E-08
+    pillar: FILE-E
+    name: Partial-content authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Range or streaming requests do not preserve resource authorization
+    failure: Range or streaming requests do not preserve resource authorization
+    evidence_mode: Ranged or streamed request bypasses the authorization applied to full retrieval
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-e
+
+  # ───────────── FILE-F : Arbitrary file write and overwrite ─────────────
+
+  - id: FILE-F-01
+    pillar: FILE-F
+    name: File creation containment
+    cwe: [CWE-22, CWE-73]
+    root_cause: Application creates files outside its permitted directory
+    failure: Application creates files outside its permitted directory
+    evidence_mode: Created file lands outside the handler's permitted directory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+    uses_capability: [caido]
+    maps_to_hypothesis: [arbitrary-file-write]
+
+  - id: FILE-F-02
+    pillar: FILE-F
+    name: Existing-file protection
+    cwe: [CWE-863, CWE-732]
+    root_cause: Upload or import replaces an unauthorized existing resource
+    failure: Upload or import replaces an unauthorized existing resource
+    evidence_mode: Upload replaces a protected existing resource owned by another identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-03
+    pillar: FILE-F
+    name: Append authorization
+    cwe: [CWE-863]
+    root_cause: Data is appended to a resource outside the caller's authority
+    failure: Data is appended to a resource outside the caller's authority
+    evidence_mode: Append operation adds content to a resource outside the caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-04
+    pillar: FILE-F
+    name: Partial-write integrity
+    cwe: [CWE-863]
+    root_cause: Offset-based modification exceeds permitted file regions
+    failure: Offset-based modification exceeds permitted file regions
+    evidence_mode: Offset-based write modifies file regions beyond the authorized range
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-05
+    pillar: FILE-F
+    name: Generated-output isolation
+    cwe: [CWE-22, CWE-73]
+    root_cause: Conversion output modifies unrelated application resources
+    failure: Conversion output modifies unrelated application resources
+    evidence_mode: Conversion output is written to a path that modifies unrelated resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-06
+    pillar: FILE-F
+    name: Configuration-file protection
+    cwe: [CWE-15, CWE-732]
+    root_cause: External data affects trusted application configuration
+    failure: External data affects trusted application configuration
+    evidence_mode: External file write affects trusted application configuration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-07
+    pillar: FILE-F
+    name: File permission assignment
+    cwe: [CWE-276, CWE-732]
+    root_cause: Created files receive excessive read, write or execution permissions
+    failure: Created files receive excessive read, write or execution permissions
+    evidence_mode: Created file receives permissions wider than its intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  - id: FILE-F-08
+    pillar: FILE-F
+    name: Atomic replacement
+    cwe: [CWE-362, CWE-367]
+    root_cause: Concurrent replacement produces incorrect ownership or content state
+    failure: Concurrent replacement produces incorrect ownership or content state
+    evidence_mode: Concurrent replacement produces incorrect content or ownership state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-f
+
+  # ───────────── FILE-G : File deletion, rename and relocation ─────────────
+
+  - id: FILE-G-01
+    pillar: FILE-G
+    name: Deletion authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Identity deletes an unauthorized file
+    failure: Identity deletes an unauthorized file
+    evidence_mode: Identity deletes a file outside its authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+    maps_to_hypothesis: [unauthorized-file-delete]
+
+  - id: FILE-G-02
+    pillar: FILE-G
+    name: Deletion containment
+    cwe: [CWE-22]
+    root_cause: Delete operation affects files outside its permitted directory
+    failure: Delete operation affects files outside its permitted directory
+    evidence_mode: Delete operation resolves to a file outside the handler's root
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-03
+    pillar: FILE-G
+    name: Rename authorization
+    cwe: [CWE-863]
+    root_cause: Resource is renamed without appropriate authority
+    failure: Resource is renamed without appropriate authority
+    evidence_mode: Rename operation changes a resource without applicable authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-04
+    pillar: FILE-G
+    name: Move authorization
+    cwe: [CWE-863]
+    root_cause: File relocation crosses an unauthorized resource boundary
+    failure: File relocation crosses an unauthorized resource boundary
+    evidence_mode: Move operation crosses a resource boundary outside the caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-05
+    pillar: FILE-G
+    name: Destination protection
+    cwe: [CWE-863]
+    root_cause: Move or rename unexpectedly replaces a protected resource
+    failure: Move or rename unexpectedly replaces a protected resource
+    evidence_mode: Move or rename overwrites a protected resource at the destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-06
+    pillar: FILE-G
+    name: Recursive-operation containment
+    cwe: [CWE-22, CWE-863]
+    root_cause: Directory operations affect unintended descendants
+    failure: Directory operations affect unintended descendants
+    evidence_mode: Directory operation affects descendants outside the intended subtree
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-07
+    pillar: FILE-G
+    name: Soft-delete integrity
+    cwe: [CWE-863]
+    root_cause: Deleted resource remains accessible contrary to policy
+    failure: Deleted resource remains accessible contrary to policy
+    evidence_mode: Soft-deleted resource remains accessible outside its retention policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  - id: FILE-G-08
+    pillar: FILE-G
+    name: Restoration authorization
+    cwe: [CWE-863]
+    root_cause: Restored file receives incorrect ownership or permissions
+    failure: Restored file receives incorrect ownership or permissions
+    evidence_mode: Restored file receives ownership or permissions outside the original policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-g
+
+  # ───────────── FILE-H : Local and remote file inclusion ─────────────
+
+  - id: FILE-H-01
+    pillar: FILE-H
+    name: Local inclusion restrictions
+    cwe: [CWE-22, CWE-98]
+    root_cause: Untrusted references select unauthorized local inclusion resources
+    failure: Untrusted references select unauthorized local inclusion resources
+    evidence_mode: Untrusted reference includes a local file outside the approved set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [lfi-generic]
+
+  - id: FILE-H-02
+    pillar: FILE-H
+    name: Remote inclusion restrictions
+    cwe: [CWE-98, CWE-829]
+    root_cause: Application includes resources outside its trusted remote-source policy
+    failure: Application includes resources outside its trusted remote-source policy
+    evidence_mode: Remote inclusion retrieves a resource outside the trusted source policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+    maps_to_hypothesis: [rfi-generic]
+
+  - id: FILE-H-03
+    pillar: FILE-H
+    name: Template-selection integrity
+    cwe: [CWE-73]
+    root_cause: User input determines an unauthorized inclusion target
+    failure: User input determines an unauthorized inclusion target
+    evidence_mode: User input determines an unauthorized template inclusion target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  - id: FILE-H-04
+    pillar: FILE-H
+    name: Module-loading restrictions
+    cwe: [CWE-829]
+    root_cause: Application loads executable components from untrusted locations
+    failure: Application loads executable components from untrusted locations
+    evidence_mode: Application loads an executable module from an untrusted location
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  - id: FILE-H-05
+    pillar: FILE-H
+    name: Include-path integrity
+    cwe: [CWE-426]
+    root_cause: Runtime searches unintended resource locations
+    failure: Runtime searches unintended resource locations
+    evidence_mode: Runtime include-path search selects an unintended resource location
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  - id: FILE-H-06
+    pillar: FILE-H
+    name: Resource-loader restrictions
+    cwe: [CWE-610]
+    root_cause: Inclusion mechanism exposes unintended resource capabilities
+    failure: Inclusion mechanism exposes unintended resource capabilities
+    evidence_mode: Inclusion mechanism exposes a resource capability outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  - id: FILE-H-07
+    pillar: FILE-H
+    name: Secondary inclusion
+    cwe: [CWE-94]
+    root_cause: Previously included data becomes an unintended executable resource
+    failure: Previously included data becomes an unintended executable resource
+    evidence_mode: Previously included data is later executed as an inclusion target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  - id: FILE-H-08
+    pillar: FILE-H
+    name: Inclusion execution isolation
+    cwe: [CWE-250, CWE-653]
+    root_cause: Included content receives unnecessary application privileges
+    failure: Included content receives unnecessary application privileges
+    evidence_mode: Included content executes with privileges beyond the inclusion mechanism's needs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-h
+
+  # ───────────── FILE-I : Archive extraction and compressed data ─────────────
+
+  - id: FILE-I-01
+    pillar: FILE-I
+    name: Archive-entry containment
+    cwe: [CWE-22]
+    root_cause: Extracted entries escape the intended destination
+    failure: Extracted entries escape the intended destination
+    evidence_mode: Archive entry resolves outside the extraction root
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+    uses_capability: [caido]
+    maps_to_hypothesis: [zip-slip]
+
+  - id: FILE-I-02
+    pillar: FILE-I
+    name: Absolute-entry restrictions
+    cwe: [CWE-36]
+    root_cause: Archive entries select unauthorized absolute paths
+    failure: Archive entries select unauthorized absolute paths
+    evidence_mode: Archive entry contains an absolute path that selects an unauthorized location
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  - id: FILE-I-03
+    pillar: FILE-I
+    name: Archive link policy
+    cwe: [CWE-59]
+    root_cause: Extraction preserves unsafe link relationships
+    failure: Extraction preserves unsafe link relationships
+    evidence_mode: Extracted archive entry preserves an unsafe link relationship
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  - id: FILE-I-04
+    pillar: FILE-I
+    name: Extraction overwrite protection
+    cwe: [CWE-22, CWE-863]
+    root_cause: Archive processing replaces protected existing files
+    failure: Archive processing replaces protected existing files
+    evidence_mode: Archive processing replaces a protected file outside its authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  - id: FILE-I-05
+    pillar: FILE-I
+    name: Expanded-size limits
+    cwe: [CWE-409]
+    root_cause: Compressed input produces excessive expanded data
+    failure: Compressed input produces excessive expanded data
+    evidence_mode: Small compressed input expands to disproportionate resource consumption
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+    maps_to_hypothesis: [decompression-bomb]
+
+  - id: FILE-I-06
+    pillar: FILE-I
+    name: Entry-count limits
+    cwe: [CWE-770]
+    root_cause: Archive contains more resources than the processing budget permits
+    failure: Archive contains more resources than the processing budget permits
+    evidence_mode: Archive carries more entries than the processing budget permits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  - id: FILE-I-07
+    pillar: FILE-I
+    name: Nested-archive restrictions
+    cwe: [CWE-674, CWE-770]
+    root_cause: Recursive extraction exceeds intended processing limits
+    failure: Recursive extraction exceeds intended processing limits
+    evidence_mode: Nested archive triggers recursive extraction past the intended limit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  - id: FILE-I-08
+    pillar: FILE-I
+    name: Special-file restrictions
+    cwe: [CWE-73, CWE-434]
+    root_cause: Archive creates unsupported filesystem object types
+    failure: Archive creates unsupported filesystem object types
+    evidence_mode: Archive describes a filesystem object type outside the supported set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-i
+
+  # ───────────── FILE-J : Symbolic links and filesystem races ─────────────
+
+  - id: FILE-J-01
+    pillar: FILE-J
+    name: Symbolic-link policy
+    cwe: [CWE-59, CWE-61]
+    root_cause: Application follows a link outside its authorized resources
+    failure: Application follows a link outside its authorized resources
+    evidence_mode: Application follows a symbolic link outside the authorized resource set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+    maps_to_hypothesis: [symlink-escape]
+
+  - id: FILE-J-02
+    pillar: FILE-J
+    name: Hard-link policy
+    cwe: [CWE-59, CWE-62]
+    root_cause: Resource associations expose unintended file content or modification
+    failure: Resource associations expose unintended file content or modification
+    evidence_mode: Hard-link relationship exposes unintended file content or modification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  - id: FILE-J-03
+    pillar: FILE-J
+    name: Reparse-point handling
+    cwe: [CWE-59]
+    root_cause: Filesystem redirection violates resource containment
+    failure: Filesystem redirection violates resource containment
+    evidence_mode: Reparse-point redirection violates the handler's resource containment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  - id: FILE-J-04
+    pillar: FILE-J
+    name: Check/use consistency
+    cwe: [CWE-367]
+    root_cause: Filesystem resource changes between validation and operation
+    failure: Filesystem resource changes between validation and operation
+    evidence_mode: Filesystem resource changes between validation and use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+    maps_to_hypothesis: [toctou-file]
+
+  - id: FILE-J-05
+    pillar: FILE-J
+    name: File-descriptor integrity
+    cwe: [CWE-672]
+    root_cause: Later operations use an unintended file reference
+    failure: Later operations use an unintended file reference
+    evidence_mode: Later operation uses an unintended file reference
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  - id: FILE-J-06
+    pillar: FILE-J
+    name: Directory-handle containment
+    cwe: [CWE-22, CWE-367]
+    root_cause: File access loses its trusted directory association
+    failure: File access loses its trusted directory association
+    evidence_mode: File access loses its trusted directory handle association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  - id: FILE-J-07
+    pillar: FILE-J
+    name: Atomic creation
+    cwe: [CWE-362]
+    root_cause: Concurrent operations produce unsafe file creation or replacement
+    failure: Concurrent operations produce unsafe file creation or replacement
+    evidence_mode: Concurrent operation produces an unsafe creation or replacement state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  - id: FILE-J-08
+    pillar: FILE-J
+    name: Concurrent cleanup
+    cwe: [CWE-362, CWE-367]
+    root_cause: Cleanup and processing operations affect unintended resources
+    failure: Cleanup and processing operations affect unintended resources
+    evidence_mode: Cleanup races with processing and affects unintended resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-j
+
+  # ───────────── FILE-K : Temporary files and staging ─────────────
+
+  - id: FILE-K-01
+    pillar: FILE-K
+    name: Temporary filename generation
+    cwe: [CWE-377]
+    root_cause: Predictable names enable unintended resource interference
+    failure: Predictable names enable unintended resource interference
+    evidence_mode: Predictable temporary filename enables interference by another identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-02
+    pillar: FILE-K
+    name: Temporary-file creation
+    cwe: [CWE-378]
+    root_cause: Creation does not safely establish exclusive file ownership
+    failure: Creation does not safely establish exclusive file ownership
+    evidence_mode: Temporary file is created without establishing exclusive ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-03
+    pillar: FILE-K
+    name: Temporary-directory permissions
+    cwe: [CWE-379]
+    root_cause: Staging directory permits unauthorized access
+    failure: Staging directory permits unauthorized access
+    evidence_mode: Staging directory permits access by identities outside the processing pipeline
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-04
+    pillar: FILE-K
+    name: Staging confidentiality
+    cwe: [CWE-200, CWE-732]
+    root_cause: Unprocessed content becomes available to unauthorized identities
+    failure: Unprocessed content becomes available to unauthorized identities
+    evidence_mode: Unprocessed staging content is retrievable by an unauthorized identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-05
+    pillar: FILE-K
+    name: Quarantine isolation
+    cwe: [CWE-434]
+    root_cause: Unapproved files become accessible before inspection completes
+    failure: Unapproved files become accessible before inspection completes
+    evidence_mode: File is accessible before quarantine inspection completes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-06
+    pillar: FILE-K
+    name: Atomic promotion
+    cwe: [CWE-367]
+    root_cause: Staged resources change between inspection and publication
+    failure: Staged resources change between inspection and publication
+    evidence_mode: Staged resource changes between inspection and publication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-07
+    pillar: FILE-K
+    name: Cleanup guarantees
+    cwe: [CWE-459]
+    root_cause: Sensitive temporary files remain beyond intended lifecycle
+    failure: Sensitive temporary files remain beyond intended lifecycle
+    evidence_mode: Sensitive temporary file remains beyond its intended lifecycle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  - id: FILE-K-08
+    pillar: FILE-K
+    name: Error-path cleanup
+    cwe: [CWE-460]
+    root_cause: Failed operations leave protected content or resources behind
+    failure: Failed operations leave protected content or resources behind
+    evidence_mode: Failed operation leaves protected resources behind
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-k
+
+  # ───────────── FILE-L : Cloud object storage ─────────────
+
+  - id: FILE-L-01
+    pillar: FILE-L
+    name: Bucket or container access
+    cwe: [CWE-732, CWE-862]
+    root_cause: Storage policy exposes objects outside intended visibility
+    failure: Storage policy exposes objects outside intended visibility
+    evidence_mode: Storage policy exposes objects outside their intended visibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+    uses_capability: [caido]
+    maps_to_hypothesis: [bucket-exposure]
+
+  - id: FILE-L-02
+    pillar: FILE-L
+    name: Object-level authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Object access fails to enforce applicable ownership
+    failure: Object access fails to enforce applicable ownership
+    evidence_mode: Object retrieval does not enforce the applicable ownership check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  - id: FILE-L-03
+    pillar: FILE-L
+    name: Object-key restrictions
+    cwe: [CWE-639, CWE-863]
+    root_cause: Untrusted key selection affects unauthorized objects
+    failure: Untrusted key selection affects unauthorized objects
+    evidence_mode: Untrusted key selection affects objects outside caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+    maps_to_hypothesis: [object-key-idor]
+
+  - id: FILE-L-04
+    pillar: FILE-L
+    name: Cross-tenant storage isolation
+    cwe: [CWE-863]
+    root_cause: Independent tenants receive access to shared private objects
+    failure: Independent tenants receive access to shared private objects
+    evidence_mode: Separate tenants receive access to shared private objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  - id: FILE-L-05
+    pillar: FILE-L
+    name: Object overwrite protection
+    cwe: [CWE-863]
+    root_cause: Upload replaces an existing protected object
+    failure: Upload replaces an existing protected object
+    evidence_mode: Upload replaces an existing protected object outside caller authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  - id: FILE-L-06
+    pillar: FILE-L
+    name: Version authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Historical versions are accessible outside current policy
+    failure: Historical versions are accessible outside current policy
+    evidence_mode: Historical object version is retrievable outside current access policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  - id: FILE-L-07
+    pillar: FILE-L
+    name: Storage service identity
+    cwe: [CWE-250, CWE-266]
+    root_cause: Application storage credentials possess unnecessary authority
+    failure: Application storage credentials possess unnecessary authority
+    evidence_mode: Application storage credential carries authority beyond its documented need
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  - id: FILE-L-08
+    pillar: FILE-L
+    name: Replication and lifecycle policy
+    cwe: [CWE-863, CWE-200]
+    root_cause: Replicated or retained objects violate security requirements
+    failure: Replicated or retained objects violate security requirements
+    evidence_mode: Replicated or retained object exposes content outside intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-l
+
+  # ───────────── FILE-M : Download, sharing and signed URLs ─────────────
+
+  - id: FILE-M-01
+    pillar: FILE-M
+    name: Download authorization
+    cwe: [CWE-862]
+    root_cause: File is delivered without required access checks
+    failure: File is delivered without required access checks
+    evidence_mode: Download endpoint returns file without required access checks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+    uses_capability: [caido]
+    maps_to_hypothesis: [unauth-download]
+
+  - id: FILE-M-02
+    pillar: FILE-M
+    name: Signed-URL issuance
+    cwe: [CWE-863]
+    root_cause: Application issues delegated access without appropriate authorization
+    failure: Application issues delegated access without appropriate authorization
+    evidence_mode: Signed URL is issued without applicable authorization decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+    maps_to_hypothesis: [signed-url-authz]
+
+  - id: FILE-M-03
+    pillar: FILE-M
+    name: Signed resource association
+    cwe: [CWE-863]
+    root_cause: Signed authority references an unintended object
+    failure: Signed authority references an unintended object
+    evidence_mode: Signed authority references an unintended object identifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  - id: FILE-M-04
+    pillar: FILE-M
+    name: Method restrictions
+    cwe: [CWE-863]
+    root_cause: Signed authority permits operations outside its intended purpose
+    failure: Signed authority permits operations outside its intended purpose
+    evidence_mode: Signed URL permits operations beyond the intended HTTP method
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  - id: FILE-M-05
+    pillar: FILE-M
+    name: Expiration enforcement
+    cwe: [CWE-863]
+    root_cause: Delegated resource access exceeds its authorized validity
+    failure: Delegated resource access exceeds its authorized validity
+    evidence_mode: Delegated access succeeds beyond its authorized validity window
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  - id: FILE-M-06
+    pillar: FILE-M
+    name: Sharing revocation
+    cwe: [CWE-863]
+    root_cause: Revoked file-sharing authority persists contrary to policy
+    failure: Revoked file-sharing authority persists contrary to policy
+    evidence_mode: Revoked sharing authority remains usable past revocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  - id: FILE-M-07
+    pillar: FILE-M
+    name: Download-response security
+    cwe: [CWE-79, CWE-430]
+    root_cause: File is delivered in an unsafe execution or interpretation context
+    failure: File is delivered in an unsafe execution or interpretation context
+    evidence_mode: Download is served with headers that allow unintended interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  - id: FILE-M-08
+    pillar: FILE-M
+    name: Credential confidentiality
+    cwe: [CWE-532, CWE-200]
+    root_cause: Sensitive signed resource references are improperly disclosed
+    failure: Sensitive signed resource references are improperly disclosed
+    evidence_mode: Sensitive signed resource reference is logged or otherwise disclosed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-m
+
+  # ───────────── FILE-N : File processing and conversion ─────────────
+
+  - id: FILE-N-01
+    pillar: FILE-N
+    name: Parser selection
+    cwe: [CWE-436]
+    root_cause: Application selects an inappropriate file-processing engine
+    failure: Application selects an inappropriate file-processing engine
+    evidence_mode: Processing engine chosen disagrees with the declared or validated format
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    uses_capability: [reaStudio]
+
+  - id: FILE-N-02
+    pillar: FILE-N
+    name: Format parsing safety
+    cwe: [CWE-20]
+    root_cause: Malformed file triggers an underlying parser weakness
+    failure: Malformed file triggers an underlying parser weakness
+    evidence_mode: Malformed container triggers a parser weakness with security consequence
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    uses_capability: [reaStudio, cve-bin-tool]
+
+  - id: FILE-N-03
+    pillar: FILE-N
+    name: External resource handling
+    cwe: [CWE-611, CWE-918]
+    root_cause: Processor retrieves unauthorized external resources
+    failure: Processor retrieves unauthorized external resources
+    evidence_mode: Processor retrieves an external resource outside the trusted source policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    uses_capability: [oast, caido]
+    maps_to_hypothesis: [xxe-ssrf, ssrf-pdf-renderer, ssrf-svg]
+
+  - id: FILE-N-04
+    pillar: FILE-N
+    name: External delegate execution
+    cwe: [CWE-78, CWE-88]
+    root_cause: Conversion helper receives unsafe instructions or arguments
+    failure: Conversion helper receives unsafe instructions or arguments
+    evidence_mode: Conversion helper receives argument values outside the intended option set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    maps_to_hypothesis: [argument-injection]
+
+  - id: FILE-N-05
+    pillar: FILE-N
+    name: Output-path integrity
+    cwe: [CWE-22, CWE-73]
+    root_cause: Processor writes generated resources outside approved destinations
+    failure: Processor writes generated resources outside approved destinations
+    evidence_mode: Processor writes generated output outside approved destinations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+
+  - id: FILE-N-06
+    pillar: FILE-N
+    name: Metadata processing
+    cwe: [CWE-79]
+    root_cause: File metadata receives unsafe downstream interpretation
+    failure: File metadata receives unsafe downstream interpretation
+    evidence_mode: File metadata is interpreted unsafely by a downstream component
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    uses_capability: [jsattack]
+
+  - id: FILE-N-07
+    pillar: FILE-N
+    name: Active-content transformation
+    cwe: [CWE-434, CWE-79]
+    root_cause: Generated artifact retains prohibited active capabilities
+    failure: Generated artifact retains prohibited active capabilities
+    evidence_mode: Generated artifact retains active content prohibited by policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+
+  - id: FILE-N-08
+    pillar: FILE-N
+    name: Dependency and regression security
+    cwe: [CWE-1104]
+    root_cause: Applicable processor defect undermines the file-security policy
+    failure: Applicable processor defect undermines the file-security policy
+    evidence_mode: Known processor defect in current dependency undermines file policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-n
+    uses_capability: [cve-bin-tool]
+
+  # ───────────── FILE-O : File ownership and lifecycle ─────────────
+
+  - id: FILE-O-01
+    pillar: FILE-O
+    name: Initial ownership
+    cwe: [CWE-863]
+    root_cause: Created resource receives incorrect ownership
+    failure: Created resource receives incorrect ownership
+    evidence_mode: Created resource receives ownership outside the caller's identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-02
+    pillar: FILE-O
+    name: Ownership transfer
+    cwe: [CWE-863]
+    root_cause: Previous or unintended identity retains authority
+    failure: Previous or unintended identity retains authority
+    evidence_mode: Previous owner retains authority after ownership transfer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-03
+    pillar: FILE-O
+    name: File-sharing policy
+    cwe: [CWE-863]
+    root_cause: Sharing grants access beyond the approved recipient or resource
+    failure: Sharing grants access beyond the approved recipient or resource
+    evidence_mode: Sharing action grants access beyond the approved recipient or resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-04
+    pillar: FILE-O
+    name: Version-history isolation
+    cwe: [CWE-862, CWE-863]
+    root_cause: Previous file versions receive incorrect permissions
+    failure: Previous file versions receive incorrect permissions
+    evidence_mode: Previous file version receives permissions outside current policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-05
+    pillar: FILE-O
+    name: Draft-content confidentiality
+    cwe: [CWE-862]
+    root_cause: Unpublished files become accessible outside intended visibility
+    failure: Unpublished files become accessible outside intended visibility
+    evidence_mode: Draft or unpublished file is accessible outside intended visibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-06
+    pillar: FILE-O
+    name: Archived-content confidentiality
+    cwe: [CWE-863]
+    root_cause: Archived resources bypass applicable access restrictions
+    failure: Archived resources bypass applicable access restrictions
+    evidence_mode: Archived resource bypasses applicable access restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-07
+    pillar: FILE-O
+    name: Retention and disposal
+    cwe: [CWE-459]
+    root_cause: Sensitive content remains beyond its authorized retention policy
+    failure: Sensitive content remains beyond its authorized retention policy
+    evidence_mode: Sensitive content remains beyond its authorized retention policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+
+  - id: FILE-O-08
+    pillar: FILE-O
+    name: Derived-resource authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Thumbnails, previews or converted copies lose original access restrictions
+    failure: Thumbnails, previews or converted copies lose original access restrictions
+    evidence_mode: Thumbnail, preview or converted copy loses original access restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-o
+    maps_to_hypothesis: [derived-resource-leak]
+
+  # ───────────── FILE-P : Isolation, resource limits and operational security ─────────────
+
+  - id: FILE-P-01
+    pillar: FILE-P
+    name: Per-file size limits
+    cwe: [CWE-770]
+    root_cause: Single file exceeds permitted processing resources
+    failure: Single file exceeds permitted processing resources
+    evidence_mode: Single uploaded file exceeds documented processing budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-02
+    pillar: FILE-P
+    name: Per-account storage quotas
+    cwe: [CWE-770]
+    root_cause: User consumes uncontrolled storage capacity
+    failure: User consumes uncontrolled storage capacity
+    evidence_mode: Single account consumes storage capacity outside its quota
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-03
+    pillar: FILE-P
+    name: File-count restrictions
+    cwe: [CWE-770]
+    root_cause: Excessive numbers of files consume uncontrolled resources
+    failure: Excessive numbers of files consume uncontrolled resources
+    evidence_mode: File-count limits are bypassed to consume uncontrolled resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-04
+    pillar: FILE-P
+    name: Processing deadlines
+    cwe: [CWE-400]
+    root_cause: File-processing operation exceeds intended execution time
+    failure: File-processing operation exceeds intended execution time
+    evidence_mode: Processing operation runs past its intended deadline
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-05
+    pillar: FILE-P
+    name: Worker concurrency limits
+    cwe: [CWE-770]
+    root_cause: Excessive concurrent operations exhaust processing capacity
+    failure: Excessive concurrent operations exhaust processing capacity
+    evidence_mode: Concurrent operations exceed the documented worker budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-06
+    pillar: FILE-P
+    name: Process isolation
+    cwe: [CWE-250, CWE-653]
+    root_cause: File-processing component has unnecessary system privileges
+    failure: File-processing component has unnecessary system privileges
+    evidence_mode: File-processing component retains privileges beyond its documented need
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-07
+    pillar: FILE-P
+    name: Security diagnostics
+    cwe: [CWE-532, CWE-209]
+    root_cause: File-processing logs expose protected paths, content or credentials
+    failure: File-processing logs expose protected paths, content or credentials
+    evidence_mode: File-processing diagnostics expose protected paths, content or credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p
+
+  - id: FILE-P-08
+    pillar: FILE-P
+    name: Failure and cleanup integrity
+    cwe: [CWE-404, CWE-459]
+    root_cause: Errors leave resources allocated or unsafe state published
+    failure: Errors leave resources allocated or unsafe state published
+    evidence_mode: Error path leaves resources allocated or unsafe state published
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#file-p

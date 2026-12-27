@@ -1,0 +1,1335 @@
+# Ars0n Custom Research — INJECT Taxonomy (Injection, query manipulation and
+# interpreter security)
+#
+# 128 requirements across 16 architectural pillars (INJECT-A..INJECT-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss / _fetch — index
+# only; actions live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP Top 10:2025 A05 Injection, OWASP ASVS 5.0 V1.2,
+# OWASP Injection Prevention Cheat Sheet family (SQL / OS / LDAP /
+# Prototype Pollution / Query Parameterization), PortSwigger SQL/NoSQL/
+# SSTI/OS command injection academies, MITRE CWE 5.0 (CWE-74/78/88/89/
+# 90/91/93/94/95/113/116/117/134/150/174/180/209/250/426/436/444/564/
+# 611/643/652/653/770/829/915/917/943/1236/1287/1321/1336).
+#
+# uses_capability names the operator's existing injection arsenal — sqlmap,
+# ghauri, sstimap, commix, dalfox, caido, noir, jsattack, oast — so the
+# taxonomy is actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: INJECT
+family_name: Injection, query manipulation and interpreter security
+source_authorities:
+  - OWASP Top 10:2025 A05 Injection
+  - OWASP ASVS 5.0 V1.2
+  - OWASP SQL Injection Prevention Cheat Sheet
+  - OWASP Query Parameterization Cheat Sheet
+  - OWASP OS Command Injection Defense Cheat Sheet
+  - OWASP LDAP Injection Prevention Cheat Sheet
+  - OWASP Prototype Pollution Prevention Cheat Sheet
+  - PortSwigger SQL / NoSQL / SSTI / OS command injection academies
+  - MITRE CWE 5.0
+
+pillars:
+  - id: INJECT-A
+    name: SQL injection
+    objective: Ensure untrusted application values cannot change the intended structure or semantics of SQL statements.
+  - id: INJECT-B
+    name: NoSQL injection
+    objective: Ensure untrusted input cannot modify the structure, operators or evaluation semantics of nonrelational database queries.
+  - id: INJECT-C
+    name: ORM and query-builder injection
+    objective: Ensure application database abstractions preserve the separation between data values and query structure.
+  - id: INJECT-D
+    name: Operating-system command injection
+    objective: Ensure application-controlled values cannot become unintended operating-system instructions.
+  - id: INJECT-E
+    name: Argument and option injection
+    objective: Prevent user-controlled argument values from being interpreted as unintended options or directives by an invoked application.
+  - id: INJECT-F
+    name: Server-side template injection
+    objective: Ensure untrusted application data cannot become executable server-side template source.
+  - id: INJECT-G
+    name: Expression-language injection
+    objective: Ensure untrusted values cannot become unrestricted expressions evaluated by application frameworks or policy engines.
+  - id: INJECT-H
+    name: LDAP and directory injection
+    objective: Prevent application input from changing the intended structure of directory queries and distinguished names.
+  - id: INJECT-I
+    name: XPath, XQuery and XML transformations
+    objective: Ensure XML query and transformation mechanisms preserve the intended document-selection and execution boundaries.
+  - id: INJECT-J
+    name: Dynamic code and script evaluation
+    objective: Prevent untrusted data from entering general-purpose code interpreters with unintended execution authority.
+  - id: INJECT-K
+    name: Prototype pollution and object integrity
+    objective: Ensure processing of externally supplied object structures cannot modify shared prototypes or introduce unintended inherited properties.
+  - id: INJECT-L
+    name: Search and graph-query injection
+    objective: Ensure application search engines, graph databases and specialized query systems interpret user-supplied values only within their permitted query grammar.
+  - id: INJECT-M
+    name: Header, delimiter and protocol injection
+    objective: Prevent application data from changing the structural boundaries of messages, headers, logs and protocol records.
+  - id: INJECT-N
+    name: Format-string and output interpretation
+    objective: Ensure format strings and structured output are controlled by trusted instructions rather than externally supplied values.
+  - id: INJECT-O
+    name: Second-order and asynchronous injection
+    objective: Preserve the trust classification of data when it is stored, retrieved, transformed and interpreted at a later time.
+  - id: INJECT-P
+    name: Interpreter isolation and security controls
+    objective: Reduce the authority, exposed resources and potential consequences of interpreters used by an application.
+
+requirements:
+
+  # ───────────── INJECT-A : SQL injection ─────────────
+
+  - id: INJECT-A-01
+    pillar: INJECT-A
+    name: Scalar-value parameterization
+    cwe: [CWE-89]
+    root_cause: User data is concatenated into SQL source rather than bound
+    failure: User data is concatenated into SQL syntax
+    evidence_mode: String-level concatenation observed; crafted scalar changes query semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+    uses_capability: [sqlmap, ghauri, caido]
+    maps_to_hypothesis: [sqli-generic]
+
+  - id: INJECT-A-02
+    pillar: INJECT-A
+    name: Numeric-context integrity
+    cwe: [CWE-89]
+    root_cause: Numeric-typed query slot accepts arbitrary SQL fragment
+    failure: Numeric input is interpreted as unrestricted query syntax
+    evidence_mode: Numeric parameter accepts non-numeric SQL fragment that reshapes the query
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+    uses_capability: [sqlmap, ghauri]
+
+  - id: INJECT-A-03
+    pillar: INJECT-A
+    name: Identifier restrictions
+    cwe: [CWE-89]
+    root_cause: Table / column identifier derived from untrusted input without allowlist
+    failure: Untrusted input determines table or column identifiers
+    evidence_mode: Untrusted input selects table or column name outside documented set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  - id: INJECT-A-04
+    pillar: INJECT-A
+    name: Sorting and grouping integrity
+    cwe: [CWE-89]
+    root_cause: ORDER BY / GROUP BY clause composed from unrestricted input
+    failure: Dynamic query clauses exceed the intended grammar
+    evidence_mode: ORDER BY / GROUP BY clause accepts input beyond its intended grammar
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  - id: INJECT-A-05
+    pillar: INJECT-A
+    name: Predicate integrity
+    cwe: [CWE-89]
+    root_cause: WHERE predicate reshaped by untrusted value
+    failure: User input changes the intended selection conditions
+    evidence_mode: Crafted input alters the effective WHERE predicate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  - id: INJECT-A-06
+    pillar: INJECT-A
+    name: Stored-procedure safety
+    cwe: [CWE-89]
+    root_cause: Stored procedure builds dynamic SQL from untrusted parameter
+    failure: Procedure constructs unsafe dynamic SQL internally
+    evidence_mode: Stored procedure constructs dynamic SQL from parameter without binding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  - id: INJECT-A-07
+    pillar: INJECT-A
+    name: Statement-boundary integrity
+    cwe: [CWE-89]
+    root_cause: Driver permits stacked / multi-statement execution
+    failure: Application fails to preserve the intended statement structure
+    evidence_mode: Semicolon-terminated additional statement executes beyond the intended operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  - id: INJECT-A-08
+    pillar: INJECT-A
+    name: Database privilege isolation
+    cwe: [CWE-250]
+    root_cause: App connects as high-privilege role (DBA / superuser / sa)
+    failure: Database execution authority exceeds application requirements
+    evidence_mode: Application database role carries authority beyond its documented needs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-a
+
+  # ───────────── INJECT-B : NoSQL injection ─────────────
+
+  - id: INJECT-B-01
+    pillar: INJECT-B
+    name: Operator restrictions
+    cwe: [CWE-943]
+    root_cause: Query accepts $ne / $gt / $regex / $where unrestricted
+    failure: Untrusted objects introduce unintended query operators
+    evidence_mode: Untrusted object introduces query operators outside allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [nosql-operator-injection]
+
+  - id: INJECT-B-02
+    pillar: INJECT-B
+    name: Scalar-type validation
+    cwe: [CWE-1287, CWE-943]
+    root_cause: Field typed as string accepts object or array
+    failure: Application accepts query objects where primitive values are required
+    evidence_mode: Query field typed as string accepts object or array
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-03
+    pillar: INJECT-B
+    name: Nested-filter integrity
+    cwe: [CWE-943]
+    root_cause: Caller supplies nested filter trees outside schema
+    failure: User-controlled nested structures alter selection semantics
+    evidence_mode: Nested filter tree supplied by caller reshapes selection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-04
+    pillar: INJECT-B
+    name: Dynamic field restrictions
+    cwe: [CWE-943]
+    root_cause: Projection / filter targets fields outside schema
+    failure: Input determines fields outside the permitted query schema
+    evidence_mode: Projection or filter references a field outside the documented schema
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-05
+    pillar: INJECT-B
+    name: Aggregation integrity
+    cwe: [CWE-943]
+    root_cause: Caller injects extra aggregation stage
+    failure: Untrusted data modifies database processing stages
+    evidence_mode: Caller inserts an unexpected aggregation stage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-06
+    pillar: INJECT-B
+    name: Server-side expression restrictions
+    cwe: [CWE-95, CWE-943]
+    root_cause: "$where / mapReduce / $function accepts user JS"
+    failure: Query-related executable expressions receive untrusted input
+    evidence_mode: Query accepts a server-side executable expression from user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-07
+    pillar: INJECT-B
+    name: Update-document integrity
+    cwe: [CWE-943, CWE-915]
+    root_cause: Update doc includes operators or fields outside the intended write
+    failure: Untrusted update instructions exceed intended modification policy
+    evidence_mode: Update document mutates fields outside the authorized write scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  - id: INJECT-B-08
+    pillar: INJECT-B
+    name: Query-complexity controls
+    cwe: [CWE-770]
+    root_cause: No cap on query / pipeline cost
+    failure: Unrestricted query structures consume excessive resources
+    evidence_mode: Crafted query consumes disproportionate DB resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-b
+
+  # ───────────── INJECT-C : ORM and query-builder injection ─────────────
+
+  - id: INJECT-C-01
+    pillar: INJECT-C
+    name: Raw-query safety
+    cwe: [CWE-89]
+    root_cause: ORM raw-SQL API receives concatenated statement
+    failure: ORM raw-query interface receives unsafe constructed statements
+    evidence_mode: Raw-SQL API receives concatenated user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+    uses_capability: [noir]
+
+  - id: INJECT-C-02
+    pillar: INJECT-C
+    name: ORM query-language integrity
+    cwe: [CWE-564, CWE-943]
+    root_cause: HQL / JPQL / DQL fragment built via string concatenation
+    failure: Untrusted data modifies HQL, JPQL or similar syntax
+    evidence_mode: HQL / JPQL fragment built via string concatenation of user data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-03
+    pillar: INJECT-C
+    name: Dynamic filter construction
+    cwe: [CWE-943]
+    root_cause: Query-builder accepts raw expression strings from caller
+    failure: Input controls unrestricted query expressions
+    evidence_mode: Query-builder accepts raw expression strings from caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-04
+    pillar: INJECT-C
+    name: Dynamic sorting
+    cwe: [CWE-89]
+    root_cause: Sort field / direction passed through without allowlist
+    failure: Structural query elements lack allowlist enforcement
+    evidence_mode: Sort field / direction passed through to raw SQL without allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-05
+    pillar: INJECT-C
+    name: Relation and join restrictions
+    cwe: [CWE-943, CWE-863]
+    root_cause: Caller selects joins / includes outside owner scope
+    failure: User input alters unintended query relationships
+    evidence_mode: Caller forces a join / include outside the documented graph
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-06
+    pillar: INJECT-C
+    name: Query-fragment composition
+    cwe: [CWE-89]
+    root_cause: Composed query fragments lose binding at compose boundary
+    failure: Individually constructed fragments lose parameterization
+    evidence_mode: Fragment composition drops parameterization at the join
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-07
+    pillar: INJECT-C
+    name: Custom repository methods
+    cwe: [CWE-89]
+    root_cause: Hand-written repository method reimplements unsafe query path
+    failure: Application-specific query wrappers bypass safe defaults
+    evidence_mode: Custom repository method reimplements unsafe query path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  - id: INJECT-C-08
+    pillar: INJECT-C
+    name: Abstraction consistency
+    cwe: [CWE-89]
+    root_cause: One ORM path binds, parallel path concatenates
+    failure: Different execution paths apply incompatible data protections
+    evidence_mode: Parallel code paths treat the same value with inconsistent binding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-c
+
+  # ───────────── INJECT-D : Operating-system command injection ─────────────
+
+  - id: INJECT-D-01
+    pillar: INJECT-D
+    name: Shell invocation safety
+    cwe: [CWE-78]
+    root_cause: User input concatenated into shell command source
+    failure: Untrusted data enters shell command source
+    evidence_mode: User input concatenated into shell command source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+    uses_capability: [commix, caido, oast]
+    maps_to_hypothesis: [cmd-injection]
+
+  - id: INJECT-D-02
+    pillar: INJECT-D
+    name: Command composition
+    cwe: [CWE-78]
+    root_cause: Multiple fields co-composed form shell metacharacters
+    failure: Multiple application values create unsafe command syntax
+    evidence_mode: Multiple fields co-composed form shell metacharacters
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-03
+    pillar: INJECT-D
+    name: Interpreter substitution
+    cwe: [CWE-78, CWE-94]
+    root_cause: User input selects interpreter (sh / bash / python)
+    failure: Untrusted values determine an execution interpreter
+    evidence_mode: User input influences the invoked interpreter choice
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-04
+    pillar: INJECT-D
+    name: Executable selection
+    cwe: [CWE-114, CWE-78]
+    root_cause: Caller picks executable path from untrusted value
+    failure: Application executes a program outside its approved selection
+    evidence_mode: Executable path selected from untrusted input outside allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-05
+    pillar: INJECT-D
+    name: Environment-variable integrity
+    cwe: [CWE-15, CWE-78]
+    root_cause: Untrusted env vars (LD_PRELOAD, PATH, PYTHONPATH) influence exec
+    failure: Execution behavior depends on improperly controlled environment data
+    evidence_mode: Untrusted env variable (LD_PRELOAD / PATH / PYTHONPATH) influences exec
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-06
+    pillar: INJECT-D
+    name: Executable search-path integrity
+    cwe: [CWE-426]
+    root_cause: Relative path lookup resolves attacker-planted binary
+    failure: Process resolves an unintended executable
+    evidence_mode: Relative path lookup resolves attacker-planted binary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-07
+    pillar: INJECT-D
+    name: Wrapper and helper safety
+    cwe: [CWE-78]
+    root_cause: Helper script re-shell-interprets args
+    failure: Secondary scripts introduce unsafe command interpretation
+    evidence_mode: Wrapper script re-interprets arguments through a shell
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  - id: INJECT-D-08
+    pillar: INJECT-D
+    name: Process privilege isolation
+    cwe: [CWE-250]
+    root_cause: Worker runs as root / privileged uid
+    failure: Executed operation receives unnecessary authority
+    evidence_mode: Worker process runs as root or privileged uid
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-d
+
+  # ───────────── INJECT-E : Argument and option injection ─────────────
+
+  - id: INJECT-E-01
+    pillar: INJECT-E
+    name: Option isolation
+    cwe: [CWE-88]
+    root_cause: Argument starting with dash interpreted as option
+    failure: User data becomes an unintended command-line option
+    evidence_mode: Argument leading with a dash is interpreted as an option by invoked program
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+    uses_capability: [noir]
+    maps_to_hypothesis: [argument-injection]
+
+  - id: INJECT-E-02
+    pillar: INJECT-E
+    name: Positional argument integrity
+    cwe: [CWE-88]
+    root_cause: User value lands in wrong positional slot
+    failure: Values are assigned to incorrect argument roles
+    evidence_mode: User value placed into wrong positional slot
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-03
+    pillar: INJECT-E
+    name: Argument-list restrictions
+    cwe: [CWE-88]
+    root_cause: User can append extra arguments
+    failure: User controls unintended additional arguments
+    evidence_mode: Caller appends extra arguments beyond the intended slot
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-04
+    pillar: INJECT-E
+    name: Response-file policy
+    cwe: [CWE-88, CWE-73]
+    root_cause: "@filename / --input-file argument accepted"
+    failure: External program interprets untrusted argument references
+    evidence_mode: Response-file / @file argument accepted and reads unintended path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-05
+    pillar: INJECT-E
+    name: Tool-specific directive restrictions
+    cwe: [CWE-88]
+    root_cause: Tool-specific flags enable extra capability
+    failure: Input activates unintended application capabilities
+    evidence_mode: Tool-specific flag enables capability outside documented purpose
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-06
+    pillar: INJECT-E
+    name: Configuration argument integrity
+    cwe: [CWE-88, CWE-15]
+    root_cause: Arguments override config (--config / -D)
+    failure: User-controlled arguments modify execution configuration
+    evidence_mode: Argument overrides config file or key / value settings
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-07
+    pillar: INJECT-E
+    name: Output destination restrictions
+    cwe: [CWE-73]
+    root_cause: "--output / -o selects attacker path"
+    failure: Arguments select unauthorized output resources
+    evidence_mode: Output-destination argument selects attacker-controlled path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  - id: INJECT-E-08
+    pillar: INJECT-E
+    name: Wrapper consistency
+    cwe: [CWE-88, CWE-436]
+    root_cause: Wrapper script re-splits args by whitespace
+    failure: Secondary execution components reinterpret intended data arguments
+    evidence_mode: Wrapper layer re-splits intended data arguments on whitespace
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-e
+
+  # ───────────── INJECT-F : Server-side template injection ─────────────
+
+  - id: INJECT-F-01
+    pillar: INJECT-F
+    name: Template-source separation
+    cwe: [CWE-1336]
+    root_cause: Untrusted string compiled as template source
+    failure: Untrusted input becomes template source
+    evidence_mode: Untrusted string compiled as template source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+    uses_capability: [sstimap, caido, noir]
+    maps_to_hypothesis: [ssti-generic]
+
+  - id: INJECT-F-02
+    pillar: INJECT-F
+    name: Template-expression integrity
+    cwe: [CWE-1336]
+    root_cause: User value substituted inside expression delimiters at compile time
+    failure: Application values are interpreted as template expressions
+    evidence_mode: User value substituted inside expression delimiters at compile time
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-03
+    pillar: INJECT-F
+    name: Template-selection restrictions
+    cwe: [CWE-73, CWE-1336]
+    root_cause: Input selects template outside allowlist
+    failure: Input selects templates outside the permitted set
+    evidence_mode: Input selects template outside the allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-04
+    pillar: INJECT-F
+    name: Template-context isolation
+    cwe: [CWE-200, CWE-250]
+    root_cause: Template receives request / config / secret objects
+    failure: Template receives unnecessary application objects or secrets
+    evidence_mode: Template context includes application request / config / secret
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-05
+    pillar: INJECT-F
+    name: Filter and helper restrictions
+    cwe: [CWE-1336, CWE-250]
+    root_cause: Helpers expose exec / system / module import
+    failure: Template exposes functions beyond its intended capability
+    evidence_mode: Template helper exposes exec / system / module import
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-06
+    pillar: INJECT-F
+    name: Template include policy
+    cwe: [CWE-98, CWE-73]
+    root_cause: Template include resolves attacker path
+    failure: Template accesses resources outside its permitted scope
+    evidence_mode: Template include / extends resolves attacker-controlled path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-07
+    pillar: INJECT-F
+    name: Template sandbox integrity
+    cwe: [CWE-693, CWE-653]
+    root_cause: Sandbox escape via attribute chain / dunder / introspection
+    failure: Template evaluation violates its isolation policy
+    evidence_mode: Sandbox escape via attribute chain or introspection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  - id: INJECT-F-08
+    pillar: INJECT-F
+    name: Secondary template rendering
+    cwe: [CWE-1336]
+    root_cause: Rendered output re-rendered by second template engine
+    failure: Previously rendered content is unexpectedly interpreted again
+    evidence_mode: Rendered output re-rendered by a second template engine
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-f
+
+  # ───────────── INJECT-G : Expression-language injection ─────────────
+
+  - id: INJECT-G-01
+    pillar: INJECT-G
+    name: Expression-source integrity
+    cwe: [CWE-917]
+    root_cause: User string evaluated by SpEL / OGNL / MVEL / JEXL / CEL
+    failure: Untrusted strings become executable expressions
+    evidence_mode: User string evaluated by SpEL / OGNL / MVEL / JEXL / CEL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+    uses_capability: [noir, caido]
+    maps_to_hypothesis: [el-injection-spel, el-injection-ognl]
+
+  - id: INJECT-G-02
+    pillar: INJECT-G
+    name: Variable-resolution restrictions
+    cwe: [CWE-917]
+    root_cause: Evaluator resolves ApplicationContext / RequestContext
+    failure: Expressions access objects outside their intended context
+    evidence_mode: Expression reaches ApplicationContext or RequestContext beyond scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-03
+    pillar: INJECT-G
+    name: Property-access restrictions
+    cwe: [CWE-917, CWE-863]
+    root_cause: Evaluator traverses non-public properties
+    failure: Evaluator exposes unauthorized object properties
+    evidence_mode: Evaluator reads non-public property outside documented access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-04
+    pillar: INJECT-G
+    name: Method invocation policy
+    cwe: [CWE-917]
+    root_cause: Evaluator allows Runtime / ProcessBuilder calls
+    failure: Expressions invoke functions outside permitted capabilities
+    evidence_mode: Expression invokes Runtime / ProcessBuilder / method outside allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-05
+    pillar: INJECT-G
+    name: Type-resolution restrictions
+    cwe: [CWE-917]
+    root_cause: "T(Foo) type resolution exposes arbitrary classes"
+    failure: Evaluator exposes unintended application types
+    evidence_mode: Type-literal resolution exposes arbitrary application classes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-06
+    pillar: INJECT-G
+    name: Rule-definition integrity
+    cwe: [CWE-917, CWE-863]
+    root_cause: Unauthorized user edits trusted rule definitions
+    failure: Unauthorized input modifies trusted application rules
+    evidence_mode: Unauthorized caller edits trusted rule definition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-07
+    pillar: INJECT-G
+    name: Evaluation-context separation
+    cwe: [CWE-863]
+    root_cause: Evaluator state shared across tenants / identities
+    failure: Different identities or tenants share inappropriate evaluator state
+    evidence_mode: Evaluator state shared across tenants or identities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  - id: INJECT-G-08
+    pillar: INJECT-G
+    name: Evaluation resource limits
+    cwe: [CWE-770]
+    root_cause: No cap on expression depth / loop / allocation
+    failure: Expressions consume uncontrolled processing resources
+    evidence_mode: Expression runs unbounded computation / allocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-g
+
+  # ───────────── INJECT-H : LDAP and directory injection ─────────────
+
+  - id: INJECT-H-01
+    pillar: INJECT-H
+    name: Search-filter construction
+    cwe: [CWE-90]
+    root_cause: Filter built by concatenation; input not escaped
+    failure: Untrusted input alters directory selection syntax
+    evidence_mode: Filter built by concatenation; input alters predicate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+    maps_to_hypothesis: [ldap-injection]
+
+  - id: INJECT-H-02
+    pillar: INJECT-H
+    name: Distinguished-name construction
+    cwe: [CWE-90]
+    root_cause: DN assembled without DN escaping
+    failure: Application incorrectly constructs directory object references
+    evidence_mode: DN constructed without DN-specific escaping
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  - id: INJECT-H-03
+    pillar: INJECT-H
+    name: Attribute restrictions
+    cwe: [CWE-90, CWE-863]
+    root_cause: Returned attributes list derived from caller
+    failure: Input selects directory attributes outside permitted policy
+    evidence_mode: Returned attribute list contains fields outside permitted policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  - id: INJECT-H-04
+    pillar: INJECT-H
+    name: Search-base restrictions
+    cwe: [CWE-863]
+    root_cause: Base-DN selected from caller
+    failure: Queries extend beyond their approved directory subtree
+    evidence_mode: Base-DN selected from caller input beyond subtree
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  - id: INJECT-H-05
+    pillar: INJECT-H
+    name: Search-scope enforcement
+    cwe: [CWE-863]
+    root_cause: Caller picks subtree vs one-level vs base scope
+    failure: Directory operation exceeds its intended search scope
+    evidence_mode: Caller selects a broader scope than documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  - id: INJECT-H-06
+    pillar: INJECT-H
+    name: Authentication-query integrity
+    cwe: [CWE-90, CWE-287]
+    root_cause: Bind / search filter manipulated into always-true
+    failure: Directory lookup produces incorrect identity association
+    evidence_mode: Bind / search filter manipulated into always-true predicate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+    relationships: [AUTH]
+
+  - id: INJECT-H-07
+    pillar: INJECT-H
+    name: Directory modification integrity
+    cwe: [CWE-915, CWE-863]
+    root_cause: Modify operation mutates attributes outside scope
+    failure: Untrusted data changes unintended directory properties
+    evidence_mode: Modify operation mutates attributes outside write scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  - id: INJECT-H-08
+    pillar: INJECT-H
+    name: Directory privilege isolation
+    cwe: [CWE-250]
+    root_cause: App binds as directory admin / replica
+    failure: Application bind identity possesses excessive directory authority
+    evidence_mode: Application bind identity holds directory-admin authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-h
+
+  # ───────────── INJECT-I : XPath, XQuery and XML transformations ─────────────
+
+  - id: INJECT-I-01
+    pillar: INJECT-I
+    name: XPath expression construction
+    cwe: [CWE-643]
+    root_cause: XPath built by concatenation
+    failure: Untrusted data alters document selection expressions
+    evidence_mode: XPath built by concatenation of user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+    maps_to_hypothesis: [xpath-injection]
+
+  - id: INJECT-I-02
+    pillar: INJECT-I
+    name: XQuery construction
+    cwe: [CWE-652]
+    root_cause: XQuery string built from user input
+    failure: Input modifies the intended XML query grammar
+    evidence_mode: XQuery grammar altered by caller value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  - id: INJECT-I-03
+    pillar: INJECT-I
+    name: XML document construction
+    cwe: [CWE-91]
+    root_cause: XML assembled from strings; user input introduces elements
+    failure: Input changes XML structure rather than remaining data
+    evidence_mode: Caller injects elements or attributes into assembled XML
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  - id: INJECT-I-04
+    pillar: INJECT-I
+    name: XSLT stylesheet trust
+    cwe: [CWE-94]
+    root_cause: User supplies XSLT stylesheet
+    failure: Untrusted transformation instructions receive unintended capabilities
+    evidence_mode: Untrusted XSLT stylesheet accepted by transformer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  - id: INJECT-I-05
+    pillar: INJECT-I
+    name: Transformation parameters
+    cwe: [CWE-643, CWE-94]
+    root_cause: Transformation parameter evaluated as expression not value
+    failure: Values are interpreted as executable expressions rather than parameters
+    evidence_mode: Transform parameter evaluated as expression rather than literal
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  - id: INJECT-I-06
+    pillar: INJECT-I
+    name: Extension-function restrictions
+    cwe: [CWE-250, CWE-829]
+    root_cause: XSLT extensions expose Runtime / filesystem
+    failure: Transformation environment exposes unnecessary functions
+    evidence_mode: XSLT extension function reaches runtime / filesystem
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  - id: INJECT-I-07
+    pillar: INJECT-I
+    name: External resource resolution
+    cwe: [CWE-611, CWE-918]
+    root_cause: Parser resolves external entities / DTDs
+    failure: XML processing retrieves unauthorized external resources
+    evidence_mode: Parser resolves external entity or DTD outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+    maps_to_hypothesis: [xxe-generic]
+    relationships: [FETCH]
+
+  - id: INJECT-I-08
+    pillar: INJECT-I
+    name: Transformation isolation
+    cwe: [CWE-653, CWE-250]
+    root_cause: Transformer has network + filesystem privilege
+    failure: Processor accesses resources outside its intended execution environment
+    evidence_mode: Transformer process reaches beyond its intended execution environment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-i
+
+  # ───────────── INJECT-J : Dynamic code and script evaluation ─────────────
+
+  - id: INJECT-J-01
+    pillar: INJECT-J
+    name: Dynamic evaluation
+    cwe: [CWE-95]
+    root_cause: eval / exec / Function receives user string
+    failure: Untrusted strings become executable source code
+    evidence_mode: User string reaches eval / exec / Function constructor
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+    uses_capability: [noir, jsattack]
+    maps_to_hypothesis: [code-injection-eval]
+
+  - id: INJECT-J-02
+    pillar: INJECT-J
+    name: Runtime compilation
+    cwe: [CWE-94]
+    root_cause: Runtime compiler builds class / module from user input
+    failure: Application compiles code outside its intended trust policy
+    evidence_mode: Runtime compiler builds class / module from user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-03
+    pillar: INJECT-J
+    name: Dynamic function construction
+    cwe: [CWE-95]
+    root_cause: Function body concatenated from user data
+    failure: Input contributes to executable function definitions
+    evidence_mode: Function body concatenated from user data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-04
+    pillar: INJECT-J
+    name: Script-engine isolation
+    cwe: [CWE-653, CWE-250]
+    root_cause: Nashorn / v8 isolate exposes globals
+    failure: Embedded scripting environment exposes excessive capabilities
+    evidence_mode: Embedded script engine exposes host globals / privileged objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-05
+    pillar: INJECT-J
+    name: Module-loading restrictions
+    cwe: [CWE-829]
+    root_cause: User-selectable require / import target
+    failure: Input determines unauthorized executable modules
+    evidence_mode: Module path selected from caller resolves outside allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-06
+    pillar: INJECT-J
+    name: Runtime object exposure
+    cwe: [CWE-250]
+    root_cause: Interpreter context exposes connection / secret objects
+    failure: Executable context receives unnecessary application objects
+    evidence_mode: Interpreter context includes DB connection / secret objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-07
+    pillar: INJECT-J
+    name: Interpreter configuration
+    cwe: [CWE-693]
+    root_cause: Dangerous language features left enabled (deserialize, exec)
+    failure: Runtime permits prohibited language or execution capabilities
+    evidence_mode: Interpreter configured with deserialize / exec features enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  - id: INJECT-J-08
+    pillar: INJECT-J
+    name: Evaluation-result handling
+    cwe: [CWE-74]
+    root_cause: Interpreter output fed into another unsafe sink
+    failure: Executed output receives inappropriate downstream trust
+    evidence_mode: Interpreter output fed into another unsafe sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-j
+
+  # ───────────── INJECT-K : Prototype pollution and object integrity ─────────────
+
+  - id: INJECT-K-01
+    pillar: INJECT-K
+    name: Recursive merge integrity
+    cwe: [CWE-1321]
+    root_cause: Merge recurses into __proto__ / constructor.prototype
+    failure: Object merging modifies shared prototype state
+    evidence_mode: Merge recurses into __proto__ / constructor.prototype
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+    uses_capability: [jsattack, noir]
+    maps_to_hypothesis: [prototype-pollution-generic]
+
+  - id: INJECT-K-02
+    pillar: INJECT-K
+    name: Dynamic property assignment
+    cwe: [CWE-1321, CWE-915]
+    root_cause: lodash.set / dot-path writer accepts attacker path
+    failure: Unrestricted property paths alter protected object structure
+    evidence_mode: Dot-path writer reaches __proto__ via attacker path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  - id: INJECT-K-03
+    pillar: INJECT-K
+    name: Nested-object construction
+    cwe: [CWE-1321]
+    root_cause: Nested object builder preserves __proto__ key
+    failure: Object-path processing modifies unintended inherited state
+    evidence_mode: Nested-object builder preserves the __proto__ key through the tree
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  - id: INJECT-K-04
+    pillar: INJECT-K
+    name: Deserialization integrity
+    cwe: [CWE-1321, CWE-915]
+    root_cause: Deserializer reconstructs objects with inherited props
+    failure: Parsed objects are subsequently incorporated through unsafe operations
+    evidence_mode: Deserializer reconstructs objects into shared prototype state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  - id: INJECT-K-05
+    pillar: INJECT-K
+    name: Configuration inheritance
+    cwe: [CWE-1321, CWE-345]
+    root_cause: Config read uses prototype-fallback for missing own-key
+    failure: Inherited values influence trusted application configuration
+    evidence_mode: Config read falls back to inherited prototype property
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  - id: INJECT-K-06
+    pillar: INJECT-K
+    name: Own-property enforcement
+    cwe: [CWE-1321, CWE-863]
+    root_cause: hasOwnProperty check omitted from security-sensitive decisions
+    failure: Security decisions incorrectly rely on inherited properties
+    evidence_mode: hasOwnProperty check omitted from security-sensitive decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  - id: INJECT-K-07
+    pillar: INJECT-K
+    name: Dependency integrity
+    cwe: [CWE-1321]
+    root_cause: lodash / minimist / set-value / plain-object dep with known pollution
+    failure: Object-processing dependency contains an applicable pollution weakness
+    evidence_mode: Known-vulnerable dependency version present on classpath
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+    relationships: [SUPPLY]
+
+  - id: INJECT-K-08
+    pillar: INJECT-K
+    name: Runtime isolation
+    cwe: [CWE-1321, CWE-653]
+    root_cause: Shared Object prototype crosses tenants / sessions
+    failure: Shared mutable object state crosses intended execution contexts
+    evidence_mode: Shared prototype mutation crosses tenant / session boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-k
+
+  # ───────────── INJECT-L : Search and graph-query injection ─────────────
+
+  - id: INJECT-L-01
+    pillar: INJECT-L
+    name: Search-expression integrity
+    cwe: [CWE-943]
+    root_cause: Caller text concatenated into Lucene / Solr / ES query
+    failure: Search text modifies unintended query-language syntax
+    evidence_mode: Caller text alters Lucene / Solr / ES query predicate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-02
+    pillar: INJECT-L
+    name: Search DSL restrictions
+    cwe: [CWE-943]
+    root_cause: Caller supplies structured DSL fragments directly
+    failure: Application accepts unrestricted structured query directives
+    evidence_mode: Caller supplies structured DSL fragments passed directly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-03
+    pillar: INJECT-L
+    name: Graph-query parameterization
+    cwe: [CWE-943]
+    root_cause: Cypher / Gremlin / SPARQL string built from user input
+    failure: User input modifies graph traversal expressions
+    evidence_mode: Cypher / Gremlin / SPARQL string built from user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-04
+    pillar: INJECT-L
+    name: Graph identifier restrictions
+    cwe: [CWE-943, CWE-863]
+    root_cause: Labels / relationships / properties derived from caller
+    failure: Input determines unauthorized labels, relationships or properties
+    evidence_mode: Caller selects labels / relationships / properties outside documented set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-05
+    pillar: INJECT-L
+    name: Search-index isolation
+    cwe: [CWE-863]
+    root_cause: No mandatory tenant filter in search queries
+    failure: Query retrieves records outside the permitted index or tenant
+    evidence_mode: Search response returns records outside the caller's tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+    relationships: [AUTHZ]
+
+  - id: INJECT-L-06
+    pillar: INJECT-L
+    name: Query-script isolation
+    cwe: [CWE-95]
+    root_cause: Caller supplies painless / groovy / server-side script
+    failure: Search or graph engine evaluates inappropriate executable scripts
+    evidence_mode: Caller-supplied script runs on search / graph engine
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-07
+    pillar: INJECT-L
+    name: Filter-policy preservation
+    cwe: [CWE-943, CWE-863]
+    root_cause: User can OR away mandatory ACL filter
+    failure: User-controlled queries interfere with mandatory application filters
+    evidence_mode: Caller-supplied clause overrides mandatory ACL filter
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  - id: INJECT-L-08
+    pillar: INJECT-L
+    name: Query-budget enforcement
+    cwe: [CWE-770]
+    root_cause: No cost limit on search / traversal
+    failure: Excessively complex search or graph operations consume uncontrolled resources
+    evidence_mode: Crafted search / traversal consumes disproportionate engine resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-l
+
+  # ───────────── INJECT-M : Header, delimiter and protocol injection ─────────────
+
+  - id: INJECT-M-01
+    pillar: INJECT-M
+    name: HTTP header integrity
+    cwe: [CWE-113]
+    root_cause: CRLF in user value splits HTTP header
+    failure: Untrusted values alter HTTP header structure
+    evidence_mode: CRLF in user input splits outbound / response header
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+    uses_capability: [caido]
+    maps_to_hypothesis: [crlf-injection]
+
+  - id: INJECT-M-02
+    pillar: INJECT-M
+    name: HTTP response boundaries
+    cwe: [CWE-113]
+    root_cause: Response-splitting via doubled CRLF
+    failure: Application produces unintended response-message structure
+    evidence_mode: Doubled CRLF ends response and starts attacker-controlled message
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-03
+    pillar: INJECT-M
+    name: General CRLF handling
+    cwe: [CWE-93]
+    root_cause: Protocol record with CRLF separator accepts raw input
+    failure: Untrusted data changes delimiter-sensitive records
+    evidence_mode: Protocol record accepts CRLF characters in user data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-04
+    pillar: INJECT-M
+    name: Email-header integrity
+    cwe: [CWE-93]
+    root_cause: MAIL FROM / To / Subject fields accept CRLF
+    failure: User-provided data alters intended message headers
+    evidence_mode: Email header accepts CRLF; additional header injected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-05
+    pillar: INJECT-M
+    name: Log-record integrity
+    cwe: [CWE-117]
+    root_cause: Log record delimiters not neutralized
+    failure: Untrusted input creates misleading or additional log records
+    evidence_mode: Log-record delimiter in user input forges or hides records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-06
+    pillar: INJECT-M
+    name: Structured message construction
+    cwe: [CWE-74]
+    root_cause: Application-specific delimiter accepted raw
+    failure: Data alters application-specific protocol delimiters
+    evidence_mode: Application-specific delimiter accepted raw in user data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-07
+    pillar: INJECT-M
+    name: Multipart-message integrity
+    cwe: [CWE-74, CWE-436]
+    root_cause: Multipart boundary derivable from user value
+    failure: Input changes intended multipart representation
+    evidence_mode: Multipart boundary derivable from user value or collides with it
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+
+  - id: INJECT-M-08
+    pillar: INJECT-M
+    name: Intermediary interpretation
+    cwe: [CWE-444, CWE-436]
+    root_cause: Proxy and origin disagree about Content-Length / Transfer-Encoding
+    failure: Protocol components disagree about message boundaries
+    evidence_mode: Front-end and back-end disagree about request boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-m
+    relationships: [HTTP]
+
+  # ───────────── INJECT-N : Format-string and output interpretation ─────────────
+
+  - id: INJECT-N-01
+    pillar: INJECT-N
+    name: Native format-string integrity
+    cwe: [CWE-134]
+    root_cause: printf-family receives user string as format argument
+    failure: External input controls formatting directives
+    evidence_mode: printf-family receives user string as the format argument
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-02
+    pillar: INJECT-N
+    name: Formatting-argument consistency
+    cwe: [CWE-686]
+    root_cause: Format specifiers mismatch provided argument types
+    failure: Formatter receives inappropriate or incompatible arguments
+    evidence_mode: Format specifiers mismatch provided argument types
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-03
+    pillar: INJECT-N
+    name: Structured output serialization
+    cwe: [CWE-116]
+    root_cause: Serializer emits unescaped delimiters
+    failure: Data alters the intended serialized output grammar
+    evidence_mode: Serializer emits unescaped delimiter characters from user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-04
+    pillar: INJECT-N
+    name: CSV and spreadsheet interpretation
+    cwe: [CWE-1236]
+    root_cause: Cell starting with = + - @ interpreted as formula
+    failure: Untrusted cell values become spreadsheet formulas
+    evidence_mode: Exported cell value interpreted as formula by spreadsheet application
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+    maps_to_hypothesis: [csv-formula-injection]
+
+  - id: INJECT-N-05
+    pillar: INJECT-N
+    name: Terminal-output integrity
+    cwe: [CWE-150]
+    root_cause: ANSI escapes passed through to terminal
+    failure: Untrusted control sequences alter terminal behavior
+    evidence_mode: ANSI escapes passed through to terminal from user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-06
+    pillar: INJECT-N
+    name: Logging-format integrity
+    cwe: [CWE-117, CWE-134]
+    root_cause: Logger uses user string as format pattern
+    failure: Untrusted input influences formatting or record interpretation
+    evidence_mode: Logger uses user string as format pattern
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-07
+    pillar: INJECT-N
+    name: Configuration serialization
+    cwe: [CWE-116, CWE-74]
+    root_cause: Written config structure can be reshaped by user value
+    failure: Values modify the intended configuration structure
+    evidence_mode: User value reshapes written configuration structure on next read
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  - id: INJECT-N-08
+    pillar: INJECT-N
+    name: Output-context consistency
+    cwe: [CWE-74]
+    root_cause: Export file interpreted differently at destination
+    failure: Exported data becomes active instructions in a downstream application
+    evidence_mode: Exported file interpreted as active content by downstream consumer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-n
+
+  # ───────────── INJECT-O : Second-order and asynchronous injection ─────────────
+
+  - id: INJECT-O-01
+    pillar: INJECT-O
+    name: Stored-query construction
+    cwe: [CWE-89, CWE-943]
+    root_cause: Stored user value later concatenated into SQL / NoSQL query
+    failure: Previously persisted data enters unsafe query generation
+    evidence_mode: Stored value later concatenated into SQL / NoSQL query
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+    maps_to_hypothesis: [sqli-second-order]
+
+  - id: INJECT-O-02
+    pillar: INJECT-O
+    name: Stored-template processing
+    cwe: [CWE-1336]
+    root_cause: Persisted field later rendered as template
+    failure: Persisted application values become template instructions
+    evidence_mode: Persisted field later rendered as template
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-03
+    pillar: INJECT-O
+    name: Background command construction
+    cwe: [CWE-78, CWE-88]
+    root_cause: Queued record used to build shell command
+    failure: Queued data influences unsafe process invocation
+    evidence_mode: Queued record builds a shell command in a background worker
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-04
+    pillar: INJECT-O
+    name: Import-pipeline integrity
+    cwe: [CWE-74]
+    root_cause: Imported record flows into downstream interpreter
+    failure: Imported records become downstream interpreter instructions
+    evidence_mode: Imported record flows into a downstream interpreter
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-05
+    pillar: INJECT-O
+    name: Cross-service provenance
+    cwe: [CWE-74]
+    root_cause: Downstream service treats upstream-supplied value as trusted
+    failure: Internal service assumes externally influenced data is trusted
+    evidence_mode: Downstream service treats upstream-supplied value as trusted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-06
+    pillar: INJECT-O
+    name: Multi-stage transformation
+    cwe: [CWE-116, CWE-180]
+    root_cause: Later normalization undoes earlier escaping
+    failure: Later processing invalidates earlier data protections
+    evidence_mode: Later normalization undoes earlier escaping
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-07
+    pillar: INJECT-O
+    name: Administrative processing
+    cwe: [CWE-74]
+    root_cause: Stored user value rendered unsafely in admin / support UI
+    failure: Stored records receive unsafe interpretation in management workflows
+    evidence_mode: Stored value rendered unsafely in admin / support UI
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  - id: INJECT-O-08
+    pillar: INJECT-O
+    name: Scheduled execution
+    cwe: [CWE-94, CWE-74]
+    root_cause: Persisted configuration evaluated at scheduled run
+    failure: Persisted configuration acquires unintended executable semantics during processing
+    evidence_mode: Persisted config evaluated at scheduled run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-o
+
+  # ───────────── INJECT-P : Interpreter isolation and security controls ─────────────
+
+  - id: INJECT-P-01
+    pillar: INJECT-P
+    name: Interpreter privilege restrictions
+    cwe: [CWE-250]
+    root_cause: Interpreter identity holds authority beyond needs
+    failure: Interpreter runs with unnecessary permissions
+    evidence_mode: Interpreter identity holds authority beyond its documented needs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+  - id: INJECT-P-02
+    pillar: INJECT-P
+    name: Filesystem isolation
+    cwe: [CWE-653]
+    root_cause: Interpreter has fs read / write beyond processing dirs
+    failure: Interpreter accesses files outside intended processing boundaries
+    evidence_mode: Interpreter has fs read / write beyond documented processing dirs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+  - id: INJECT-P-03
+    pillar: INJECT-P
+    name: Network isolation
+    cwe: [CWE-653, CWE-918]
+    root_cause: Interpreter workload has outbound net access
+    failure: Interpreter performs unauthorized network access
+    evidence_mode: Interpreter workload initiates outbound network calls outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+    relationships: [FETCH]
+
+  - id: INJECT-P-04
+    pillar: INJECT-P
+    name: Capability restrictions
+    cwe: [CWE-250, CWE-693]
+    root_cause: Dangerous builtins / modules reachable in interpreter
+    failure: Interpreter exposes unnecessary built-in or extension capabilities
+    evidence_mode: Dangerous builtin / module reachable in interpreter context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+  - id: INJECT-P-05
+    pillar: INJECT-P
+    name: Resource budgets
+    cwe: [CWE-770]
+    root_cause: No cpu / memory / wall-time budget on interpreter
+    failure: Untrusted workloads consume uncontrolled resources
+    evidence_mode: No cpu / memory / wall-time budget on untrusted interpreter workload
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+  - id: INJECT-P-06
+    pillar: INJECT-P
+    name: Dependency integrity
+    cwe: [CWE-1104]
+    root_cause: Interpreter / parser dependency carries known advisory
+    failure: Interpreter or processing library contains applicable security weaknesses
+    evidence_mode: Interpreter or parser dependency carries a known applicable advisory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+    relationships: [SUPPLY, CVE]
+
+  - id: INJECT-P-07
+    pillar: INJECT-P
+    name: Error and diagnostic protection
+    cwe: [CWE-209]
+    root_cause: Interpreter error returns stack / query / secret
+    failure: Interpreter errors expose protected information
+    evidence_mode: Interpreter error response reveals stack / query / secret
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+  - id: INJECT-P-08
+    pillar: INJECT-P
+    name: Security regression coverage
+    cwe: [CWE-1104]
+    root_cause: No regression test for the interpreter guarantee
+    failure: Changes invalidate previously established interpreter guarantees
+    evidence_mode: Interpreter guarantee lacks regression coverage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#inject-p
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [INJECT-A, AUTH]
+  - [INJECT-A, AUTHZ]
+  - [INJECT-A, DATA]
+  - [INJECT-B, API]
+  - [INJECT-B, AUTHZ]
+  - [INJECT-C, DATA]
+  - [INJECT-D, FILE]
+  - [INJECT-D, CONFIG]
+  - [INJECT-E, PARSER]
+  - [INJECT-F, XSS]
+  - [INJECT-F, FILE]
+  - [INJECT-F, DATA]
+  - [INJECT-G, LOGIC]
+  - [INJECT-G, AUTHZ]
+  - [INJECT-H, IAM]
+  - [INJECT-H, AUTH]
+  - [INJECT-I, FETCH]
+  - [INJECT-I, IAM]
+  - [INJECT-J, SUPPLY]
+  - [INJECT-K, XSS]
+  - [INJECT-K, CONFIG]
+  - [INJECT-L, AUTHZ]
+  - [INJECT-L, ABUSE]
+  - [INJECT-M, HTTP]
+  - [INJECT-M, CACHE]
+  - [INJECT-M, SECRETS]
+  - [INJECT-N, BINARY]
+  - [INJECT-N, FILE]
+  - [INJECT-O, CONCUR]
+  - [INJECT-O, INTEG]
+  - [INJECT-P, CLOUD]

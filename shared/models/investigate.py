@@ -82,6 +82,11 @@ class InvestigationPlan(SQLModel, table=True):
     host: str = Field(max_length=MAX_HOST)
     reason: str | None = Field(default=None, max_length=MAX_PLAN_REASON_CHARS)
 
+    # ticket 19b — capability rerun support on binary/APK findings.
+    # NULL for REPLAY/CHECK plans; REQUIRED when kind=CAPABILITY_RERUN.
+    capability_name: str | None = Field(default=None, max_length=120)
+    comparison_sha256: str | None = Field(default=None, max_length=64)
+
     state: str = Field(default=PlanState.PROPOSED.value, max_length=16)
     refusal_reason: str | None = Field(default=None, max_length=24)
     request_count: int | None = Field(default=None)

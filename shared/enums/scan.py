@@ -97,6 +97,7 @@ class AssetKind(Enum):
     ENDPOINTS = "endpoints"
     VULNERABILITIES = "vulnerabilities"
     SECRETS = "secrets"
+    ARTIFACTS = "artifacts"
 
 
 class StageRole(Enum):

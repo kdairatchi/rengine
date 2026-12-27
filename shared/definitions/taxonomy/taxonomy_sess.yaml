@@ -1,0 +1,1175 @@
+# Ars0n Custom Research — SESS Taxonomy (Session, cookie and token security)
+#
+# 112 numbered requirements across 14 architectural pillars (SESS-A..SESS-N).
+# Same shape as taxonomy_auth / taxonomy_authz — index only; actions live in
+# hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP ASVS 5.0 V7 (sessions) + V9 (self-contained tokens),
+# OWASP Session Management Cheat Sheet, OWASP WSTG Session Management,
+# RFC 8725 (JWT BCP), RFC 9700 (OAuth BCP), RFC 9449 (DPoP), RFC 7009
+# (revocation), RFC 7662 (introspection), RFC 8705 (mTLS-bound tokens),
+# NIST SP 800-63B-4, PortSwigger JWT Academy, MITRE CWE 5.0.
+#
+# CWE 5.0 note:
+#   MITRE deprecated CWE-613 (Insufficient Session Expiration) in Oct 2026.
+#   Prefer the precise replacements below — pick by root cause, do NOT
+#   bulk-replace. Historical reports may still cite CWE-613 as an alias.
+#     CWE-1462  Improper Session Management
+#     CWE-1463  Insufficient Session Timeout Value
+#     CWE-1464  Improper Session Invalidation
+#     CWE-1465  Improper Session Invalidation after User Logout
+#     CWE-1466  Improper Session Invalidation after Authentication Credential Change
+
+version: 1
+family: SESS
+family_name: Session, cookie and token security
+source_authorities:
+  - OWASP ASVS 5.0 V7 (sessions)
+  - OWASP ASVS 5.0 V9 (self-contained tokens)
+  - OWASP Session Management Cheat Sheet
+  - OWASP WSTG Session Management
+  - RFC 8725 (JWT BCP)
+  - RFC 9700 (OAuth Security BCP)
+  - RFC 9449 (DPoP)
+  - RFC 7009 (Token Revocation)
+  - RFC 8705 (Mutual-TLS-bound tokens)
+  - NIST SP 800-63B-4
+  - MITRE CWE 5.0
+
+pillars:
+  - id: SESS-A
+    name: Session generation and issuance
+    objective: Generate unpredictable session credentials and associate them with the correct authenticated identity.
+  - id: SESS-B
+    name: Cookie security
+    objective: Ensure browser-managed session credentials have appropriate confidentiality, integrity and scope restrictions.
+  - id: SESS-C
+    name: Credential transport and storage
+    objective: Prevent session credentials from being unintentionally disclosed while stored, transmitted or processed.
+  - id: SESS-D
+    name: Session fixation and transitions
+    objective: Ensure a change in authentication state cannot improperly preserve or transfer session authority.
+  - id: SESS-E
+    name: Token cryptographic integrity
+    objective: Ensure self-contained session credentials are authenticated cryptographically before their contents are trusted.
+  - id: SESS-F
+    name: Token claims and semantic validation
+    objective: Ensure a cryptographically authentic token is valid for the application, identity and purpose consuming it.
+  - id: SESS-G
+    name: Expiration and inactivity
+    objective: Ensure sessions cannot remain authenticated beyond their permitted lifetime.
+  - id: SESS-H
+    name: Refresh-token lifecycle
+    objective: Maintain authenticated access without allowing refresh credentials to persist or expand authority beyond their intended policy.
+  - id: SESS-I
+    name: Logout and revocation
+    objective: Ensure session termination removes the authority that the application intends to revoke.
+  - id: SESS-J
+    name: Session binding and replay resistance
+    objective: Ensure credentials cannot be used outside applicable identity, client or cryptographic binding restrictions.
+  - id: SESS-K
+    name: Concurrent sessions and trusted devices
+    objective: Ensure multiple sessions, remembered devices and session-management features maintain independent and accurate authority.
+  - id: SESS-L
+    name: Federation and cross-application sessions
+    objective: Maintain correct authentication state between identity providers, relying parties and connected applications.
+  - id: SESS-M
+    name: Distributed session infrastructure
+    objective: Maintain correct session decisions across gateways, caches, replicas, microservices and persistent connections.
+  - id: SESS-N
+    name: Monitoring and session-abuse controls
+    objective: Ensure abnormal session behaviour, credential exposure and security-relevant events receive appropriate prevention, monitoring and response.
+
+requirements:
+
+  # ───────────── SESS-A : Generation and issuance ─────────────
+
+  - id: SESS-A-01
+    pillar: SESS-A
+    name: Secure randomness
+    cwe: [CWE-338]
+    root_cause: Non-cryptographic PRNG for session identifiers
+    failure: Predictable session identifier generation
+    evidence_mode: Reproducible predictability of generated IDs in a controlled fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+    relationships: [CRYPTO, SECRETS]
+
+  - id: SESS-A-02
+    pillar: SESS-A
+    name: Session entropy
+    cwe: [CWE-331]
+    root_cause: Insufficient effective randomness
+    failure: Effective search space smaller than intended
+    evidence_mode: Entropy analysis of the generator plus a bounded sample
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+
+  - id: SESS-A-03
+    pillar: SESS-A
+    name: Session uniqueness
+    cwe: [CWE-340]
+    root_cause: Issuance can produce colliding identifiers
+    failure: Credential collisions cause incorrect associations
+    evidence_mode: Two concurrent sessions hold the same identifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+
+  - id: SESS-A-04
+    pillar: SESS-A
+    name: Dynamic issuance
+    cwe: [CWE-1462]
+    root_cause: Static or environment-derived credentials substitute for per-session issuance
+    failure: Static credentials substitute for dynamically generated sessions
+    evidence_mode: Same credential appears across independent issuances
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+
+  - id: SESS-A-05
+    pillar: SESS-A
+    name: Server-generated identifiers
+    cwe: [CWE-384]
+    root_cause: Server accepts caller-supplied session identifier
+    failure: Untrusted client controls session establishment
+    evidence_mode: Client-supplied session id becomes the server-side session key
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+
+  - id: SESS-A-06
+    pillar: SESS-A
+    name: Identity association
+    cwe: [CWE-287]
+    root_cause: Issuance binds the new session to the wrong account
+    failure: Session references an incorrect identity
+    evidence_mode: Owned-account A signs in and gets a session bound to B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+    relationships: [AUTH-B]
+
+  - id: SESS-A-07
+    pillar: SESS-A
+    name: Assurance association
+    cwe: [CWE-287]
+    root_cause: Session metadata records a higher assurance than was actually completed
+    failure: Session receives an incorrect authentication assurance level
+    evidence_mode: Post-password / pre-MFA session carries amr/acr claim equal to post-MFA
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+    relationships: [AUTH-F]
+
+  - id: SESS-A-08
+    pillar: SESS-A
+    name: Session metadata protection
+    cwe: [CWE-200]
+    root_cause: Session credential embeds sensitive identity material
+    failure: Session credential contains unnecessary sensitive information
+    evidence_mode: Decoded session carries PII, keys or other restricted data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-a
+
+  # ───────────── SESS-B : Cookie security ─────────────
+
+  - id: SESS-B-01
+    pillar: SESS-B
+    name: Secure attribute
+    cwe: [CWE-614]
+    root_cause: Session cookie issued without the Secure flag
+    failure: Sensitive cookie may be transmitted over an insecure connection
+    evidence_mode: Set-Cookie for a session cookie lacks Secure on an HTTPS origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  - id: SESS-B-02
+    pillar: SESS-B
+    name: HttpOnly attribute
+    cwe: [CWE-1004]
+    root_cause: Session cookie accessible from scripts
+    failure: Sensitive cookie is unnecessarily accessible to JavaScript
+    evidence_mode: document.cookie reads the session cookie in a controlled page
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+    note: HttpOnly does not prevent all XSS consequences; chain-only reportable on its own.
+
+  - id: SESS-B-03
+    pillar: SESS-B
+    name: SameSite policy
+    cwe: [CWE-1275]
+    root_cause: Cross-site cookie delivery violates the application's security requirements
+    failure: Cookie cross-site behaviour contradicts documented policy
+    evidence_mode: Cookie appears on a cross-site request where the documented policy forbids it
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  - id: SESS-B-04
+    pillar: SESS-B
+    name: Domain isolation
+    cwe: [CWE-565, CWE-200]
+    root_cause: Cookie Domain attribute over-broadens the eligible hosts
+    failure: Cookie scope exposes credentials to unintended hosts
+    evidence_mode: Session cookie sent to a sibling or child host that should not receive it
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  - id: SESS-B-05
+    pillar: SESS-B
+    name: Path restrictions
+    cwe: [CWE-200]
+    root_cause: Cookie Path attribute broader than required
+    failure: Cookie delivery scope is unnecessarily broad
+    evidence_mode: Cookie delivered to a path that the documented policy excludes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+    note: Cookie path is not a comprehensive security boundary; prefer sub-origin isolation.
+
+  - id: SESS-B-06
+    pillar: SESS-B
+    name: Cookie-prefix enforcement
+    cwe: [CWE-1462]
+    root_cause: Server does not enforce __Host- or __Secure- prefix semantics
+    failure: Expected cookie-origin restrictions are not maintained
+    evidence_mode: Server accepts a __Host- cookie with Domain attribute or over HTTP
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  - id: SESS-B-07
+    pillar: SESS-B
+    name: Cookie integrity
+    cwe: [CWE-565]
+    root_cause: Security-sensitive cookie state has no integrity protection
+    failure: Application trusts externally modifiable security-sensitive cookie state
+    evidence_mode: Client-side edit of a cookie value produces a server-side privilege change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  - id: SESS-B-08
+    pillar: SESS-B
+    name: Cookie lifecycle
+    cwe: [CWE-1464]
+    root_cause: Cookie expiration or delete contradicts server-side session policy
+    failure: Cookie persistence and deletion disagree with session policy
+    evidence_mode: Set-Cookie clears the cookie but the server session remains valid
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-b
+
+  # ───────────── SESS-C : Transport and storage ─────────────
+
+  - id: SESS-C-01
+    pillar: SESS-C
+    name: Transport confidentiality
+    cwe: [CWE-319]
+    root_cause: Session credential transmitted over an unprotected channel
+    failure: Credential transmitted without appropriate encryption
+    evidence_mode: Captured plaintext session credential on the network
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-02
+    pillar: SESS-C
+    name: URL exposure
+    cwe: [CWE-598, CWE-200]
+    root_cause: Session material embedded in query string or path
+    failure: Sensitive session material appears in URLs
+    evidence_mode: Session or token value observable in referer/log/history
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-03
+    pillar: SESS-C
+    name: Browser storage security
+    cwe: [CWE-922]
+    root_cause: Credential persisted in localStorage or indexedDB without protection
+    failure: Sensitive credentials stored without adequate protection
+    evidence_mode: Credential readable by any script origin on the page
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-04
+    pillar: SESS-C
+    name: Mobile secure storage
+    cwe: [CWE-922]
+    root_cause: Mobile app stores credentials outside the platform keystore
+    failure: Mobile application inadequately protects persistent credentials
+    evidence_mode: Credential readable from app sandbox or backup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-05
+    pillar: SESS-C
+    name: Server-side storage
+    cwe: [CWE-312, CWE-522]
+    root_cause: Session secrets or raw tokens stored unprotected at rest
+    failure: Session secrets lack appropriate protection at rest
+    evidence_mode: DB row or on-disk fixture contains raw session material
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-06
+    pillar: SESS-C
+    name: Log and telemetry redaction
+    cwe: [CWE-532]
+    root_cause: Authorization / Cookie headers logged verbatim
+    failure: Session credentials appear in logs or monitoring systems
+    evidence_mode: Logged request record contains a usable session credential
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+    relationships: [SECRETS]
+
+  - id: SESS-C-07
+    pillar: SESS-C
+    name: Referrer confidentiality
+    cwe: [CWE-200]
+    root_cause: Missing or permissive Referrer-Policy exposes credential-bearing URLs
+    failure: Navigation exposes sensitive credential material
+    evidence_mode: Credential-bearing URL leaks to a third-party host via Referer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+
+  - id: SESS-C-08
+    pillar: SESS-C
+    name: Response cache controls
+    cwe: [CWE-524]
+    root_cause: Credential-bearing response marked cacheable
+    failure: Credential-bearing responses are improperly retained
+    evidence_mode: Proxy or browser cache returns a cached credential-bearing response to another party
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-c
+    relationships: [CACHE]
+
+  # ───────────── SESS-D : Fixation and transitions ─────────────
+
+  - id: SESS-D-01
+    pillar: SESS-D
+    name: Login session renewal
+    cwe: [CWE-384]
+    root_cause: Pre-auth session id retained across the authentication boundary
+    failure: Pre-authentication identifier is improperly retained
+    evidence_mode: Attacker-planted pre-auth session id remains valid as an authenticated session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+    maps_to_hypothesis: [session-fixation]
+
+  - id: SESS-D-02
+    pillar: SESS-D
+    name: MFA session transition
+    cwe: [CWE-287, CWE-384]
+    root_cause: Pre-MFA token promoted without rotation on MFA success
+    failure: Pending session receives inappropriate authenticated authority
+    evidence_mode: Pre-MFA cookie unchanged through MFA completion, reaches post-MFA resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+    relationships: [AUTH-F]
+
+  - id: SESS-D-03
+    pillar: SESS-D
+    name: Privilege elevation
+    cwe: [CWE-384, CWE-269]
+    root_cause: Elevation does not isolate the elevated session context
+    failure: Previous session context is not properly separated
+    evidence_mode: Pre-elevation session id performs post-elevation operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+
+  - id: SESS-D-04
+    pillar: SESS-D
+    name: Account switching
+    cwe: [CWE-287]
+    root_cause: Account switch mutates identity without rotating the credential
+    failure: Session becomes associated with the wrong identity
+    evidence_mode: Same session id switches identities without a new credential
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+
+  - id: SESS-D-05
+    pillar: SESS-D
+    name: Anonymous-state migration
+    cwe: [CWE-384]
+    root_cause: Pre-login UI state copied into authenticated session scope
+    failure: Untrusted pre-login state affects authenticated security state
+    evidence_mode: Attacker-controlled pre-login record influences a post-login decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+
+  - id: SESS-D-06
+    pillar: SESS-D
+    name: Session credential replacement
+    cwe: [CWE-1464]
+    root_cause: Replaced credential not invalidated server-side
+    failure: Superseded credential remains improperly usable
+    evidence_mode: Old session id accepted after the rotate operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+
+  - id: SESS-D-07
+    pillar: SESS-D
+    name: Authentication-context separation
+    cwe: [CWE-287]
+    root_cause: Same session covers multiple assurance levels
+    failure: Application conflates sessions with different assurance levels
+    evidence_mode: Low-assurance session reaches a resource that requires a step-up
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+
+  - id: SESS-D-08
+    pillar: SESS-D
+    name: Transition atomicity
+    cwe: [CWE-362]
+    root_cause: Concurrent transitions interleave session state
+    failure: Concurrent state changes produce inconsistent session authority
+    evidence_mode: Parallel login/logout/elevation observable mid-transition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-d
+    relationships: [CONCUR]
+
+  # ───────────── SESS-E : Token cryptographic integrity ─────────────
+
+  - id: SESS-E-01
+    pillar: SESS-E
+    name: Signature enforcement
+    cwe: [CWE-347]
+    root_cause: Token accepted with missing or unverified signature
+    failure: Token accepted without proper cryptographic verification
+    evidence_mode: alg=none or stripped-signature token accepted by the verifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+    maps_to_hypothesis: [jwt-algo-confusion]
+
+  - id: SESS-E-02
+    pillar: SESS-E
+    name: Algorithm policy
+    cwe: [CWE-327, CWE-347]
+    root_cause: Verifier accepts algorithms outside documented policy
+    failure: Verification accepts algorithms outside trusted policy
+    evidence_mode: HS256 token verified using an RSA public key accepted as symmetric secret
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+    maps_to_hypothesis: [jwt-algo-confusion]
+
+  - id: SESS-E-03
+    pillar: SESS-E
+    name: Signing-key strength
+    cwe: [CWE-326]
+    root_cause: Weak key material
+    failure: Cryptographic signing material lacks adequate strength
+    evidence_mode: Short HMAC secret or small RSA/EC key observed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+
+  - id: SESS-E-04
+    pillar: SESS-E
+    name: Key confidentiality
+    cwe: [CWE-321, CWE-522]
+    root_cause: Signing key present in a repository or client bundle
+    failure: Signing or encryption material is inadequately protected
+    evidence_mode: Signing key recovered from public repo, CDN asset, mobile APK or trace
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+    relationships: [SECRETS]
+
+  - id: SESS-E-05
+    pillar: SESS-E
+    name: Key-source trust
+    cwe: [CWE-345, CWE-347]
+    root_cause: JWKS URI or kid lookup resolves through attacker-controlled input
+    failure: Verification uses an untrusted key source
+    evidence_mode: Attacker-supplied jku/kid produces a verified token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+
+  - id: SESS-E-06
+    pillar: SESS-E
+    name: Key-selection integrity
+    cwe: [CWE-347]
+    root_cause: kid header controls key selection without integrity guarantee
+    failure: Token verification selects incorrect cryptographic material
+    evidence_mode: Crafted kid points to an unintended key that passes verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+
+  - id: SESS-E-07
+    pillar: SESS-E
+    name: Token parser consistency
+    cwe: [CWE-436]
+    root_cause: Two libraries parse the same token structure differently
+    failure: Different components interpret security-sensitive token structures differently
+    evidence_mode: Gateway + service decode different claim values for the same token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+    relationships: [PARSER]
+
+  - id: SESS-E-08
+    pillar: SESS-E
+    name: Encryption and integrity
+    cwe: [CWE-345, CWE-327]
+    root_cause: JWE accepts a mode without authenticated encryption
+    failure: Encrypted token lacks appropriate authenticity or confidentiality guarantees
+    evidence_mode: Tampered JWE accepted or private claim recoverable without decryption key
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-e
+
+  # ───────────── SESS-F : Token claims ─────────────
+
+  - id: SESS-F-01
+    pillar: SESS-F
+    name: Issuer validation
+    cwe: [CWE-345]
+    root_cause: iss claim not enforced against trusted issuers
+    failure: Token originates from an issuer outside trusted policy
+    evidence_mode: Token from attacker-controlled IdP accepted by the relying party
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+    relationships: [IAM]
+
+  - id: SESS-F-02
+    pillar: SESS-F
+    name: Audience validation
+    cwe: [CWE-287, CWE-863]
+    root_cause: aud claim not checked
+    failure: Token accepted by an unintended recipient
+    evidence_mode: Token issued for service A verifies on service B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+    maps_to_hypothesis: [jwt-audience-confusion]
+
+  - id: SESS-F-03
+    pillar: SESS-F
+    name: Subject association
+    cwe: [CWE-287]
+    root_cause: sub not reconciled with application identity context
+    failure: Token identity does not match application identity context
+    evidence_mode: Token sub differs from the acting identity post-mapping
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+
+  - id: SESS-F-04
+    pillar: SESS-F
+    name: Expiration claim
+    cwe: [CWE-1463, CWE-1464]
+    root_cause: exp claim not enforced or compared with insufficient tolerance
+    failure: Required token validity restrictions are not enforced
+    evidence_mode: Token verified past its own exp value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+
+  - id: SESS-F-05
+    pillar: SESS-F
+    name: Not-before validation
+    cwe: [CWE-287]
+    root_cause: nbf claim ignored
+    failure: Token accepted outside its permitted validity period
+    evidence_mode: Token accepted before its nbf
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+
+  - id: SESS-F-06
+    pillar: SESS-F
+    name: Token-purpose separation
+    cwe: [CWE-287]
+    root_cause: ID token accepted where access token is required (or vice versa)
+    failure: Credential used for an unintended protocol or application purpose
+    evidence_mode: ID token accepted by a resource server as an access token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+
+  - id: SESS-F-07
+    pillar: SESS-F
+    name: Scope enforcement
+    cwe: [CWE-863]
+    root_cause: scope claim not checked against the operation
+    failure: Token-associated authority exceeds its valid scope
+    evidence_mode: scope=read token performs a write
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+    maps_to_hypothesis: [oauth-scope-enforcement]
+
+  - id: SESS-F-08
+    pillar: SESS-F
+    name: Authentication assurance
+    cwe: [CWE-287]
+    root_cause: acr/amr claims ignored
+    failure: Application incorrectly interprets authentication-strength claims
+    evidence_mode: Weak-authn token accepted at an operation requiring strong authn
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-f
+
+  # ───────────── SESS-G : Expiration and inactivity ─────────────
+
+  - id: SESS-G-01
+    pillar: SESS-G
+    name: Absolute timeout
+    cwe: [CWE-1463]
+    root_cause: No absolute lifetime enforced
+    failure: Overall session lifetime is insufficiently constrained
+    evidence_mode: Session valid past documented absolute lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-02
+    pillar: SESS-G
+    name: Inactivity timeout
+    cwe: [CWE-1463, CWE-1464]
+    root_cause: Idle policy not enforced server-side
+    failure: Inactive session remains authorized beyond policy
+    evidence_mode: Idle session beyond policy still authorizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-03
+    pillar: SESS-G
+    name: Server-side expiration
+    cwe: [CWE-602, CWE-1464]
+    root_cause: Server trusts client-side expiration
+    failure: Application relies on client expiration rather than trusted enforcement
+    evidence_mode: Cookie removed in browser but server session still authorizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-04
+    pillar: SESS-G
+    name: Renewal boundaries
+    cwe: [CWE-1463]
+    root_cause: Unlimited renewal extends session beyond authn lifetime
+    failure: Session renewal exceeds intended authentication lifetime
+    evidence_mode: Chained renewals produce session valid past the authentication's own lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-05
+    pillar: SESS-G
+    name: Clock consistency
+    cwe: [CWE-1464]
+    root_cause: Independent services use disagreeing clocks
+    failure: Time discrepancies produce incorrect expiration decisions
+    evidence_mode: Service A rejects while service B accepts the same token simultaneously
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-06
+    pillar: SESS-G
+    name: Clock-skew tolerance
+    cwe: [CWE-1463]
+    root_cause: Verifier allows hours of skew
+    failure: Excessive tolerance extends validity beyond intended policy
+    evidence_mode: Expired token accepted well beyond documented tolerance
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  - id: SESS-G-07
+    pillar: SESS-G
+    name: Reauthentication freshness
+    cwe: [CWE-287, CWE-1463]
+    root_cause: Sensitive op accepts an arbitrarily old auth_time
+    failure: Sensitive operations rely on insufficiently recent authentication
+    evidence_mode: Protected mutation completes with a very old auth_time
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+    relationships: [AUTH-H]
+
+  - id: SESS-G-08
+    pillar: SESS-G
+    name: Expired-state cleanup
+    cwe: [CWE-1464]
+    root_cause: Expiry marked but record remains in validation path
+    failure: Expired session remains usable because invalidation is incomplete
+    evidence_mode: Session past exp still passes the authorize path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-g
+
+  # ───────────── SESS-H : Refresh-token lifecycle ─────────────
+
+  - id: SESS-H-01
+    pillar: SESS-H
+    name: Refresh-token issuance
+    cwe: [CWE-287]
+    root_cause: Refresh issued without the required grant preconditions
+    failure: Refresh credentials are issued without appropriate grant conditions
+    evidence_mode: Public client issued refresh without PKCE or confidential binding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-02
+    pillar: SESS-H
+    name: Client association
+    cwe: [CWE-287]
+    root_cause: Refresh accepted on a different client_id than it was issued to
+    failure: Refresh credential is accepted outside its intended client context
+    evidence_mode: Refresh issued for client A succeeds when presented by client B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-03
+    pillar: SESS-H
+    name: Refresh rotation
+    cwe: [CWE-1462]
+    root_cause: Documented rotation policy not enforced
+    failure: Required rotation policy is not enforced
+    evidence_mode: Same refresh accepted twice when policy requires rotation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-04
+    pillar: SESS-H
+    name: Refresh replay detection
+    cwe: [CWE-294]
+    root_cause: Replay of a superseded refresh not caught
+    failure: Superseded credential is not handled according to replay policy
+    evidence_mode: Replaying the previous refresh after rotation still succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+    maps_to_hypothesis: [refresh-replay]
+
+  - id: SESS-H-05
+    pillar: SESS-H
+    name: Token-family invalidation
+    cwe: [CWE-1464]
+    root_cause: Replay detection does not invalidate the whole family
+    failure: Compromised or revoked token family remains improperly active
+    evidence_mode: After detected replay, a sibling refresh still issues access tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-06
+    pillar: SESS-H
+    name: Refresh expiration
+    cwe: [CWE-1463]
+    root_cause: No absolute expiry on refresh grant
+    failure: Refresh credential persists beyond permitted lifetime
+    evidence_mode: Multi-year-old refresh still produces access tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-07
+    pillar: SESS-H
+    name: Scope preservation
+    cwe: [CWE-863]
+    root_cause: Refresh accepts a wider scope than the original grant
+    failure: Refresh operation grants unauthorized additional permissions
+    evidence_mode: Refresh with scope=admin succeeds when original scope=read
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+
+  - id: SESS-H-08
+    pillar: SESS-H
+    name: Atomic refresh operation
+    cwe: [CWE-362]
+    root_cause: Concurrent refresh produces inconsistent family state
+    failure: Concurrent renewal creates inconsistent credential state
+    evidence_mode: Two parallel refreshes return two valid access tokens from one refresh
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-h
+    relationships: [CONCUR]
+
+  # ───────────── SESS-I : Logout and revocation ─────────────
+
+  - id: SESS-I-01
+    pillar: SESS-I
+    name: User logout
+    cwe: [CWE-1465]
+    root_cause: Server does not invalidate the session on explicit logout
+    failure: Session remains valid after intended logout
+    evidence_mode: Captured session id accepted after logout action
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+    maps_to_hypothesis: [logout-invalidation]
+
+  - id: SESS-I-02
+    pillar: SESS-I
+    name: Logout-all functionality
+    cwe: [CWE-1464]
+    root_cause: Logout-all scope incomplete across devices or channels
+    failure: Requested session-wide termination is incomplete
+    evidence_mode: Sibling device's session still valid after a logout-all
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+
+  - id: SESS-I-03
+    pillar: SESS-I
+    name: Password-change invalidation
+    cwe: [CWE-1466]
+    root_cause: Password reset does not invalidate concurrent sessions when policy requires it
+    failure: Sessions are improperly retained after credential changes
+    evidence_mode: Parallel session remains valid after password reset
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+    note: CWE-1466 replaces deprecated CWE-613 for this root cause.
+
+  - id: SESS-I-04
+    pillar: SESS-I
+    name: Authenticator-change invalidation
+    cwe: [CWE-1464, CWE-1466]
+    root_cause: MFA add/remove/replace leaves existing sessions untouched
+    failure: Authentication state remains inconsistent after factor changes
+    evidence_mode: Sessions remain valid after MFA factor replacement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+
+  - id: SESS-I-05
+    pillar: SESS-I
+    name: Administrative revocation
+    cwe: [CWE-1464]
+    root_cause: Admin-triggered revocation does not propagate
+    failure: Revoked session remains authorized
+    evidence_mode: Captured session id still authorizes after admin revoke
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+
+  - id: SESS-I-06
+    pillar: SESS-I
+    name: Account suspension
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Suspension flag not consulted by the authorize path
+    failure: Suspended identity retains prohibited session authority
+    evidence_mode: Suspended account's session still performs mutations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+
+  - id: SESS-I-07
+    pillar: SESS-I
+    name: Refresh-grant revocation
+    cwe: [CWE-1464]
+    root_cause: Revoked grant still issues access tokens
+    failure: Revoked refresh authority remains valid
+    evidence_mode: Revoked refresh still yields valid access tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+
+  - id: SESS-I-08
+    pillar: SESS-I
+    name: Revocation propagation
+    cwe: [CWE-1464]
+    root_cause: Revocation event does not reach downstream services
+    failure: Relevant services do not observe session invalidation
+    evidence_mode: Downstream service still accepts the revoked session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-i
+    relationships: [AUTHZ-I]
+
+  # ───────────── SESS-J : Binding and replay resistance ─────────────
+
+  - id: SESS-J-01
+    pillar: SESS-J
+    name: Identity binding
+    cwe: [CWE-287]
+    root_cause: Session credential rebinds to a different identity at use
+    failure: Session credential becomes associated with an unintended identity
+    evidence_mode: Request-supplied user_id swap changes the session's effective identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-02
+    pillar: SESS-J
+    name: Client binding
+    cwe: [CWE-287]
+    root_cause: Credential works for any client, not only the one it was issued to
+    failure: Credential violates applicable client-instance restrictions
+    evidence_mode: Token issued to client A succeeds on client B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-03
+    pillar: SESS-J
+    name: Device binding
+    cwe: [CWE-287]
+    root_cause: Required device-security association not enforced at use
+    failure: Required device-security association is not enforced
+    evidence_mode: Token used from an unregistered device accepted contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-04
+    pillar: SESS-J
+    name: Sender-constrained tokens
+    cwe: [CWE-345, CWE-347]
+    root_cause: DPoP or mTLS binding not enforced
+    failure: Token accepted without required cryptographic possession proof
+    evidence_mode: Captured token used without the bound key passes verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-05
+    pillar: SESS-J
+    name: Proof freshness
+    cwe: [CWE-294]
+    root_cause: Stale DPoP proof replayed outside its freshness window
+    failure: Stale authentication proof remains accepted
+    evidence_mode: Proof reused long past its iat still succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-06
+    pillar: SESS-J
+    name: Proof uniqueness
+    cwe: [CWE-294]
+    root_cause: Replay cache absent
+    failure: Duplicate proof is accepted contrary to protocol policy
+    evidence_mode: Same proof jti accepted twice
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-07
+    pillar: SESS-J
+    name: Request binding
+    cwe: [CWE-345]
+    root_cause: DPoP proof not bound to method/URI/body hash
+    failure: Cryptographic proof is not associated with its intended operation
+    evidence_mode: Proof valid for GET /a reused on POST /b
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  - id: SESS-J-08
+    pillar: SESS-J
+    name: Channel binding
+    cwe: [CWE-287, CWE-345]
+    root_cause: mTLS token used off its original TLS channel
+    failure: Required protected-channel association is not enforced
+    evidence_mode: Token bound to cert-A succeeds on a session without cert-A
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-j
+
+  # ───────────── SESS-K : Concurrent and trusted-device ─────────────
+
+  - id: SESS-K-01
+    pillar: SESS-K
+    name: Concurrent-session policy
+    cwe: [CWE-1462]
+    root_cause: Documented maximum concurrent sessions not enforced
+    failure: Active session count violates documented restrictions
+    evidence_mode: More than the documented max are simultaneously authorized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-02
+    pillar: SESS-K
+    name: Session identity separation
+    cwe: [CWE-287]
+    root_cause: Sessions share state through cache or key collisions
+    failure: Different sessions incorrectly share security state
+    evidence_mode: Action in session A becomes observable in session B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-03
+    pillar: SESS-K
+    name: Session-list confidentiality
+    cwe: [CWE-862, CWE-200]
+    root_cause: Session-list endpoint lacks ownership check
+    failure: Session-management data exposes unauthorized information
+    evidence_mode: Owned-A reads B's session list
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+    relationships: [AUTHZ-A]
+
+  - id: SESS-K-04
+    pillar: SESS-K
+    name: Session termination authorization
+    cwe: [CWE-863]
+    root_cause: Revoke endpoint does not verify ownership of the revoked session
+    failure: Identity can terminate sessions outside its authority
+    evidence_mode: Owned-A revokes B's session via id swap
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-05
+    pillar: SESS-K
+    name: Remember-me persistence
+    cwe: [CWE-1463]
+    root_cause: Persistent token lifetime exceeds documented policy
+    failure: Persistent authentication exceeds intended lifetime
+    evidence_mode: Remember-me token valid past documented TTL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-06
+    pillar: SESS-K
+    name: Trusted-device association
+    cwe: [CWE-287]
+    root_cause: Device-trust token binds to the wrong device
+    failure: Remembered-device authority is incorrectly assigned
+    evidence_mode: Trusted-device record resolves to an attacker-controlled device
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-07
+    pillar: SESS-K
+    name: Trusted-device revocation
+    cwe: [CWE-1464]
+    root_cause: Removing a device does not invalidate its trust record
+    failure: Removed device trust remains improperly valid
+    evidence_mode: Removed device still completes a trusted-device flow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  - id: SESS-K-08
+    pillar: SESS-K
+    name: Security-state synchronization
+    cwe: [CWE-1462, CWE-1464]
+    root_cause: Device-state and session-state updates not atomic
+    failure: Device or session state changes are not consistently enforced
+    evidence_mode: Device removal leaves session active and vice versa
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-k
+
+  # ───────────── SESS-L : Federation ─────────────
+
+  - id: SESS-L-01
+    pillar: SESS-L
+    name: Identity-provider session
+    cwe: [CWE-287]
+    root_cause: RP misinterprets IdP's authentication status
+    failure: Application incorrectly interprets identity-provider authentication state
+    evidence_mode: RP treats an unauthenticated IdP response as authenticated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+    relationships: [IAM]
+
+  - id: SESS-L-02
+    pillar: SESS-L
+    name: Relying-party session
+    cwe: [CWE-1462]
+    root_cause: RP does not enforce its own session validity independent of IdP
+    failure: Local session fails to enforce its independent validity requirements
+    evidence_mode: RP session remains valid when IdP session is no longer valid
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-03
+    pillar: SESS-L
+    name: Federated logout
+    cwe: [CWE-1464, CWE-1465]
+    root_cause: Configured logout propagation incomplete
+    failure: Configured logout propagation is incomplete
+    evidence_mode: Single-logout request does not terminate an RP session covered by policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-04
+    pillar: SESS-L
+    name: Reauthentication propagation
+    cwe: [CWE-287]
+    root_cause: RP accepts an IdP assertion older than policy allows
+    failure: Required authentication freshness is not maintained across applications
+    evidence_mode: Protected action completes using a stale IdP auth_time
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-05
+    pillar: SESS-L
+    name: Identity-context association
+    cwe: [CWE-287]
+    root_cause: RP maps the federated sub to the wrong local account
+    failure: Federated session references an incorrect account
+    evidence_mode: Federated login completes as a different local account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-06
+    pillar: SESS-L
+    name: Application isolation
+    cwe: [CWE-863]
+    root_cause: Federation grants shared session scope across unrelated apps
+    failure: Session authority is incorrectly shared between applications
+    evidence_mode: RP-A session elevates to RP-B without re-consent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-07
+    pillar: SESS-L
+    name: Federation event handling
+    cwe: [CWE-1464]
+    root_cause: RP ignores IdP security-event notifications
+    failure: Security-event notifications fail to update affected sessions
+    evidence_mode: Captured session id still authorizes after IdP risk event
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+
+  - id: SESS-L-08
+    pillar: SESS-L
+    name: Federated assurance
+    cwe: [CWE-287]
+    root_cause: RP accepts a lower-assurance assertion for high-assurance op
+    failure: Application incorrectly interprets federated authentication strength
+    evidence_mode: Protected op completes with acr/amr below documented minimum
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-l
+    relationships: [AUTH-H]
+
+  # ───────────── SESS-M : Distributed infrastructure ─────────────
+
+  - id: SESS-M-01
+    pillar: SESS-M
+    name: Session-store consistency
+    cwe: [CWE-1462]
+    root_cause: Replicas hold divergent session records
+    failure: Session replicas contain conflicting security state
+    evidence_mode: Request lands on replica B which reports different session state than A
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+    relationships: [CONCUR]
+
+  - id: SESS-M-02
+    pillar: SESS-M
+    name: Revocation cache consistency
+    cwe: [CWE-1464]
+    root_cause: Downstream validity cache TTL exceeds revocation SLA
+    failure: Cached validity survives beyond permitted revocation conditions
+    evidence_mode: Revoked session still authorizes within the cache TTL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+    relationships: [CACHE]
+
+  - id: SESS-M-03
+    pillar: SESS-M
+    name: Gateway enforcement
+    cwe: [CWE-287]
+    root_cause: Services trust an attacker-supplied identity header
+    failure: Downstream services receive insufficiently verified session context
+    evidence_mode: Request forged with X-Identity header succeeds at backend
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+
+  - id: SESS-M-04
+    pillar: SESS-M
+    name: Service-to-service propagation
+    cwe: [CWE-287, CWE-441]
+    root_cause: On-behalf-of chain loses the originating identity
+    failure: Session identity or assurance context is lost during processing
+    evidence_mode: Downstream service executes under a broader identity than the caller's
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+
+  - id: SESS-M-05
+    pillar: SESS-M
+    name: Failover security
+    cwe: [CWE-1464]
+    root_cause: Secondary restores an older session snapshot after failover
+    failure: Infrastructure failover restores obsolete or invalid session state
+    evidence_mode: Previously revoked session returns after failover
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+
+  - id: SESS-M-06
+    pillar: SESS-M
+    name: Session-update atomicity
+    cwe: [CWE-362]
+    root_cause: Non-atomic update interleaves privilege and validity changes
+    failure: Concurrent updates produce inconsistent privileges or validity
+    evidence_mode: Mid-update read yields a partially-applied privilege set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+
+  - id: SESS-M-07
+    pillar: SESS-M
+    name: Persistent-connection lifecycle
+    cwe: [CWE-1464, CWE-863]
+    root_cause: WebSocket or SSE connection outlives its authorization
+    failure: WebSocket or streaming access outlives its permitted authorization
+    evidence_mode: Open WS still receives data after session revoked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+    relationships: [AUTHZ-J]
+
+  - id: SESS-M-08
+    pillar: SESS-M
+    name: Dependency failure handling
+    cwe: [CWE-636]
+    root_cause: Session-infra outage treated as allow
+    failure: Unavailable session infrastructure results in permissive access
+    evidence_mode: Simulated session-store outage yields allow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-m
+
+  # ───────────── SESS-N : Monitoring and abuse ─────────────
+
+  - id: SESS-N-01
+    pillar: SESS-N
+    name: Session event logging
+    cwe: [CWE-778]
+    root_cause: Login/logout/revoke events not recorded
+    failure: Required session-security events are not recorded
+    evidence_mode: Controlled auth events absent from exported audit log
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+    note: Observability gap; usually not independently reportable.
+
+  - id: SESS-N-02
+    pillar: SESS-N
+    name: Log integrity
+    cwe: [CWE-117, CWE-345]
+    root_cause: Session audit log is modifiable by application role
+    failure: Session-security records are improperly modifiable
+    evidence_mode: Application-level identity can mutate the audit record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+  - id: SESS-N-03
+    pillar: SESS-N
+    name: Secret redaction
+    cwe: [CWE-532]
+    root_cause: Log records contain usable session credentials
+    failure: Monitoring records disclose usable credentials
+    evidence_mode: Logged token is accepted when replayed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+  - id: SESS-N-04
+    pillar: SESS-N
+    name: Session creation limits
+    cwe: [CWE-770]
+    root_cause: Unbounded session creation path
+    failure: Unbounded session creation consumes resources
+    evidence_mode: Cost-free session creation at a rate violating documented policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+  - id: SESS-N-05
+    pillar: SESS-N
+    name: Anomaly-response policy
+    cwe: [CWE-693]
+    root_cause: Documented risk controls not applied on anomaly
+    failure: Required session-risk controls are not applied
+    evidence_mode: Known-risky access completes without step-up or alerts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+  - id: SESS-N-06
+    pillar: SESS-N
+    name: Security notifications
+    cwe: [CWE-778]
+    root_cause: Required user notifications absent or inaccurate
+    failure: Required user notifications are missing or incorrect
+    evidence_mode: Protected action completes with no documented user notification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+    note: Contextual; depends on documented notification policy.
+
+  - id: SESS-N-07
+    pillar: SESS-N
+    name: Compromise-response invalidation
+    cwe: [CWE-1464]
+    root_cause: IR playbook does not terminate affected sessions
+    failure: Incident response fails to terminate affected sessions
+    evidence_mode: Compromised session remains valid after documented IR
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+  - id: SESS-N-08
+    pillar: SESS-N
+    name: Session enumeration protection
+    cwe: [CWE-200, CWE-204]
+    root_cause: Management responses leak existence or state of other sessions
+    failure: Management responses reveal unauthorized session information
+    evidence_mode: Response differentiates between existing and non-existent sessions for other identities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#sess-n
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [SESS-A, CRYPTO]
+  - [SESS-B, XSS]
+  - [SESS-B, CLIENT]
+  - [SESS-C, SECRETS]
+  - [SESS-C, CACHE]
+  - [SESS-D, AUTH]
+  - [SESS-D, AUTHZ]
+  - [SESS-E, CRYPTO]
+  - [SESS-F, IAM]
+  - [SESS-F, AUTHZ]
+  - [SESS-G, LOGIC]
+  - [SESS-H, CONCUR]
+  - [SESS-H, IAM]
+  - [SESS-I, AUTH]
+  - [SESS-I, AUTHZ-I]
+  - [SESS-J, HTTP]
+  - [SESS-K, AUTHZ]
+  - [SESS-L, IAM]
+  - [SESS-M, CACHE]
+  - [SESS-M, CONCUR]
+  - [SESS-N, SECRETS]

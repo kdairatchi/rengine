@@ -122,6 +122,58 @@ RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
 
 
 ##################################################################
+# Binary-analysis tools (rea + zword) — ticket 12 / artifact_analysis stage
+##################################################################
+
+FROM base AS binary-tools
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      curl ca-certificates gnupg xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node runtime for `rea` (npm package: rea-agents). Pinned to the version
+# proven against the fork's live-integration test on 2026-12-27.
+ARG NODE_VERSION=22.11.0
+ARG NODE_SHA256_AMD64=cb16f6bc34ba8bfacd04166fccee7ce6f23014d4818a28989cb94ca4a269c48d
+ARG NODE_SHA256_ARM64=ba3e3f4e5afebb9c43e60eaf0deb9a3bb72ec7814ce7475fc6c0adcdb9a6ed07
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) slug="linux-x64"; sha="${NODE_SHA256_AMD64}" ;; \
+      arm64) slug="linux-arm64"; sha="${NODE_SHA256_ARM64}" ;; \
+      *) echo "unsupported arch $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-${slug}.tar.xz"; \
+    printf '%s  /tmp/node.tar.xz\n' "$sha" | sha256sum -c - || { echo "node checksum mismatch — update NODE_SHA256_*"; exit 1; }; \
+    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1; \
+    rm -f /tmp/node.tar.xz; \
+    node --version; npm --version
+
+# rea — real binary-analysis CLI, the rea_release_exposure provider depends
+# on `rea` being on $PATH. A bumped ARG REA_VERSION is all a refresh takes.
+ARG REA_VERSION=7.2.0
+RUN npm install -g --omit=dev "rea-agents@${REA_VERSION}" \
+    && rea --version
+
+# zword — standalone PE/Mach-O/.NET parser. No npm/apt channel yet; operator
+# drops the binary at ZWORD_URL during the build. Absent → provider that
+# needs it logs "not installed" and skips (not a container-boot failure).
+ARG ZWORD_URL=""
+ARG ZWORD_SHA256=""
+RUN set -eux; \
+    if [ -n "${ZWORD_URL}" ]; then \
+      curl -fsSL -o /usr/local/bin/zword "${ZWORD_URL}"; \
+      if [ -n "${ZWORD_SHA256}" ]; then \
+        printf '%s  /usr/local/bin/zword\n' "${ZWORD_SHA256}" | sha256sum -c -; \
+      fi; \
+      chmod +x /usr/local/bin/zword; \
+      zword --version || true; \
+    else \
+      echo "zword install skipped: set --build-arg ZWORD_URL=... to include it"; \
+    fi
+
+
+##################################################################
 # Development
 ##################################################################
 
@@ -141,6 +193,16 @@ RUN groupadd --gid "$RENGINE_UID" rengine \
 
 COPY --from=gotools /out/bin/ /usr/local/bin/
 COPY --from=gotools /out/julius/ /opt/julius/
+
+# binary-analysis tools (rea + optional zword) — ticket 12 artifact_analysis
+COPY --from=binary-tools /usr/local/bin/node /usr/local/bin/node
+COPY --from=binary-tools /usr/local/bin/npm /usr/local/bin/npm
+COPY --from=binary-tools /usr/local/bin/npx /usr/local/bin/npx
+COPY --from=binary-tools /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=binary-tools /usr/local/bin/rea /usr/local/bin/rea
+COPY --from=binary-tools /usr/local/bin/rea-agents /usr/local/bin/rea-agents
+# zword is optional — tolerate its absence (see binary-tools stage)
+RUN if [ -f /usr/local/bin/zword ]; then echo "zword present"; fi
 # every tool that starts chromium finds this first
 COPY --chmod=755 worker/chrome.sh /usr/local/bin/chrome
 

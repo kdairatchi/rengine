@@ -6,6 +6,7 @@ from app.api.v1 import (
     activity_logs,
     ai,
     api_keys,
+    artifacts,
     ask,
     auth,
     bounty_programs,
@@ -78,6 +79,7 @@ router.include_router(events.router)
 router.include_router(projects.router)
 router.include_router(organizations.router)
 router.include_router(targets.router)
+router.include_router(artifacts.router)
 router.include_router(tags.router)
 router.include_router(activity_logs.router)
 router.include_router(notes.router)

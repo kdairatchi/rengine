@@ -1,0 +1,1310 @@
+# Ars0n Custom Research — API Taxonomy (REST, GraphQL, RPC, gRPC and
+# modern API architecture)
+#
+# 128 requirements across 16 architectural pillars (API-A..API-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss / _fetch /
+# _inject / _file — index only; actions live in hypothesis_catalog.yaml,
+# gold standard in cheatsheets/.
+#
+# Sources: OWASP API Security Top 10:2023, OWASP ASVS 5.0 V4, OWASP REST
+# Security Cheat Sheet, OWASP GraphQL Cheat Sheet, OWASP WebSocket
+# Security, OpenAPI Specification, JSON-RPC 2.0, RFC 9110 HTTP semantics,
+# RFC 6455 WebSocket, gRPC guides, PortSwigger API/GraphQL academies,
+# MITRE CWE 5.0 (CWE-20/74/200/201/203/209/266/276/287/288/295/306/345/
+# 346/352/362/367/400/404/436/441/522/524/532/598/636/639/668/749/770/
+# 778/841/862/863/915/918/1059/1284/1287/1464).
+#
+# uses_capability names the operator's existing API arsenal — caido,
+# noir, jsattack, axbi, TokenTwin, reaStudio, oast — so the taxonomy is
+# actionable without a new scanner. Build-on-top rule: zero new scanners,
+# zero new DBs, zero new MCPs.
+
+version: 1
+family: API
+family_name: REST, GraphQL, RPC, gRPC and modern API architecture
+source_authorities:
+  - OWASP API Security Top 10:2023
+  - OWASP ASVS 5.0 V4
+  - OWASP REST Security Cheat Sheet
+  - OWASP GraphQL Cheat Sheet
+  - OWASP WebSocket Security Cheat Sheet
+  - OpenAPI Specification 3.x
+  - JSON-RPC 2.0
+  - RFC 9110 HTTP semantics
+  - RFC 6455 WebSocket
+  - gRPC authentication / status reference
+  - PortSwigger API and GraphQL academies
+  - MITRE CWE 5.0
+
+pillars:
+  - id: API-A
+    name: Inventory and operation discovery
+    objective: Maintain an accurate understanding of every exposed API interface, its deployment state, ownership and intended accessibility.
+  - id: API-B
+    name: Request schemas and type integrity
+    objective: Ensure incoming application data conforms to its intended structure, type, range and security constraints.
+  - id: API-C
+    name: REST and HTTP operation semantics
+    objective: Preserve intended application behavior across HTTP methods, resources, representations and operation lifecycles.
+  - id: API-D
+    name: GraphQL schema and resolver security
+    objective: Ensure GraphQL operations enforce authorization at the appropriate object, field, relationship and business-operation layers.
+  - id: API-E
+    name: GraphQL execution and resource controls
+    objective: Ensure GraphQL operations remain within approved execution complexity, data-volume and resource-consumption limits.
+  - id: API-F
+    name: RPC, JSON-RPC and tRPC
+    objective: Ensure remotely invoked procedures enforce their intended exposure, input and permission restrictions.
+  - id: API-G
+    name: gRPC and Protocol Buffers
+    objective: Preserve message integrity, service authentication and per-operation authorization across binary RPC interfaces.
+  - id: API-H
+    name: WebSocket and streaming APIs
+    objective: Ensure persistent connections maintain correct identity, message authorization and subscription isolation throughout their lifecycle.
+  - id: API-I
+    name: Authentication and credential boundaries
+    objective: Ensure API credentials establish only the intended identity, assurance and application-specific authority.
+  - id: API-J
+    name: Resource and property authorization
+    objective: Ensure each API operation respects independent object, function, field, relationship and tenant restrictions.
+  - id: API-K
+    name: Response and data exposure
+    objective: Ensure API responses disclose only the information appropriate to the requesting identity, operation and resource.
+  - id: API-L
+    name: Versioning and contract consistency
+    objective: Ensure supported API versions and representations maintain their applicable security guarantees.
+  - id: API-M
+    name: Gateways, proxies and microservices
+    objective: Ensure authentication, authorization and request integrity survive every intermediary between the caller and the application operation.
+  - id: API-N
+    name: Batching, asynchronous and bulk operations
+    objective: Ensure grouped, delayed and retried API operations preserve individual authorization and business-state requirements.
+  - id: API-O
+    name: Third-party API consumption
+    objective: Ensure responses and instructions received from external APIs remain subject to application validation, authorization and trust restrictions.
+  - id: API-P
+    name: Resource limits and operational security
+    objective: Ensure API operations remain within approved processing budgets and provide trustworthy operational diagnostics.
+
+requirements:
+
+  # ───────────── API-A : Inventory and operation discovery ─────────────
+
+  - id: API-A-01
+    pillar: API-A
+    name: Endpoint inventory
+    cwe: [CWE-1059]
+    root_cause: Unmanaged endpoints lack required security controls
+    failure: Unmanaged endpoints lack required security controls
+    evidence_mode: Shadow endpoint absent from managed inventory serves protected functionality
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+    uses_capability: [noir, caido]
+    maps_to_hypothesis: [shadow-api]
+
+  - id: API-A-02
+    pillar: API-A
+    name: Operation inventory
+    cwe: [CWE-749]
+    root_cause: Application exposes unintended executable operations
+    failure: Application exposes unintended executable operations
+    evidence_mode: Application exposes an executable operation outside its intended inventory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+    uses_capability: [jsattack]
+
+  - id: API-A-03
+    pillar: API-A
+    name: API documentation policy
+    cwe: [CWE-200]
+    root_cause: Documentation reveals restricted operational information
+    failure: Documentation reveals restricted operational information
+    evidence_mode: Published documentation discloses restricted operational information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+
+  - id: API-A-04
+    pillar: API-A
+    name: Deployment inventory
+    cwe: [CWE-668]
+    root_cause: Development or staging interfaces receive inappropriate exposure
+    failure: Development or staging interfaces receive inappropriate exposure
+    evidence_mode: Development or staging API is reachable outside its intended audience
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+    maps_to_hypothesis: [zombie-api-staging]
+
+  - id: API-A-05
+    pillar: API-A
+    name: Legacy API inventory
+    cwe: [CWE-1059]
+    root_cause: Obsolete interfaces retain inadequate security controls
+    failure: Obsolete interfaces retain inadequate security controls
+    evidence_mode: Obsolete API remains operational with inadequate security controls
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+
+  - id: API-A-06
+    pillar: API-A
+    name: Internal-service classification
+    cwe: [CWE-668, CWE-862]
+    root_cause: Internal functionality becomes accessible beyond its intended boundary
+    failure: Internal functionality becomes accessible beyond its intended boundary
+    evidence_mode: Internal-only service is reachable beyond its intended trust boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+
+  - id: API-A-07
+    pillar: API-A
+    name: SDK and client consistency
+    cwe: [CWE-1059]
+    root_cause: Distributed clients retain references to improperly managed operations
+    failure: Distributed clients retain references to improperly managed operations
+    evidence_mode: Distributed client references an unmanaged or retired API operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+    uses_capability: [jsattack]
+
+  - id: API-A-08
+    pillar: API-A
+    name: API retirement
+    cwe: [CWE-863]
+    root_cause: Retired operations remain functional contrary to security policy
+    failure: Retired operations remain functional contrary to security policy
+    evidence_mode: Retired operation remains functional contrary to retirement policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-a
+
+  # ───────────── API-B : Request schemas and type integrity ─────────────
+
+  - id: API-B-01
+    pillar: API-B
+    name: Required-field enforcement
+    cwe: [CWE-20, CWE-841]
+    root_cause: Application processes incomplete security-sensitive requests
+    failure: Application processes incomplete security-sensitive requests
+    evidence_mode: Required security-sensitive field is accepted when absent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  - id: API-B-02
+    pillar: API-B
+    name: Type validation
+    cwe: [CWE-1287]
+    root_cause: Unexpected input type changes application behavior
+    failure: Unexpected input type changes application behavior
+    evidence_mode: Unexpected input type reaches application logic with a security effect
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+    maps_to_hypothesis: [type-confusion]
+
+  - id: API-B-03
+    pillar: API-B
+    name: Unknown-property policy
+    cwe: [CWE-915]
+    root_cause: Unrecognized properties affect protected application state
+    failure: Unrecognized properties affect protected application state
+    evidence_mode: Unknown property is accepted and affects protected application state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+    maps_to_hypothesis: [mass-assignment]
+
+  - id: API-B-04
+    pillar: API-B
+    name: Range validation
+    cwe: [CWE-1284]
+    root_cause: Values exceed permitted numerical or operational bounds
+    failure: Values exceed permitted numerical or operational bounds
+    evidence_mode: Numeric or quantity value exceeds documented operational bounds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  - id: API-B-05
+    pillar: API-B
+    name: Enumeration validation
+    cwe: [CWE-1287, CWE-20]
+    root_cause: Unsupported operation or state values are accepted
+    failure: Unsupported operation or state values are accepted
+    evidence_mode: Unsupported enumeration value is accepted as a valid state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  - id: API-B-06
+    pillar: API-B
+    name: Nested-schema enforcement
+    cwe: [CWE-915, CWE-1287]
+    root_cause: Embedded objects bypass expected input constraints
+    failure: Embedded objects bypass expected input constraints
+    evidence_mode: Nested object bypasses schema constraints applied at the envelope level
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  - id: API-B-07
+    pillar: API-B
+    name: Parameter consistency
+    cwe: [CWE-436]
+    root_cause: Conflicting representations produce unintended semantics
+    failure: Conflicting representations produce unintended semantics
+    evidence_mode: Conflicting parameter representations select unintended semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  - id: API-B-08
+    pillar: API-B
+    name: Default-value integrity
+    cwe: [CWE-276, CWE-863]
+    root_cause: Missing or defaulted values receive unintended security meaning
+    failure: Missing or defaulted values receive unintended security meaning
+    evidence_mode: Missing field defaults to a value with unintended security meaning
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-b
+
+  # ───────────── API-C : REST and HTTP operation semantics ─────────────
+
+  - id: API-C-01
+    pillar: API-C
+    name: Method authorization
+    cwe: [CWE-862]
+    root_cause: An HTTP operation lacks its applicable permission check
+    failure: An HTTP operation lacks its applicable permission check
+    evidence_mode: HTTP method on a resource executes without its applicable permission check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [method-authz-gap]
+
+  - id: API-C-02
+    pillar: API-C
+    name: Resource semantics
+    cwe: [CWE-863]
+    root_cause: Operation affects resources outside its intended association
+    failure: Operation affects resources outside its intended association
+    evidence_mode: Operation affects resources outside its intended association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-03
+    pillar: API-C
+    name: Safe-method semantics
+    cwe: [CWE-352, CWE-841]
+    root_cause: Nominally read-only operation causes unintended protected state changes
+    failure: Nominally read-only operation causes unintended protected state changes
+    evidence_mode: Nominally read-only method causes protected state changes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-04
+    pillar: API-C
+    name: Idempotency integrity
+    cwe: [CWE-841]
+    root_cause: Repeated operation creates unintended additional consequences
+    failure: Repeated operation creates unintended additional consequences
+    evidence_mode: Retried idempotent operation produces additional unintended consequences
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-05
+    pillar: API-C
+    name: Content negotiation
+    cwe: [CWE-436]
+    root_cause: Alternate representations receive inconsistent security handling
+    failure: Alternate representations receive inconsistent security handling
+    evidence_mode: Alternate representation receives inconsistent security handling
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-06
+    pillar: API-C
+    name: Media-type enforcement
+    cwe: [CWE-436]
+    root_cause: Request body is interpreted under an unintended format
+    failure: Request body is interpreted under an unintended format
+    evidence_mode: Request body is interpreted under an unintended media type
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-07
+    pillar: API-C
+    name: Conditional-request integrity
+    cwe: [CWE-362, CWE-367]
+    root_cause: Concurrent changes violate required resource-version constraints
+    failure: Concurrent changes violate required resource-version constraints
+    evidence_mode: Concurrent change bypasses required resource-version constraint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  - id: API-C-08
+    pillar: API-C
+    name: Workflow enforcement
+    cwe: [CWE-841]
+    root_cause: API permits invalid business-state transitions
+    failure: API permits invalid business-state transitions
+    evidence_mode: API permits a workflow transition outside the documented state machine
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-c
+
+  # ───────────── API-D : GraphQL schema and resolver security ─────────────
+
+  - id: API-D-01
+    pillar: API-D
+    name: Query authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Query retrieves information outside assigned permissions
+    failure: Query retrieves information outside assigned permissions
+    evidence_mode: Query retrieves information outside caller's assigned permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [graphql-bola]
+
+  - id: API-D-02
+    pillar: API-D
+    name: Mutation authorization
+    cwe: [CWE-862]
+    root_cause: Mutation performs an unauthorized state change
+    failure: Mutation performs an unauthorized state change
+    evidence_mode: Mutation performs an unauthorized state change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+    maps_to_hypothesis: [graphql-bfla]
+
+  - id: API-D-03
+    pillar: API-D
+    name: Field-level authorization
+    cwe: [CWE-862, CWE-201]
+    root_cause: Restricted fields are included in results
+    failure: Restricted fields are included in results
+    evidence_mode: Restricted field is returned in the response payload
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+    maps_to_hypothesis: [graphql-field-leak]
+
+  - id: API-D-04
+    pillar: API-D
+    name: Nested-object authorization
+    cwe: [CWE-862]
+    root_cause: Related objects lack independent access enforcement
+    failure: Related objects lack independent access enforcement
+    evidence_mode: Nested related object is retrieved without its applicable access check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+
+  - id: API-D-05
+    pillar: API-D
+    name: Resolver consistency
+    cwe: [CWE-863]
+    root_cause: Equivalent resolver paths apply different authorization
+    failure: Equivalent resolver paths apply different authorization
+    evidence_mode: Equivalent resolver paths apply different authorization decisions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+
+  - id: API-D-06
+    pillar: API-D
+    name: Input-object integrity
+    cwe: [CWE-915]
+    root_cause: Mutation input affects unauthorized object properties
+    failure: Mutation input affects unauthorized object properties
+    evidence_mode: Mutation input modifies object properties outside the caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+
+  - id: API-D-07
+    pillar: API-D
+    name: Subscription authorization
+    cwe: [CWE-862]
+    root_cause: Subscription exposes unauthorized application events
+    failure: Subscription exposes unauthorized application events
+    evidence_mode: Subscription delivers events outside the caller's authorized visibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+
+  - id: API-D-08
+    pillar: API-D
+    name: Federated-schema enforcement
+    cwe: [CWE-863, CWE-441]
+    root_cause: Composed schema loses applicable service-level authorization
+    failure: Composed schema loses applicable service-level authorization
+    evidence_mode: Federated schema composition drops applicable service-level authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-d
+
+  # ───────────── API-E : GraphQL execution and resource controls ─────────────
+
+  - id: API-E-01
+    pillar: API-E
+    name: Query-depth control
+    cwe: [CWE-770]
+    root_cause: Nested selections exceed permitted processing complexity
+    failure: Nested selections exceed permitted processing complexity
+    evidence_mode: Nested query depth exceeds permitted processing complexity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+    maps_to_hypothesis: [graphql-dos-depth]
+
+  - id: API-E-02
+    pillar: API-E
+    name: Query-cost enforcement
+    cwe: [CWE-770]
+    root_cause: Execution work exceeds the configured operation budget
+    failure: Execution work exceeds the configured operation budget
+    evidence_mode: Execution cost exceeds the configured operation budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+    maps_to_hypothesis: [graphql-dos-cost]
+
+  - id: API-E-03
+    pillar: API-E
+    name: Collection-size restrictions
+    cwe: [CWE-770]
+    root_cause: Field retrieval returns excessive data volumes
+    failure: Field retrieval returns excessive data volumes
+    evidence_mode: Collection field returns excessive data volumes outside documented limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+
+  - id: API-E-04
+    pillar: API-E
+    name: Alias accounting
+    cwe: [CWE-770]
+    root_cause: Multiple field selections are not correctly included in execution budgets
+    failure: Multiple field selections are not correctly included in execution budgets
+    evidence_mode: Aliased field selections are not counted against the execution budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+    maps_to_hypothesis: [graphql-alias-overload]
+
+  - id: API-E-05
+    pillar: API-E
+    name: Batch accounting
+    cwe: [CWE-770]
+    root_cause: Multiple operations receive insufficient aggregate resource accounting
+    failure: Multiple operations receive insufficient aggregate resource accounting
+    evidence_mode: Batched operations bypass aggregate resource accounting
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+
+  - id: API-E-06
+    pillar: API-E
+    name: Trusted-document policy
+    cwe: [CWE-863]
+    root_cause: Unapproved operations violate a required allowlist policy
+    failure: Unapproved operations violate a required allowlist policy
+    evidence_mode: Unapproved operation bypasses a required allowlist policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+
+  - id: API-E-07
+    pillar: API-E
+    name: Resolver workload isolation
+    cwe: [CWE-400, CWE-770]
+    root_cause: Individual resolvers consume resources beyond their intended limits
+    failure: Individual resolvers consume resources beyond their intended limits
+    evidence_mode: Single resolver consumes resources beyond its intended limit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+
+  - id: API-E-08
+    pillar: API-E
+    name: Execution deadlines
+    cwe: [CWE-400]
+    root_cause: Query processing continues beyond its permitted lifetime
+    failure: Query processing continues beyond its permitted lifetime
+    evidence_mode: Query processing continues beyond its permitted deadline
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-e
+
+  # ───────────── API-F : RPC, JSON-RPC and tRPC ─────────────
+
+  - id: API-F-01
+    pillar: API-F
+    name: Procedure exposure
+    cwe: [CWE-749]
+    root_cause: Internal or restricted procedure is exposed inappropriately
+    failure: Internal or restricted procedure is exposed inappropriately
+    evidence_mode: Internal procedure is reachable through the public router
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+    uses_capability: [noir, caido]
+
+  - id: API-F-02
+    pillar: API-F
+    name: Procedure authorization
+    cwe: [CWE-862]
+    root_cause: Invoked method lacks required permission checks
+    failure: Invoked method lacks required permission checks
+    evidence_mode: Procedure invocation lacks its required permission check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+    maps_to_hypothesis: [rpc-bfla]
+
+  - id: API-F-03
+    pillar: API-F
+    name: Namespace integrity
+    cwe: [CWE-863, CWE-436]
+    root_cause: Method routing selects an unintended application function
+    failure: Method routing selects an unintended application function
+    evidence_mode: Method routing selects an unintended procedure due to name collision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+
+  - id: API-F-04
+    pillar: API-F
+    name: Parameter validation
+    cwe: [CWE-1287]
+    root_cause: Procedure receives invalid or unintended argument structures
+    failure: Procedure receives invalid or unintended argument structures
+    evidence_mode: Procedure accepts argument structures outside its documented contract
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+
+  - id: API-F-05
+    pillar: API-F
+    name: Batch authorization
+    cwe: [CWE-862]
+    root_cause: Individual procedures within a batch lack enforcement
+    failure: Individual procedures within a batch lack enforcement
+    evidence_mode: Procedure inside a batch skips per-call authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+    maps_to_hypothesis: [rpc-batch-authz]
+
+  - id: API-F-06
+    pillar: API-F
+    name: Notification integrity
+    cwe: [CWE-863]
+    root_cause: Response-less operation bypasses applicable security requirements
+    failure: Response-less operation bypasses applicable security requirements
+    evidence_mode: JSON-RPC notification bypasses applicable security requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+
+  - id: API-F-07
+    pillar: API-F
+    name: Procedure middleware consistency
+    cwe: [CWE-863]
+    root_cause: Similar methods receive incompatible security controls
+    failure: Similar methods receive incompatible security controls
+    evidence_mode: Similar procedures receive incompatible middleware and security controls
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+
+  - id: API-F-08
+    pillar: API-F
+    name: Error and result isolation
+    cwe: [CWE-209, CWE-200]
+    root_cause: RPC responses disclose protected implementation information
+    failure: RPC responses disclose protected implementation information
+    evidence_mode: Procedure error response discloses protected implementation information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-f
+
+  # ───────────── API-G : gRPC and Protocol Buffers ─────────────
+
+  - id: API-G-01
+    pillar: API-G
+    name: Service-method authorization
+    cwe: [CWE-862]
+    root_cause: RPC method lacks its required permission enforcement
+    failure: RPC method lacks its required permission enforcement
+    evidence_mode: gRPC method executes without its required permission enforcement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+    uses_capability: [reaStudio]
+
+  - id: API-G-02
+    pillar: API-G
+    name: Metadata authentication
+    cwe: [CWE-287]
+    root_cause: Security-sensitive call metadata is incorrectly trusted
+    failure: Security-sensitive call metadata is incorrectly trusted
+    evidence_mode: Security-sensitive call metadata is incorrectly trusted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-03
+    pillar: API-G
+    name: Message-schema validation
+    cwe: [CWE-1287]
+    root_cause: Deserialized fields violate required application constraints
+    failure: Deserialized fields violate required application constraints
+    evidence_mode: Deserialized message fields violate required application constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-04
+    pillar: API-G
+    name: Field-presence semantics
+    cwe: [CWE-20, CWE-863]
+    root_cause: Omitted or defaulted fields receive unintended security meaning
+    failure: Omitted or defaulted fields receive unintended security meaning
+    evidence_mode: Omitted message field defaults to a value with security meaning
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-05
+    pillar: API-G
+    name: Streaming authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Stream operations do not preserve applicable access policy
+    failure: Stream operations do not preserve applicable access policy
+    evidence_mode: Streaming operation does not preserve applicable access policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-06
+    pillar: API-G
+    name: Deadline and cancellation integrity
+    cwe: [CWE-400]
+    root_cause: Operations exceed intended processing lifetimes
+    failure: Operations exceed intended processing lifetimes
+    evidence_mode: Operation runs past its deadline or ignores client cancellation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-07
+    pillar: API-G
+    name: Reflection exposure policy
+    cwe: [CWE-200]
+    root_cause: Service metadata is exposed contrary to documented restrictions
+    failure: Service metadata is exposed contrary to documented restrictions
+    evidence_mode: gRPC reflection exposes service metadata contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  - id: API-G-08
+    pillar: API-G
+    name: Gateway-transcoding consistency
+    cwe: [CWE-436, CWE-863]
+    root_cause: Translated HTTP operations apply inconsistent security controls
+    failure: Translated HTTP operations apply inconsistent security controls
+    evidence_mode: HTTP-to-gRPC transcoding applies inconsistent security controls
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-g
+
+  # ───────────── API-H : WebSocket and streaming APIs ─────────────
+
+  - id: API-H-01
+    pillar: API-H
+    name: Connection authentication
+    cwe: [CWE-287]
+    root_cause: Protected connection establishes without required identity verification
+    failure: Protected connection establishes without required identity verification
+    evidence_mode: Protected WebSocket connection is established without required authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+    uses_capability: [caido]
+
+  - id: API-H-02
+    pillar: API-H
+    name: Origin validation
+    cwe: [CWE-346, CWE-352]
+    root_cause: Browser establishes a credential-bearing connection outside intended origin policy
+    failure: Browser establishes a credential-bearing connection outside intended origin policy
+    evidence_mode: Credential-bearing WebSocket connection establishes from an unintended origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+    maps_to_hypothesis: [cswsh]
+
+  - id: API-H-03
+    pillar: API-H
+    name: Message authorization
+    cwe: [CWE-862]
+    root_cause: Application accepts unauthorized message-driven actions
+    failure: Application accepts unauthorized message-driven actions
+    evidence_mode: Application accepts message-driven actions outside caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  - id: API-H-04
+    pillar: API-H
+    name: Message-schema enforcement
+    cwe: [CWE-1287]
+    root_cause: Invalid message structures alter application behavior
+    failure: Invalid message structures alter application behavior
+    evidence_mode: Invalid message structure alters application behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  - id: API-H-05
+    pillar: API-H
+    name: Subscription isolation
+    cwe: [CWE-863]
+    root_cause: Connection receives events belonging to unauthorized resources
+    failure: Connection receives events belonging to unauthorized resources
+    evidence_mode: Connection receives events belonging to unauthorized resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  - id: API-H-06
+    pillar: API-H
+    name: Session revalidation
+    cwe: [CWE-1464]
+    root_cause: Persistent connection retains authority contrary to session policy
+    failure: Persistent connection retains authority contrary to session policy
+    evidence_mode: Persistent connection retains authority after session invalidation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  - id: API-H-07
+    pillar: API-H
+    name: Connection resource limits
+    cwe: [CWE-770]
+    root_cause: Connections or messages consume uncontrolled resources
+    failure: Connections or messages consume uncontrolled resources
+    evidence_mode: Connection or message volume exceeds documented resource limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  - id: API-H-08
+    pillar: API-H
+    name: Reconnection integrity
+    cwe: [CWE-287, CWE-863]
+    root_cause: Resumed connection inherits incorrect identity or subscription state
+    failure: Resumed connection inherits incorrect identity or subscription state
+    evidence_mode: Resumed connection inherits incorrect identity or subscription state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-h
+
+  # ───────────── API-I : Authentication and credential boundaries ─────────────
+
+  - id: API-I-01
+    pillar: API-I
+    name: Operation authentication
+    cwe: [CWE-306]
+    root_cause: Protected API operation lacks required authentication
+    failure: Protected API operation lacks required authentication
+    evidence_mode: Protected API operation is reachable without authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+    uses_capability: [caido, TokenTwin]
+
+  - id: API-I-02
+    pillar: API-I
+    name: API-key validation
+    cwe: [CWE-287]
+    root_cause: Invalid API credential establishes trusted authority
+    failure: Invalid API credential establishes trusted authority
+    evidence_mode: Invalid API credential establishes trusted authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+    uses_capability: [TokenTwin]
+
+  - id: API-I-03
+    pillar: API-I
+    name: Credential identity association
+    cwe: [CWE-287]
+    root_cause: Credential maps to an unintended identity or organization
+    failure: Credential maps to an unintended identity or organization
+    evidence_mode: Credential resolves to an unintended identity or organization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  - id: API-I-04
+    pillar: API-I
+    name: Token-purpose enforcement
+    cwe: [CWE-287]
+    root_cause: API accepts a credential outside its intended purpose
+    failure: API accepts a credential outside its intended purpose
+    evidence_mode: API accepts a credential issued for a different purpose or audience
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  - id: API-I-05
+    pillar: API-I
+    name: Credential-location policy
+    cwe: [CWE-598, CWE-522]
+    root_cause: Sensitive API credentials are transmitted through inappropriate channels
+    failure: Sensitive API credentials are transmitted through inappropriate channels
+    evidence_mode: Sensitive credential is transmitted through an inappropriate channel
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  - id: API-I-06
+    pillar: API-I
+    name: Credential revocation
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Revoked API credential retains prohibited authority
+    failure: Revoked API credential retains prohibited authority
+    evidence_mode: Revoked credential continues to authorize protected operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  - id: API-I-07
+    pillar: API-I
+    name: Authentication parity
+    cwe: [CWE-288]
+    root_cause: Equivalent interfaces enforce different authentication requirements
+    failure: Equivalent interfaces enforce different authentication requirements
+    evidence_mode: Equivalent interface enforces weaker authentication than its primary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  - id: API-I-08
+    pillar: API-I
+    name: Service identity validation
+    cwe: [CWE-287, CWE-346]
+    root_cause: Internal caller identity is inadequately authenticated
+    failure: Internal caller identity is inadequately authenticated
+    evidence_mode: Internal caller identity is accepted without adequate authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-i
+
+  # ───────────── API-J : Resource and property authorization ─────────────
+
+  - id: API-J-01
+    pillar: API-J
+    name: Object authorization
+    cwe: [CWE-639, CWE-862]
+    root_cause: API retrieves or modifies unauthorized resources
+    failure: API retrieves or modifies unauthorized resources
+    evidence_mode: Object identifier reaches handler without ownership check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+    uses_capability: [caido, axbi]
+    maps_to_hypothesis: [bola]
+
+  - id: API-J-02
+    pillar: API-J
+    name: Function authorization
+    cwe: [CWE-862]
+    root_cause: Caller invokes a function outside assigned authority
+    failure: Caller invokes a function outside assigned authority
+    evidence_mode: Caller invokes a function outside its assigned authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+    maps_to_hypothesis: [bfla]
+
+  - id: API-J-03
+    pillar: API-J
+    name: Read-property authorization
+    cwe: [CWE-862, CWE-201]
+    root_cause: API exposes protected object fields
+    failure: API exposes protected object fields
+    evidence_mode: API exposes object fields outside the caller's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+
+  - id: API-J-04
+    pillar: API-J
+    name: Write-property authorization
+    cwe: [CWE-915, CWE-863]
+    root_cause: Caller modifies protected object fields
+    failure: Caller modifies protected object fields
+    evidence_mode: Caller modifies object fields outside its authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+    maps_to_hypothesis: [bopla]
+
+  - id: API-J-05
+    pillar: API-J
+    name: Tenant enforcement
+    cwe: [CWE-863]
+    root_cause: Resource operation crosses an unauthorized organization boundary
+    failure: Resource operation crosses an unauthorized organization boundary
+    evidence_mode: Resource operation crosses an unauthorized organization boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+
+  - id: API-J-06
+    pillar: API-J
+    name: Relationship authorization
+    cwe: [CWE-863]
+    root_cause: API trusts an association that does not confer the required permission
+    failure: API trusts an association that does not confer the required permission
+    evidence_mode: Relationship inferred by the API does not confer the required permission
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+
+  - id: API-J-07
+    pillar: API-J
+    name: Delegated scope enforcement
+    cwe: [CWE-863]
+    root_cause: API operation exceeds approved delegated authority
+    failure: API operation exceeds approved delegated authority
+    evidence_mode: API operation exceeds the scope of the delegated authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+
+  - id: API-J-08
+    pillar: API-J
+    name: Current-state authorization
+    cwe: [CWE-863, CWE-841]
+    root_cause: API uses obsolete permissions or an inappropriate workflow state
+    failure: API uses obsolete permissions or an inappropriate workflow state
+    evidence_mode: API uses obsolete permission snapshot after a current revocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-j
+
+  # ───────────── API-K : Response and data exposure ─────────────
+
+  - id: API-K-01
+    pillar: API-K
+    name: Response-field minimization
+    cwe: [CWE-201]
+    root_cause: API returns unnecessary protected attributes
+    failure: API returns unnecessary protected attributes
+    evidence_mode: Response returns protected attributes not required by the operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+    uses_capability: [caido]
+    maps_to_hypothesis: [response-field-leak]
+
+  - id: API-K-02
+    pillar: API-K
+    name: Serialization policy
+    cwe: [CWE-201, CWE-200]
+    root_cause: Internal object state enters external response representations
+    failure: Internal object state enters external response representations
+    evidence_mode: Internal object state is serialized into the external response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-03
+    pillar: API-K
+    name: Error confidentiality
+    cwe: [CWE-209]
+    root_cause: Errors contain restricted implementation or application information
+    failure: Errors contain restricted implementation or application information
+    evidence_mode: Error response discloses restricted implementation or application detail
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-04
+    pillar: API-K
+    name: Collection visibility
+    cwe: [CWE-863]
+    root_cause: List results include resources outside permitted access
+    failure: List results include resources outside permitted access
+    evidence_mode: Collection list includes resources outside caller's permitted access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-05
+    pillar: API-K
+    name: Aggregate confidentiality
+    cwe: [CWE-203]
+    root_cause: Counts or summaries reveal protected information
+    failure: Counts or summaries reveal protected information
+    evidence_mode: Aggregate response reveals protected information not individually accessible
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-06
+    pillar: API-K
+    name: Historical-data confidentiality
+    cwe: [CWE-863]
+    root_cause: Legacy or archived data receives inappropriate visibility
+    failure: Legacy or archived data receives inappropriate visibility
+    evidence_mode: Historical response contains data outside current visibility policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-07
+    pillar: API-K
+    name: Export confidentiality
+    cwe: [CWE-862, CWE-863]
+    root_cause: Generated API export exposes unauthorized records
+    failure: Generated API export exposes unauthorized records
+    evidence_mode: Generated API export contains unauthorized records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  - id: API-K-08
+    pillar: API-K
+    name: Response-cache isolation
+    cwe: [CWE-524]
+    root_cause: Sensitive API responses are shared outside intended identity context
+    failure: Sensitive API responses are shared outside intended identity context
+    evidence_mode: Sensitive response is cached and served to an unintended identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-k
+
+  # ───────────── API-L : Versioning and contract consistency ─────────────
+
+  - id: API-L-01
+    pillar: API-L
+    name: Version authorization parity
+    cwe: [CWE-863]
+    root_cause: Supported versions enforce different access requirements
+    failure: Supported versions enforce different access requirements
+    evidence_mode: Supported version enforces weaker authorization than its successor
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+    maps_to_hypothesis: [version-authz-drift]
+
+  - id: API-L-02
+    pillar: API-L
+    name: Version authentication parity
+    cwe: [CWE-288]
+    root_cause: Older interface lacks required identity enforcement
+    failure: Older interface lacks required identity enforcement
+    evidence_mode: Older interface lacks required authentication enforced by the current version
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-03
+    pillar: API-L
+    name: Schema evolution integrity
+    cwe: [CWE-1287, CWE-915]
+    root_cause: Changed request models accept unintended security-sensitive state
+    failure: Changed request models accept unintended security-sensitive state
+    evidence_mode: Updated request model accepts unintended security-sensitive state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-04
+    pillar: API-L
+    name: Response-contract integrity
+    cwe: [CWE-201]
+    root_cause: Legacy representation exposes restricted information
+    failure: Legacy representation exposes restricted information
+    evidence_mode: Legacy response representation exposes restricted information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-05
+    pillar: API-L
+    name: Deprecation enforcement
+    cwe: [CWE-749]
+    root_cause: Deprecated operation retains prohibited capability
+    failure: Deprecated operation retains prohibited capability
+    evidence_mode: Deprecated operation retains a capability outside its allowed lifecycle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-06
+    pillar: API-L
+    name: Compatibility-layer security
+    cwe: [CWE-436, CWE-863]
+    root_cause: Translation component loses applicable security context
+    failure: Translation component loses applicable security context
+    evidence_mode: Compatibility layer loses applicable security context during translation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-07
+    pillar: API-L
+    name: SDK contract consistency
+    cwe: [CWE-1059]
+    root_cause: Generated client assumptions disagree with server enforcement
+    failure: Generated client assumptions disagree with server enforcement
+    evidence_mode: Generated client contract disagrees with server-side enforcement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  - id: API-L-08
+    pillar: API-L
+    name: Specification-to-runtime consistency
+    cwe: [CWE-1059]
+    root_cause: Deployed API violates its documented security contract
+    failure: Deployed API violates its documented security contract
+    evidence_mode: Deployed API diverges from its documented security contract
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-l
+
+  # ───────────── API-M : Gateways, proxies and microservices ─────────────
+
+  - id: API-M-01
+    pillar: API-M
+    name: Gateway authentication
+    cwe: [CWE-287]
+    root_cause: Gateway fails to establish valid caller identity
+    failure: Gateway fails to establish valid caller identity
+    evidence_mode: Gateway forwards request without establishing valid caller identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-02
+    pillar: API-M
+    name: Routing authorization
+    cwe: [CWE-863]
+    root_cause: Request is routed to a service outside intended access policy
+    failure: Request is routed to a service outside intended access policy
+    evidence_mode: Request is routed to a service outside its intended access policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-03
+    pillar: API-M
+    name: Trusted-header integrity
+    cwe: [CWE-345, CWE-346]
+    root_cause: Backend accepts security context from an untrusted source
+    failure: Backend accepts security context from an untrusted source
+    evidence_mode: Backend accepts security context header from an untrusted source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+    maps_to_hypothesis: [spoofed-trusted-header]
+
+  - id: API-M-04
+    pillar: API-M
+    name: Downstream authorization
+    cwe: [CWE-862]
+    root_cause: Service relies on incomplete upstream permission enforcement
+    failure: Service relies on incomplete upstream permission enforcement
+    evidence_mode: Downstream service relies on upstream authorization that was not applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-05
+    pillar: API-M
+    name: Protocol translation
+    cwe: [CWE-436]
+    root_cause: Intermediary changes security-relevant request semantics
+    failure: Intermediary changes security-relevant request semantics
+    evidence_mode: Intermediary changes security-relevant request semantics during translation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-06
+    pillar: API-M
+    name: Service identity propagation
+    cwe: [CWE-441]
+    root_cause: Downstream request loses its originating identity or delegated context
+    failure: Downstream request loses its originating identity or delegated context
+    evidence_mode: Downstream request loses its originating identity or delegated context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-07
+    pillar: API-M
+    name: Tenant-context integrity
+    cwe: [CWE-863]
+    root_cause: Service receives or applies an incorrect organization association
+    failure: Service receives or applies an incorrect organization association
+    evidence_mode: Service applies an incorrect organization association to the operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+
+  - id: API-M-08
+    pillar: API-M
+    name: Enforcement failure handling
+    cwe: [CWE-636]
+    root_cause: Unavailable security dependency results in unintended access
+    failure: Unavailable security dependency results in unintended access
+    evidence_mode: Unavailable security dependency fails open and grants unintended access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-m
+    maps_to_hypothesis: [fail-open-authz]
+
+  # ───────────── API-N : Batching, asynchronous and bulk operations ─────────────
+
+  - id: API-N-01
+    pillar: API-N
+    name: Per-operation authorization
+    cwe: [CWE-862]
+    root_cause: Batch validates the envelope but not individual operations
+    failure: Batch validates the envelope but not individual operations
+    evidence_mode: Batch validates envelope but skips per-operation authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+    maps_to_hypothesis: [batch-per-op-authz]
+
+  - id: API-N-02
+    pillar: API-N
+    name: Batch ownership integrity
+    cwe: [CWE-863]
+    root_cause: Grouped operations affect resources outside authorized ownership
+    failure: Grouped operations affect resources outside authorized ownership
+    evidence_mode: Grouped operation touches resources outside caller's authorized ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  - id: API-N-03
+    pillar: API-N
+    name: Transaction atomicity
+    cwe: [CWE-362, CWE-841]
+    root_cause: Partial completion violates required consistency guarantees
+    failure: Partial completion violates required consistency guarantees
+    evidence_mode: Partial batch completion violates required consistency guarantees
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  - id: API-N-04
+    pillar: API-N
+    name: Idempotency integrity
+    cwe: [CWE-841]
+    root_cause: Repeated request produces unintended duplicate consequences
+    failure: Repeated request produces unintended duplicate consequences
+    evidence_mode: Repeated request produces unintended duplicate consequences
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  - id: API-N-05
+    pillar: API-N
+    name: Asynchronous job ownership
+    cwe: [CWE-863]
+    root_cause: Scheduled operation loses the originating identity context
+    failure: Scheduled operation loses the originating identity context
+    evidence_mode: Scheduled operation loses its originating identity context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+    maps_to_hypothesis: [async-job-ownership]
+
+  - id: API-N-06
+    pillar: API-N
+    name: Job-result confidentiality
+    cwe: [CWE-862]
+    root_cause: Completed output becomes accessible outside its intended permissions
+    failure: Completed output becomes accessible outside its intended permissions
+    evidence_mode: Completed job result is accessible outside its intended permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  - id: API-N-07
+    pillar: API-N
+    name: Execution-time authorization
+    cwe: [CWE-863, CWE-367]
+    root_cause: Delayed operation uses authority outside its applicable lifetime
+    failure: Delayed operation uses authority outside its applicable lifetime
+    evidence_mode: Delayed operation uses authority outside its applicable lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  - id: API-N-08
+    pillar: API-N
+    name: Retry and cancellation semantics
+    cwe: [CWE-841]
+    root_cause: Retried or cancelled operations violate documented state requirements
+    failure: Retried or cancelled operations violate documented state requirements
+    evidence_mode: Retried or cancelled operation violates documented state requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-n
+
+  # ───────────── API-O : Third-party API consumption ─────────────
+
+  - id: API-O-01
+    pillar: API-O
+    name: Upstream identity validation
+    cwe: [CWE-295, CWE-346]
+    root_cause: Application trusts an unintended external service
+    failure: Application trusts an unintended external service
+    evidence_mode: Application trusts an external service without adequate identity validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-02
+    pillar: API-O
+    name: Response-schema validation
+    cwe: [CWE-1287]
+    root_cause: External responses introduce unexpected application data structures
+    failure: External responses introduce unexpected application data structures
+    evidence_mode: External response introduces data structures outside expected schema
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-03
+    pillar: API-O
+    name: External-data provenance
+    cwe: [CWE-74]
+    root_cause: Third-party values are incorrectly treated as trusted instructions
+    failure: Third-party values are incorrectly treated as trusted instructions
+    evidence_mode: Third-party values are treated as trusted application instructions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-04
+    pillar: API-O
+    name: Outbound destination policy
+    cwe: [CWE-918]
+    root_cause: Integration retrieves resources outside intended network restrictions
+    failure: Integration retrieves resources outside intended network restrictions
+    evidence_mode: Integration retrieves resources outside intended network policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+    uses_capability: [oast, caido]
+    maps_to_hypothesis: [integration-ssrf]
+
+  - id: API-O-05
+    pillar: API-O
+    name: Credential forwarding
+    cwe: [CWE-522]
+    root_cause: Sensitive credentials cross unauthorized service boundaries
+    failure: Sensitive credentials cross unauthorized service boundaries
+    evidence_mode: Sensitive credential crosses an unauthorized service boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-06
+    pillar: API-O
+    name: Delegated permission restrictions
+    cwe: [CWE-863, CWE-441]
+    root_cause: Integration exercises authority beyond the approved grant
+    failure: Integration exercises authority beyond the approved grant
+    evidence_mode: Integration exercises authority beyond its approved grant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-07
+    pillar: API-O
+    name: Integration lifecycle
+    cwe: [CWE-863]
+    root_cause: Disabled integration retains unintended access or delivery authority
+    failure: Disabled integration retains unintended access or delivery authority
+    evidence_mode: Disabled integration retains unintended access or delivery authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  - id: API-O-08
+    pillar: API-O
+    name: Dependency failure handling
+    cwe: [CWE-636]
+    root_cause: External service failure produces an unintended security decision
+    failure: External service failure produces an unintended security decision
+    evidence_mode: External service failure produces an unintended security decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-o
+
+  # ───────────── API-P : Resource limits and operational security ─────────────
+
+  - id: API-P-01
+    pillar: API-P
+    name: Request-frequency limits
+    cwe: [CWE-770]
+    root_cause: Requests exceed applicable operation or identity limits
+    failure: Requests exceed applicable operation or identity limits
+    evidence_mode: Requests exceed applicable per-operation or per-identity limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-02
+    pillar: API-P
+    name: Request-size limits
+    cwe: [CWE-770]
+    root_cause: Incoming messages consume uncontrolled resources
+    failure: Incoming messages consume uncontrolled resources
+    evidence_mode: Incoming request body exceeds documented size budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-03
+    pillar: API-P
+    name: Response-size limits
+    cwe: [CWE-770]
+    root_cause: Unbounded result generation exceeds permitted resources
+    failure: Unbounded result generation exceeds permitted resources
+    evidence_mode: Response generation produces unbounded result volume
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-04
+    pillar: API-P
+    name: Pagination restrictions
+    cwe: [CWE-770]
+    root_cause: Collection retrieval exceeds applicable data-volume limits
+    failure: Collection retrieval exceeds applicable data-volume limits
+    evidence_mode: Pagination limit is bypassed to exceed documented page size
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-05
+    pillar: API-P
+    name: Execution deadlines
+    cwe: [CWE-400]
+    root_cause: Operations occupy resources beyond intended lifetime
+    failure: Operations occupy resources beyond intended lifetime
+    evidence_mode: Operation occupies resources beyond its intended lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-06
+    pillar: API-P
+    name: External-service cost controls
+    cwe: [CWE-770]
+    root_cause: API performs unbounded billable downstream operations
+    failure: API performs unbounded billable downstream operations
+    evidence_mode: API performs unbounded billable downstream operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-07
+    pillar: API-P
+    name: Security logging
+    cwe: [CWE-778, CWE-532]
+    root_cause: Sensitive API activity is inadequately recorded or secrets are logged
+    failure: Sensitive API activity is inadequately recorded or secrets are logged
+    evidence_mode: Security-relevant activity is inadequately logged or secrets appear in logs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
+
+  - id: API-P-08
+    pillar: API-P
+    name: Error and cleanup integrity
+    cwe: [CWE-404, CWE-841]
+    root_cause: Failed requests leave resources allocated or unsafe state committed
+    failure: Failed requests leave resources allocated or unsafe state committed
+    evidence_mode: Failed request leaves resources allocated or unsafe state committed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#api-p
