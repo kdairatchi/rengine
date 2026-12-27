@@ -75,6 +75,11 @@ class DashboardWindowService:
         for key in SURFACE_ORDER:
             if key in found:
                 count, capped = min(found[key], COUNT_CAP), found[key] > COUNT_CAP
+            elif key not in TABLES:
+                # Artifact-centric dimensions aren't scan-counted (see
+                # SurfaceScopeService._picks). Report 0 so the dashboard
+                # renders without the artifacts router being hit.
+                count, capped = 0, False
             else:
                 count, capped = await self._count(
                     project_id, key, scopes[key], query, now
