@@ -98,6 +98,12 @@ class ArtifactService:
     ) -> IngestResult:
         binary, was_new_blob = await self._upsert_binary(blob, original_filename)
         link, was_new_link = await self._upsert_link(binary, target_id, blob.origin)
+        # The project's get_session dep closes without committing; services
+        # that persist their own rows must commit. Without this the blob
+        # stays on disk but no Binary/BinaryTargetLink row survives the
+        # request — the symptom is a 201 response and an empty binaries
+        # table (caught end-to-end on 2026-12-27 upload).
+        await self.session.commit()
         return IngestResult(
             binary=binary,
             link=link,
