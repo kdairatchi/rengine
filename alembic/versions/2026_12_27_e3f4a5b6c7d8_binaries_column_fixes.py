@@ -27,23 +27,30 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.alter_column("binaries", "filename", new_column_name="original_filename")
-    op.alter_column(
+    # Table is empty before this point — no data to preserve. Drop + add
+    # keeps us out of asyncpg's USING-cast quirks against a varchar column.
+    op.drop_column("binaries", "detector_confidence")
+    op.add_column(
         "binaries",
-        "detector_confidence",
-        type_=sa.Float(),
-        server_default="0.0",
-        postgresql_using="CASE WHEN detector_confidence ~ '^[0-9]+\\.?[0-9]*$' "
-        "THEN detector_confidence::float ELSE 0.0 END",
+        sa.Column(
+            "detector_confidence",
+            sa.Float(),
+            nullable=False,
+            server_default="0.0",
+        ),
     )
 
 
 def downgrade() -> None:
-    op.alter_column(
+    op.drop_column("binaries", "detector_confidence")
+    op.add_column(
         "binaries",
-        "detector_confidence",
-        type_=sa.String(length=16),
-        server_default="low",
-        postgresql_using="detector_confidence::text",
+        sa.Column(
+            "detector_confidence",
+            sa.String(length=16),
+            nullable=False,
+            server_default="low",
+        ),
     )
     op.alter_column(
         "binaries", "original_filename", new_column_name="filename"
