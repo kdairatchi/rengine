@@ -83,6 +83,44 @@ def bootstrap() -> None:
             setattr(_pkg, sym, val)
 
     _load("shared.models.binary", _HERE / "shared/models/binary.py")
+    # ArtifactService now depends on BinarySourceService + the stage
+    # provider trio. Bootstrap them under their real import paths so the
+    # artifact module loads cleanly in test context.
+    _load("shared.models.binary_source", _HERE / "shared/models/binary_source.py")
+    _load(
+        "shared.services.binary_sources",
+        _HERE / "shared/services/binary_sources/__init__.py",
+    )
+    _load(
+        "app.services.binary_source_service",
+        _HERE / "api/app/services/binary_source_service.py",
+    )
+    stage_base = _load(
+        "stages.artifact_analysis.stage",
+        _HERE / "stages/artifact_analysis/stage.py",
+    )
+    sys.modules.setdefault("stages", types.ModuleType("stages"))
+    sys.modules.setdefault(
+        "stages.artifact_analysis",
+        types.ModuleType("stages.artifact_analysis"),
+    )
+    sys.modules.setdefault(
+        "stages.artifact_analysis.providers",
+        types.ModuleType("stages.artifact_analysis.providers"),
+    )
+    _load(
+        "stages.artifact_analysis.providers.mitigation_audit",
+        _HERE / "stages/artifact_analysis/providers/mitigation_audit.py",
+    )
+    _load(
+        "stages.artifact_analysis.providers.strings_secrets",
+        _HERE / "stages/artifact_analysis/providers/strings_secrets.py",
+    )
+    _load(
+        "stages.artifact_analysis.providers.apk_manifest",
+        _HERE / "stages/artifact_analysis/providers/apk_manifest.py",
+    )
+    _ = stage_base  # silence unused
     _load("app.services.artifact", _HERE / "api/app/services/artifact.py")
 
 
