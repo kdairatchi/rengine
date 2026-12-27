@@ -134,8 +134,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Node runtime for `rea` (npm package: rea-agents). Pinned to the version
 # proven against the fork's live-integration test on 2026-12-27.
 ARG NODE_VERSION=22.11.0
-ARG NODE_SHA256_AMD64=cb16f6bc34ba8bfacd04166fccee7ce6f23014d4818a28989cb94ca4a269c48d
-ARG NODE_SHA256_ARM64=ba3e3f4e5afebb9c43e60eaf0deb9a3bb72ec7814ce7475fc6c0adcdb9a6ed07
+ARG NODE_SHA256_AMD64=83bf07dd343002a26211cf1fcd46a9d9534219aad42ee02847816940bf610a72
+ARG NODE_SHA256_ARM64=6031d04b98f59ff0f7cb98566f65b115ecd893d3b7870821171708cdbaf7ae6e
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
