@@ -40,6 +40,7 @@ from shared.definitions.investigate import (
     PLAN_LABELS,
     PLAN_RESULT_LABELS,
     PLAN_STATE_LABELS,
+    PlanKind,
     RATE_PER_MINUTE,
     REFUSAL_LABELS,
     InvestigateOffCode,
@@ -66,6 +67,7 @@ from shared.models.scan_engine import ScanEngine
 from shared.models.user import User
 from shared.models.vulnerability import Vulnerability, VulnerabilityRead
 from shared.services.ai import AIError, ledger, load_config_async
+from shared.services.celery_dispatch import dispatch_capability_rerun
 from shared.services.ai.agent import CALL, DONE, RESULT, TEXT, AgentEvent, converse
 from shared.services.ai.config import AIConfig
 from shared.services.asset_query import QueryScope
@@ -511,9 +513,18 @@ class InvestigateService:
                 or plan.state != PlanState.PROPOSED.value
             ):
                 continue
-            await self._launch(user, project_id, scan, inv, plan)
+            if plan.kind == PlanKind.CAPABILITY_RERUN.value:
+                await self._approve_capability_rerun(user, plan)
+            else:
+                await self._launch(user, project_id, scan, inv, plan)
             inv.updated_at = utc_now()
             await self.session.commit()
+            # Ticket 36: dispatch the Celery task AFTER commit so the worker
+            # can see the approved plan. Pre-commit dispatch creates a race
+            # where the worker reads PROPOSED, decides nothing to do, and
+            # exits.
+            if plan.kind == PlanKind.CAPABILITY_RERUN.value:
+                dispatch_capability_rerun(str(plan.id))
         inv.updated_at = utc_now()
         await self.session.commit()
         return _read(inv, await _plans(self.session, inv.id))
@@ -568,6 +579,19 @@ class InvestigateService:
         plan.launched_scan_id = created.id
         plan.updated_at = utc_now()
         inv.requests_spent += plan_cost(plan.request_count)
+
+    async def _approve_capability_rerun(
+        self, user: User, plan: InvestigationPlan
+    ) -> None:
+        """Move a CAPABILITY_RERUN plan to RUNNING and tag it approved.
+
+        The worker's run_plan task picks it up from PROPOSED→RUNNING once
+        the Celery dispatch fires in the approve() caller.
+        """
+        plan.state = PlanState.RUNNING.value
+        plan.approved_by = user.id
+        plan.approved_at = utc_now()
+        plan.updated_at = utc_now()
 
     async def _engine_for(self, scan: Scan, project_id: uuid.UUID) -> uuid.UUID | None:
         if scan.engine_id is None:

@@ -496,3 +496,23 @@ def dispatch_issue_observe(scan_id: str) -> bool:
         logger.warning("issue observe dispatch failed", exc_info=True)
         return False
     return True
+
+
+def dispatch_capability_rerun(plan_id: str) -> bool:
+    """Queue an approved CAPABILITY_RERUN plan for worker execution.
+
+    Called from the investigate approval endpoint when an operator approves
+    a rerun plan. The worker's `run_plan` task picks it up, resolves the
+    source Binary, reruns the capability against the comparison target,
+    and persists evidence under a new rerun_scan row.
+    """
+    try:
+        get_celery_client().send_task(
+            "app.tasks.capability_rerun.run_plan",
+            kwargs={"plan_id": plan_id},
+            queue=DEFAULT_QUEUE,
+        )
+    except Exception:
+        logger.warning("capability_rerun dispatch failed", exc_info=True)
+        return False
+    return True

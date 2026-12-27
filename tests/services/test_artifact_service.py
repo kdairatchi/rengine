@@ -153,5 +153,59 @@ class ArtifactServiceIngest(unittest.TestCase):
         self._run(_test())
 
 
+class ArtifactServicePersistsWithoutCallerCommit(unittest.TestCase):
+    """Regression: service must commit the Binary + Link itself.
+
+    Caught on 2026-12-27 — upload returned 201 and wrote the content-
+    addressed blob to disk, but zero rows landed in binaries /
+    binary_target_links. The project's get_session dep closes the
+    AsyncSession without committing, so flush-only writes rolled back
+    when the request ended.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.media = Path(self.tmp.name)
+        self.loop = asyncio.new_event_loop()
+
+    def tearDown(self) -> None:
+        self.loop.close()
+        self.tmp.cleanup()
+
+    def _run(self, coro):
+        return self.loop.run_until_complete(coro)
+
+    def test_rows_survive_without_caller_commit(self) -> None:
+        async def _test():
+            engine = await _make_engine()
+            target_id = uuid.uuid4()
+            # Session A: seed target + ingest, never calling commit here.
+            async with _make_session(engine) as writer:
+                t = MinimalTarget(id=target_id, name="writer-target")
+                writer.add(t)
+                await writer.commit()  # fixtures OK to commit; service must handle its own rows
+
+                service = ArtifactService(writer, self.media)
+                result = await service.ingest_upload(
+                    io.BytesIO(ELF64_HEADER), target_id, "x.elf"
+                )
+                # No writer.commit() for the ingest rows — mirrors the
+                # production code path where get_session closes without
+                # committing.
+
+            # Session B: fresh session must see the binary + link.
+            async with _make_session(engine) as reader:
+                reader_service = ArtifactService(reader, self.media)
+                bins = await reader_service.binaries_for_target(target_id)
+                self.assertEqual(
+                    len(bins), 1,
+                    "Binary row did not survive without caller commit — "
+                    "ArtifactService._link must commit its own writes.",
+                )
+                self.assertEqual(bins[0].id, result.binary.id)
+
+        self._run(_test())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,11 +2,15 @@
 
 Keeps the ingest/detect pipeline as pure functions that work without a DB
 (tests cover that path in `tests/services/test_artifact_ingest.py`); THIS
-layer adds the `Binary` + `BinaryTargetLink` persistence.
+layer adds the `Binary` + `BinaryTargetLink` persistence and, since ticket
+35, auto-fires the cheap ingest-time analysis seams: `BinarySource`
+auto-detection + `ArtifactProvider` finding emission (logged — see
+`BinaryFinding` design ticket for persistence).
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +18,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
 from shared.models.binary import Binary, BinaryTargetLink
 from shared.services.artifact_ingest import (
@@ -27,6 +32,23 @@ from shared.services.artifact_ingest.ingest import (
     FileUploadSource,
     LocalPathSource,
     URLSource,
+)
+from stages.artifact_analysis.providers.apk_manifest import ApkManifestProvider
+from stages.artifact_analysis.providers.mitigation_audit import (
+    ElfMitigationAuditProvider,
+)
+from stages.artifact_analysis.providers.strings_secrets import StringsSecretsProvider
+from stages.artifact_analysis.stage import analyze_blob
+
+logger = logging.getLogger(__name__)
+
+# Providers that run cheaply on ingest without needing external binaries
+# or a scan context. The `rea_release_exposure` provider is NOT in here
+# because it shells out to a subprocess and is scan-scoped by design.
+_INGEST_TIME_PROVIDERS = (
+    ElfMitigationAuditProvider(),
+    StringsSecretsProvider(),
+    ApkManifestProvider(),
 )
 
 
@@ -104,12 +126,60 @@ class ArtifactService:
         # request — the symptom is a 201 response and an empty binaries
         # table (caught end-to-end on 2026-12-27 upload).
         await self.session.commit()
+
+        # Ticket 35 — auto-fire the cheap ingest-time analysis seams on
+        # NEW blobs only. Idempotent re-uploads skip (sources + findings
+        # on a given sha256 are already populated).
+        if was_new_blob:
+            await self._run_ingest_time_analysis(blob, binary)
+
         return IngestResult(
             binary=binary,
             link=link,
             was_new_blob=was_new_blob,
             was_new_link=was_new_link,
         )
+
+    async def _run_ingest_time_analysis(
+        self, blob: IngestedBlob, binary: Binary
+    ) -> None:
+        """Dispatch providers + auto-detect sources on first-upload.
+
+        Errors are logged, not raised — a provider or detector blowing up
+        must not fail the ingest response (blob is already persisted,
+        sources + findings are a post-commit enrichment layer).
+        """
+        try:
+            kind = ArtifactKind(binary.kind) if binary.kind else ArtifactKind.UNKNOWN
+            result = analyze_blob(blob, kind, _INGEST_TIME_PROVIDERS)
+            logger.info(
+                "artifact_analysis fired on ingest",
+                extra={
+                    "sha256": binary.sha256,
+                    "kind": binary.kind,
+                    "findings_count": len(result.findings),
+                    "sources_detected": len(result.detected_sources),
+                    "provider_errors": [
+                        f"{r.capability_name}:{r.error}"
+                        for r in result.runs
+                        if r.error
+                    ],
+                },
+            )
+
+            # Persist auto-detected sources (chips populate immediately).
+            if result.detected_sources:
+                svc = BinarySourceService(self.session)
+                await svc.auto_detect_and_persist(
+                    binary=binary, blob_path=blob.path
+                )
+                await self.session.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "ingest-time analysis failed",
+                extra={"sha256": binary.sha256, "error": str(exc)},
+                exc_info=True,
+            )
 
     async def _upsert_binary(
         self, blob: IngestedBlob, original_filename: str
