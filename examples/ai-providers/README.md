@@ -43,10 +43,43 @@ Based on the official image the Fabric project ships:
 
 ### Which pattern to run
 
-Any pattern Fabric ships works. Clone one row of the manifest per
-pattern you want available, change `slug` and `metadata.fabric_pattern`.
+Two options.
+
+**Hand-pick one pattern.** Clone one row of the manifest per pattern
+you want available, change `slug` and `metadata.fabric_pattern`.
 Common ones: `summarize`, `extract_insights`, `analyze_logs`,
 `find_hidden_message`, `create_security_report`.
+
+**Sync every pattern automatically.** Install the
+`fabric-patterns.manifest.json` TEMPLATE_SOURCE pack instead. It
+clones `danielmiessler/fabric`, walks `patterns/*/system.md`, and
+auto-registers one AI_PROVIDER child pack per pattern. New
+patterns appear as the upstream repo adds them; removed patterns go
+OUTDATED on the next sync. Install flow:
+
+```bash
+# 1) Register the source pack.
+curl -X POST http://your.rengine/api/v1/marketplace/packs \
+  -H "Content-Type: application/json" \
+  --data @fabric-patterns.manifest.json
+
+# 2) Install it — clones the Fabric repo into the pack's cache dir.
+curl -X POST http://your.rengine/api/v1/marketplace/packs/ai.fabric.patterns/install
+
+# 3) Trigger the first sync — upserts one AI_PROVIDER row per pattern.
+curl -X POST http://your.rengine/api/v1/marketplace/packs/ai.fabric.patterns/sync
+
+# 4) Assign a credential to the patterns you want to run (or to the
+#    source pack and let the sync propagate — not yet wired).
+curl -X PUT http://your.rengine/api/v1/marketplace/packs/ai.fabric.patterns.summarize/credential \
+  --data '{"credential_ref": "<AiConnection.id>"}'
+```
+
+The first 8 added child packs auto-dispatch for install (which is
+a `docker pull kayvan/fabric:latest` — idempotent after the first
+one, so pulling 8 in a burst is effectively one real pull plus 7
+fast no-ops). The remaining patterns land AVAILABLE; install them
+manually or in bulk via the UI's "install all" affordance.
 
 ### Which AI backend
 

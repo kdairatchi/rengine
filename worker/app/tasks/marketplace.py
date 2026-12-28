@@ -148,7 +148,11 @@ def install_pack(self, slug: str) -> dict:
         if result.exit_code == 0 and pack.kind == _MPK.TEMPLATE_SOURCE.value:
             try:
                 from pathlib import Path
-                from shared.services.marketplace.template_source import (
+                # Dispatcher reads source_pack.metadata_json.source_format
+                # and routes to the matching sync (container-manifests or
+                # fabric-patterns). Defaults to container-manifests so every
+                # pre-existing source keeps working unchanged.
+                from shared.services.marketplace.source_sync import (
                     sync_source_sync,
                 )
 

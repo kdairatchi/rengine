@@ -1,0 +1,16 @@
+{
+  "slug": "ai.fabric.patterns",
+  "name": "Fabric patterns · danielmiessler/fabric",
+  "kind": "template_source",
+  "description": "Auto-syncs every Fabric pattern from danielmiessler/fabric into AI_PROVIDER child packs. One pattern becomes one marketplace row you can install, schedule and run against blobs.",
+  "source_url": "https://github.com/danielmiessler/fabric",
+  "version": "latest",
+  "install_recipe": "set -eu; CACHE_DIR=${CACHE_DIR:?}; mkdir -p \"$CACHE_DIR\"; if [ -d \"$CACHE_DIR/.git\" ]; then git -C \"$CACHE_DIR\" fetch --depth 1 origin HEAD && git -C \"$CACHE_DIR\" reset --hard FETCH_HEAD; else git clone --depth 1 https://github.com/danielmiessler/fabric.git \"$CACHE_DIR\"; fi",
+  "install_timeout_sec": 600,
+  "metadata": {
+    "source_format": "fabric-patterns",
+    "patterns_subdir": "patterns",
+    "fabric_image": "kayvan/fabric:latest",
+    "fabric_timeout_s": 180
+  }
+}

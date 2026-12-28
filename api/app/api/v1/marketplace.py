@@ -608,7 +608,8 @@ async def sync_template_source(
     from pathlib import Path
 
     from shared.definitions.retention import MEDIA_ROOT
-    from shared.services.marketplace.template_source import sync_source
+    # Dispatcher routes by source_pack.metadata_json.source_format.
+    from shared.services.marketplace.source_sync import sync_source
 
     row = await svc.get_by_slug(slug)
     if row is None:
