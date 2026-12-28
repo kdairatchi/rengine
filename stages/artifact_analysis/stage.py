@@ -33,6 +33,13 @@ class ProviderRun:
     capability_name: str
     findings: tuple[ArtifactFinding, ...]
     error: str = ""
+    # Space-logs enrichment. duration_ms is a best-effort wall-clock
+    # measurement around provider.run(); started_at defaults to 0.0
+    # for callers that don't populate it (keeps backward compat with
+    # tests that construct ProviderRun by hand).
+    duration_ms: int = 0
+    started_at: float = 0.0
+    skipped_reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,24 +93,58 @@ def analyze_blob(
     `extras` carries kind-specific context the source detector needs,
     e.g. APK's manifest `package_name`.
     """
+    import time
+
+    # Pull ScanContext.scanner_toggles if the caller supplied one. The
+    # dict is {capability_name: bool}; missing key = fleet default
+    # (run it); explicit False skips. We honor this BEFORE supports(kind)
+    # so an operator who disabled a provider sees it explicitly in the
+    # runs list rather than a silent no-op.
+    toggles_map: dict = {}
+    if scan_ctx is not None:
+        _raw = (
+            getattr(scan_ctx, "scanner_toggles", None)
+            if not isinstance(scan_ctx, dict)
+            else scan_ctx.get("scanner_toggles")
+        )
+        if isinstance(_raw, dict):
+            toggles_map = _raw
+
     runs: list[ProviderRun] = []
     for provider in providers:
+        cap_name = getattr(provider, "capability_name", "unknown")
+        # Explicit scan-context opt-out — emit a skipped run so
+        # operators see it was intentional, not a silent drop.
+        if toggles_map.get(cap_name) is False:
+            runs.append(
+                ProviderRun(
+                    capability_name=cap_name,
+                    findings=(),
+                    skipped_reason="scan_ctx.scanner_toggles disabled this provider",
+                )
+            )
+            continue
         if not provider.supports(kind):
             continue
+        started_at = time.monotonic()
         try:
             findings = tuple(provider.run(blob, scan_ctx))
             runs.append(
                 ProviderRun(
-                    capability_name=provider.capability_name,
+                    capability_name=cap_name,
                     findings=findings,
+                    duration_ms=int((time.monotonic() - started_at) * 1000),
+                    started_at=started_at,
                 )
             )
         except Exception as exc:  # noqa: BLE001
             runs.append(
                 ProviderRun(
-                    capability_name=provider.capability_name,
+                    capability_name=cap_name,
                     findings=(),
                     error=f"{type(exc).__name__}: {exc}",
+                    duration_ms=int((time.monotonic() - started_at) * 1000),
+                    started_at=started_at,
                 )
             )
 

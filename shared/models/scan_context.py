@@ -63,6 +63,23 @@ class ScanContext(SQLModel, table=True):
     per_tool_rate_overrides: dict = Field(
         default_factory=dict, sa_column=Column(JSON, nullable=False)
     )
+    # Per-provider command-surface overrides. Keyed by capability_name
+    # (e.g. "zword.strings_hygiene") → provider-specific dict. The
+    # shape of the inner dict is provider-specific and documented
+    # alongside each provider — see services/scan_context validator
+    # for the current schema. Empty by default; providers fall back
+    # to their hardcoded defaults when a key is absent.
+    per_tool_command_overrides: dict = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    # Per-provider enable/disable per scan. Keyed by capability_name
+    # → bool. A missing key means "fleet default" (enabled). Explicit
+    # False skips the provider on this scan. Honored by the stage
+    # dispatcher at analyze_blob() time. Lets operators carve a fast
+    # scan profile without uninstalling the marketplace pack.
+    scanner_toggles: dict = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
     thread_multiplier: float = Field(default=1.0)
     timeout_multiplier: float = Field(default=1.0)
     excluded_subdomains: list = Field(
@@ -94,6 +111,8 @@ class ScanContextCreate(BaseModel):
     extra_headers: list[AuthHeader] = Field(default_factory=list)
     global_rate_limit_override: int | None = None
     per_tool_rate_overrides: dict[str, int] = Field(default_factory=dict)
+    per_tool_command_overrides: dict[str, dict] = Field(default_factory=dict)
+    scanner_toggles: dict[str, bool] = Field(default_factory=dict)
     thread_multiplier: float = 1.0
     timeout_multiplier: float = 1.0
     excluded_subdomains: list[str] = Field(default_factory=list)
@@ -115,6 +134,8 @@ class ScanContextUpdate(BaseModel):
     extra_headers: list[AuthHeader] | None = None
     global_rate_limit_override: int | None = None
     per_tool_rate_overrides: dict[str, int] | None = None
+    per_tool_command_overrides: dict[str, dict] | None = None
+    scanner_toggles: dict[str, bool] | None = None
     thread_multiplier: float | None = None
     timeout_multiplier: float | None = None
     excluded_subdomains: list[str] | None = None
@@ -145,6 +166,8 @@ class ScanContextRead(BaseModel):
     extra_headers: list[AuthHeader]
     global_rate_limit_override: int | None
     per_tool_rate_overrides: dict[str, int]
+    per_tool_command_overrides: dict[str, dict]
+    scanner_toggles: dict[str, bool]
     thread_multiplier: float
     timeout_multiplier: float
     excluded_subdomains: list[str]

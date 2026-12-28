@@ -41,6 +41,36 @@ async def lifespan(_app: FastAPI):
         await check_capacity()
         covering_stages()
         await redis_sse_bridge.start()
+        # Marketplace sync — auto-upsert one row per ARTIFACT_PROVIDER
+        # so the fleet is visible in /marketplace/packs from first boot.
+        # Best-effort: a DB blip here should NOT block the API coming
+        # up; the rows seed on the next request path too.
+        try:
+            from app.core.database import async_db_session
+            from app.services.marketplace import MarketplaceService
+            from stages.artifact_analysis.providers import (
+                ARTIFACT_PROVIDERS as _ARTIFACT_PROVIDERS,
+            )
+
+            seed: list[tuple[str, str, str]] = []
+            for i, p in enumerate(_ARTIFACT_PROVIDERS):
+                cap = getattr(p, "capability_name", None)
+                if not isinstance(cap, str) or not cap.strip():
+                    logger.error(
+                        "marketplace seed: provider index %d (%s) is missing "
+                        "a capability_name attribute; skipping",
+                        i,
+                        type(p).__name__,
+                    )
+                    continue
+                desc = (getattr(p, "__doc__", "") or "").strip()
+                seed.append((cap, cap, desc or "Artifact-analysis provider."))
+            async with async_db_session() as _session:
+                await MarketplaceService(_session).sync_artifact_providers(seed)
+        except Exception as _mkt_exc:  # noqa: BLE001
+            logger.warning(
+                "marketplace artifact-provider sync skipped: %s", _mkt_exc
+            )
     except Exception as e:
         logger.exception("Failed to initialize the application: %s", e)
         raise e

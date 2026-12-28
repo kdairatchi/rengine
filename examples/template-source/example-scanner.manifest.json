@@ -1,0 +1,20 @@
+{
+  "capability_name": "example-org.yarascan.v1",
+  "image": "ghcr.io/example-org/yarascan:v1.2.3",
+  "supports_kinds": ["elf", "pe", "macho"],
+  "argv_template": [
+    "scan",
+    "--format=json",
+    "--rules=/opt/rules/yarascan.yar",
+    "{blob_path}"
+  ],
+  "timeout_s": 90,
+  "memory": "1g",
+  "cpus": "1.0",
+  "network": "none",
+  "run_as_user": "65534:65534",
+  "read_only_root": true,
+  "extra_env": {
+    "LOG_LEVEL": "warn"
+  }
+}

@@ -26,6 +26,17 @@ class MarketplacePackKind(StrEnum):
     WORDLIST = "wordlist"
     TEMPLATE = "template"
     APK_SAMPLE = "apk_sample"
+    # A row of this kind represents an auto-discovered scanner in the
+    # ARTIFACT_PROVIDERS tuple (zword, rea, templates, fork.*). Rows
+    # are upserted idempotently by MarketplaceService.sync_artifact_providers()
+    # on startup; operators toggle them per ScanContext via scanner_toggles.
+    ARTIFACT_PROVIDER = "artifact_provider"
+    # Remote catalog of DOCKER_IMAGE manifests the operator has subscribed
+    # to. Nuclei-templates analog — the row's install_recipe fetches
+    # the catalog, then template_source.sync_source() upserts child
+    # DOCKER_IMAGE rows. refresh_cron / refresh_interval_sec drive the
+    # cadence via the existing schedule_tick worker.
+    TEMPLATE_SOURCE = "template_source"
 
 
 class MarketplacePackState(StrEnum):
@@ -38,11 +49,25 @@ class MarketplacePackState(StrEnum):
     DISABLED = "disabled"
 
 
+class MarketplacePackHealth(StrEnum):
+    """Live-doctor status for an installed pack. Separate from `state`
+    (lifecycle) because a pack can be INSTALLED but the tool it wraps
+    may be missing from $PATH on the current worker."""
+
+    UNKNOWN = "unknown"      # never probed
+    HEALTHY = "healthy"      # last probe succeeded
+    DEGRADED = "degraded"    # probe succeeded with warnings (version mismatch, …)
+    UNHEALTHY = "unhealthy"  # probe failed — tool missing / crashed
+
+
 MARKETPLACE_PACK_KINDS: tuple[str, ...] = tuple(
     k.value for k in MarketplacePackKind
 )
 MARKETPLACE_PACK_STATES: tuple[str, ...] = tuple(
     s.value for s in MarketplacePackState
+)
+MARKETPLACE_PACK_HEALTHS: tuple[str, ...] = tuple(
+    h.value for h in MarketplacePackHealth
 )
 
 
@@ -76,3 +101,11 @@ class MarketplacePack(SQLModel, table=True):
     installed_at: datetime | None = SQLField(default=None)
     last_refreshed_at: datetime | None = SQLField(default=None)
     next_refresh_at: datetime | None = SQLField(default=None, index=True)
+    # Live-doctor fields. Separate from `state` (lifecycle). UNKNOWN
+    # until health_check runs. `health_message` is a short one-line
+    # explanation suitable for the UI pill — never raw stderr.
+    health_status: str = SQLField(
+        default=MarketplacePackHealth.UNKNOWN.value, max_length=24
+    )
+    health_message: str | None = SQLField(default=None, max_length=400)
+    last_health_check_at: datetime | None = SQLField(default=None)

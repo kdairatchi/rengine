@@ -89,6 +89,8 @@ def _to_read(ctx: ScanContext, usage: ContextUsage | None = None) -> ScanContext
         extra_headers=[AuthHeader(**h) for h in masked_headers],
         global_rate_limit_override=ctx.global_rate_limit_override,
         per_tool_rate_overrides=ctx.per_tool_rate_overrides or {},
+        per_tool_command_overrides=ctx.per_tool_command_overrides or {},
+        scanner_toggles=ctx.scanner_toggles or {},
         thread_multiplier=ctx.thread_multiplier,
         timeout_multiplier=ctx.timeout_multiplier,
         excluded_subdomains=ctx.excluded_subdomains or [],
@@ -191,6 +193,69 @@ def _validate_per_tool(overrides: dict) -> None:
             )
             raise _bad(msg)
         _validate_rate(f"{tool} rate limit", val)
+
+
+# Keys allowed inside a per_tool_command_overrides entry. Providers
+# own what their keys MEAN; this gate only enforces the outer shape
+# (non-empty capability_name, dict value, JSON-serializable primitives).
+# Unknown capability_names are permitted so operators can stage knobs
+# ahead of a provider that reads them — the provider is responsible
+# for ignoring unexpected keys.
+_MAX_COMMAND_OVERRIDE_BYTES = 8192
+
+
+def _validate_per_tool_commands(overrides: dict) -> None:
+    """Shape validator for ScanContext.per_tool_command_overrides.
+
+    Accepts: {"<capability_name>": {<provider-specific knobs>}}
+
+    Rejects: non-string capability keys, non-dict values, blobs bigger
+    than _MAX_COMMAND_OVERRIDE_BYTES per capability (keeps the row
+    bounded so a bad operator paste can't eat the DB), or inner values
+    that aren't JSON primitives.
+    """
+    import json
+
+    for cap, knobs in (overrides or {}).items():
+        if not isinstance(cap, str) or not cap.strip():
+            raise _bad("per_tool_command_overrides: capability_name must be a non-empty string.")
+        if "/" in cap or "\x00" in cap:
+            raise _bad(f"per_tool_command_overrides['{cap}']: invalid characters in capability_name.")
+        if not isinstance(knobs, dict):
+            raise _bad(
+                f"per_tool_command_overrides['{cap}']: value must be an object of provider-specific knobs."
+            )
+        try:
+            size = len(json.dumps(knobs, ensure_ascii=False))
+        except (TypeError, ValueError) as exc:
+            raise _bad(
+                f"per_tool_command_overrides['{cap}']: not JSON-serializable: {exc}"
+            ) from exc
+        if size > _MAX_COMMAND_OVERRIDE_BYTES:
+            raise _bad(
+                f"per_tool_command_overrides['{cap}']: {size} bytes exceeds the "
+                f"{_MAX_COMMAND_OVERRIDE_BYTES}-byte per-capability cap."
+            )
+
+
+def _validate_scanner_toggles(toggles: dict) -> None:
+    """Shape validator for ScanContext.scanner_toggles.
+
+    Accepts: {"<capability_name>": True|False}
+
+    Rejects: non-string capability keys with /, \\0, or empty, or
+    non-bool values. Unknown capability_names are allowed — operators
+    stage a toggle ahead of a marketplace pack's install.
+    """
+    for cap, enabled in (toggles or {}).items():
+        if not isinstance(cap, str) or not cap.strip():
+            raise _bad("scanner_toggles: capability_name must be a non-empty string.")
+        if "/" in cap or "\x00" in cap:
+            raise _bad(f"scanner_toggles['{cap}']: invalid characters in capability_name.")
+        if not isinstance(enabled, bool):
+            raise _bad(
+                f"scanner_toggles['{cap}']: value must be a bool (true to force on, false to skip)."
+            )
 
 
 def _validate_paths(paths: list) -> None:
@@ -341,6 +406,8 @@ class ScanContextService:
         if data.global_rate_limit_override is not None:
             _validate_rate("Rate limit", data.global_rate_limit_override)
         _validate_per_tool(data.per_tool_rate_overrides)
+        _validate_per_tool_commands(data.per_tool_command_overrides)
+        _validate_scanner_toggles(data.scanner_toggles)
         _validate_paths(data.excluded_paths)
         _validate_ips(data.excluded_ips)
         _validate_exclusion_patterns("Excluded subdomains", data.excluded_subdomains)
@@ -373,6 +440,8 @@ class ScanContextService:
             ),
             global_rate_limit_override=data.global_rate_limit_override,
             per_tool_rate_overrides=dict(data.per_tool_rate_overrides),
+            per_tool_command_overrides=dict(data.per_tool_command_overrides),
+            scanner_toggles=dict(data.scanner_toggles),
             thread_multiplier=data.thread_multiplier,
             timeout_multiplier=data.timeout_multiplier,
             excluded_subdomains=list(data.excluded_subdomains),
@@ -448,6 +517,12 @@ class ScanContextService:
         if data.per_tool_rate_overrides is not None:
             _validate_per_tool(data.per_tool_rate_overrides)
             ctx.per_tool_rate_overrides = dict(data.per_tool_rate_overrides)
+        if data.per_tool_command_overrides is not None:
+            _validate_per_tool_commands(data.per_tool_command_overrides)
+            ctx.per_tool_command_overrides = dict(data.per_tool_command_overrides)
+        if data.scanner_toggles is not None:
+            _validate_scanner_toggles(data.scanner_toggles)
+            ctx.scanner_toggles = dict(data.scanner_toggles)
         if data.excluded_paths is not None:
             _validate_paths(data.excluded_paths)
             ctx.excluded_paths = list(data.excluded_paths)
@@ -532,6 +607,10 @@ class ScanContextService:
             else [],
             global_rate_limit_override=original.global_rate_limit_override,
             per_tool_rate_overrides=dict(original.per_tool_rate_overrides or {}),
+            per_tool_command_overrides=dict(
+                original.per_tool_command_overrides or {}
+            ),
+            scanner_toggles=dict(original.scanner_toggles or {}),
             thread_multiplier=original.thread_multiplier,
             timeout_multiplier=original.timeout_multiplier,
             excluded_subdomains=list(original.excluded_subdomains or []),

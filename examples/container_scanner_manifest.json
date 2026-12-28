@@ -1,0 +1,21 @@
+{
+  "capability_name": "example.container.yarascan",
+  "image": "ghcr.io/example-org/yarascan:v1.2.3",
+  "supports_kinds": ["elf", "pe", "macho", "apk", "ipa"],
+  "argv_template": [
+    "scan",
+    "--format=json",
+    "--rules=/opt/rules",
+    "{blob_path}"
+  ],
+  "timeout_s": 60,
+  "memory": "512m",
+  "cpus": "1.0",
+  "network": "none",
+  "run_as_user": "65534:65534",
+  "mount_path": "/input",
+  "read_only_root": true,
+  "extra_env": {
+    "YARA_LOG_LEVEL": "warn"
+  }
+}

@@ -1,15 +1,32 @@
-"""Ticket 44a — MarketplaceService: list + get + lookup-by-slug."""
+"""Ticket 44a — MarketplaceService: list + get + lookup-by-slug.
+
+Extended to own the ARTIFACT_PROVIDER lifecycle:
+  sync_artifact_providers()  idempotent upsert for the auto-discovered
+                              ARTIFACT_PROVIDERS tuple
+  set_health()                write back a probe result
+  list_runs_for_slug()        space-logs: last N invocations
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Iterable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from shared.models.marketplace import MarketplacePack
+from shared.models.artifact_provider_run import ArtifactProviderRun
+from shared.models.marketplace import (
+    MarketplacePack,
+    MarketplacePackHealth,
+    MarketplacePackKind,
+    MarketplacePackState,
+)
+from shared.models.marketplace_event import MarketplacePackEvent
 from shared.logging import get_logger
+from shared.utils.datetime import utc_now
 
 
 logger = get_logger(__name__)
@@ -31,6 +48,42 @@ class PackRead:
     installed_at: str | None
     last_refreshed_at: str | None
     last_error: str | None
+    health_status: str = MarketplacePackHealth.UNKNOWN.value
+    health_message: str | None = None
+    last_health_check_at: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EventRead:
+    """One audit-log row."""
+
+    id: uuid.UUID
+    pack_slug: str
+    event_type: str
+    from_state: str | None
+    to_state: str | None
+    actor: str | None
+    message: str | None
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunRead:
+    """One space-log row."""
+
+    id: uuid.UUID
+    scan_id: uuid.UUID | None
+    capability_name: str
+    binary_sha256: str
+    started_at: str
+    duration_ms: int
+    findings_count: int
+    exit_code: int | None
+    error: str | None
+    log_tail: str | None
+    cpu_pct_peak: float = 0.0
+    rss_bytes_peak: int = 0
+    container_name: str | None = None
 
 
 def _to_read(row: MarketplacePack) -> PackRead:
@@ -53,6 +106,33 @@ def _to_read(row: MarketplacePack) -> PackRead:
             row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
         ),
         last_error=row.last_error,
+        health_status=getattr(
+            row, "health_status", MarketplacePackHealth.UNKNOWN.value
+        ),
+        health_message=getattr(row, "health_message", None),
+        last_health_check_at=(
+            row.last_health_check_at.isoformat()
+            if getattr(row, "last_health_check_at", None)
+            else None
+        ),
+    )
+
+
+def _run_to_read(row: ArtifactProviderRun) -> RunRead:
+    return RunRead(
+        id=row.id,
+        scan_id=row.scan_id,
+        capability_name=row.capability_name,
+        binary_sha256=row.binary_sha256,
+        started_at=row.started_at.isoformat(),
+        duration_ms=row.duration_ms,
+        findings_count=row.findings_count,
+        exit_code=row.exit_code,
+        error=row.error,
+        log_tail=row.log_tail,
+        cpu_pct_peak=getattr(row, "cpu_pct_peak", 0.0) or 0.0,
+        rss_bytes_peak=getattr(row, "rss_bytes_peak", 0) or 0,
+        container_name=getattr(row, "container_name", None),
     )
 
 
@@ -68,6 +148,54 @@ class MarketplaceService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    def _record_event(
+        self,
+        *,
+        pack_slug: str,
+        event_type: str,
+        from_state: str | None = None,
+        to_state: str | None = None,
+        actor: str | None = None,
+        message: str | None = None,
+    ) -> None:
+        """Append one row to marketplace_pack_events. Caller owns the
+        commit boundary — the row flushes with whatever state change
+        it accompanies, so the audit log and the state stay consistent."""
+        self.session.add(
+            MarketplacePackEvent(
+                pack_slug=pack_slug,
+                event_type=event_type[:40],
+                from_state=from_state,
+                to_state=to_state,
+                actor=(actor or "")[:120] or None,
+                message=(message or "")[-4000:] or None,
+            )
+        )
+
+    async def list_events_for_slug(
+        self, slug: str, *, limit: int = 100
+    ) -> list["EventRead"]:
+        q = (
+            select(MarketplacePackEvent)
+            .where(MarketplacePackEvent.pack_slug == slug)
+            .order_by(MarketplacePackEvent.created_at.desc())
+            .limit(max(1, min(limit, 500)))
+        )
+        rows = (await self.session.execute(q)).scalars().all()
+        return [
+            EventRead(
+                id=r.id,
+                pack_slug=r.pack_slug,
+                event_type=r.event_type,
+                from_state=r.from_state,
+                to_state=r.to_state,
+                actor=r.actor,
+                message=r.message,
+                created_at=r.created_at.isoformat(),
+            )
+            for r in rows
+        ]
+
     async def mark_installing(self, slug: str) -> MarketplacePack:
         row = await self.get_by_slug(slug)
         if row is None:
@@ -76,16 +204,23 @@ class MarketplaceService:
             raise PackStateTransitionError(
                 f"pack {slug} already in-flight: {row.state}"
             )
+        from shared.utils.datetime import utc_now
+
+        prior = row.state
         row.state = (
             "refreshing"
             if row.state in ("installed", "outdated")
             else "installing"
         )
-        from shared.utils.datetime import utc_now
-
         row.updated_at = utc_now()
         row.last_error = None
         self.session.add(row)
+        self._record_event(
+            pack_slug=slug,
+            event_type="install_started",
+            from_state=prior,
+            to_state=row.state,
+        )
         await self.session.commit()
         await self.session.refresh(row)
         return row
@@ -96,6 +231,7 @@ class MarketplaceService:
             raise PackNotFound(slug)
         from shared.utils.datetime import utc_now
 
+        prior = row.state
         now = utc_now()
         row.state = "installed"
         row.installed_at = now
@@ -104,6 +240,13 @@ class MarketplaceService:
         row.last_install_log = log_tail
         row.last_error = None
         self.session.add(row)
+        self._record_event(
+            pack_slug=slug,
+            event_type="install_succeeded",
+            from_state=prior,
+            to_state="installed",
+            message=log_tail,
+        )
         await self.session.commit()
 
     async def mark_failed(
@@ -114,11 +257,19 @@ class MarketplaceService:
             raise PackNotFound(slug)
         from shared.utils.datetime import utc_now
 
+        prior = row.state
         row.state = "failed"
         row.updated_at = utc_now()
         row.last_install_log = log_tail
         row.last_error = (error_tail or log_tail)[-4000:]
         self.session.add(row)
+        self._record_event(
+            pack_slug=slug,
+            event_type="install_failed",
+            from_state=prior,
+            to_state="failed",
+            message=(error_tail or log_tail),
+        )
         await self.session.commit()
 
     async def set_schedule(
@@ -157,6 +308,7 @@ class MarketplaceService:
             raise PackNotFound(slug)
         from shared.utils.datetime import utc_now
 
+        prior = row.state
         if disabled:
             row.state = "disabled"
         else:
@@ -164,6 +316,12 @@ class MarketplaceService:
             row.state = "installed" if row.installed_at else "available"
         row.updated_at = utc_now()
         self.session.add(row)
+        self._record_event(
+            pack_slug=slug,
+            event_type="disabled" if disabled else "enabled",
+            from_state=prior,
+            to_state=row.state,
+        )
         await self.session.commit()
         await self.session.refresh(row)
         return row
@@ -173,12 +331,23 @@ class MarketplaceService:
         *,
         kind: str | None = None,
         state: str | None = None,
+        search: str | None = None,
+        health: str | None = None,
     ) -> list[PackRead]:
         q = select(MarketplacePack)
         if kind:
             q = q.where(MarketplacePack.kind == kind)
         if state:
             q = q.where(MarketplacePack.state == state)
+        if health:
+            q = q.where(MarketplacePack.health_status == health)
+        if search:
+            needle = f"%{search.strip()}%"
+            q = q.where(
+                MarketplacePack.name.ilike(needle)
+                | MarketplacePack.slug.ilike(needle)
+                | MarketplacePack.description.ilike(needle)
+            )
         q = q.order_by(MarketplacePack.kind.asc(), MarketplacePack.name.asc())
         rows = (await self.session.execute(q)).scalars().all()
         return [_to_read(r) for r in rows]
@@ -196,3 +365,333 @@ class MarketplaceService:
         if the catalog hasn't been seeded."""
         row = await self.get_by_slug(slug)
         return row.state if row else None
+
+    async def fleet_health_summary(self) -> dict:
+        """Aggregate counts for the dashboard header.
+
+        Returns {total, by_health:{...}, by_kind:{...}, by_state:{...},
+        stale_probes} — the stale_probes count is packs whose health
+        has never been probed, so the dashboard can prompt a bulk
+        probe-all."""
+        from shared.models.marketplace import MarketplacePackHealth
+
+        rows = (
+            await self.session.execute(select(MarketplacePack))
+        ).scalars().all()
+        by_health: dict[str, int] = {}
+        by_kind: dict[str, int] = {}
+        by_state: dict[str, int] = {}
+        stale = 0
+        for r in rows:
+            h = getattr(r, "health_status", MarketplacePackHealth.UNKNOWN.value)
+            by_health[h] = by_health.get(h, 0) + 1
+            by_kind[r.kind] = by_kind.get(r.kind, 0) + 1
+            by_state[r.state] = by_state.get(r.state, 0) + 1
+            if not getattr(r, "last_health_check_at", None):
+                stale += 1
+        return {
+            "total": len(rows),
+            "by_health": by_health,
+            "by_kind": by_kind,
+            "by_state": by_state,
+            "stale_probes": stale,
+        }
+
+    async def fleet_metrics(self, *, window: int = 100) -> dict:
+        """Dashboard metrics from the last `window` runs per pack.
+
+        Surfaces: top-N by avg CPU, top-N by peak RSS, slowest avg
+        duration, and highest error rate. Operators spot runaway
+        scanners without opening each pack's runs page."""
+        # One aggregating pass over the last `window` runs across all
+        # capabilities. SQL-light: pulls rows, groups in-memory. The
+        # artifact_provider_runs table is bounded by runs-per-rescan
+        # so this stays cheap.
+        q = (
+            select(ArtifactProviderRun)
+            .order_by(ArtifactProviderRun.started_at.desc())
+            .limit(max(10, min(window * 50, 5000)))
+        )
+        rows = (await self.session.execute(q)).scalars().all()
+        buckets: dict[str, dict] = {}
+        for r in rows:
+            b = buckets.setdefault(
+                r.capability_name,
+                {
+                    "runs": 0,
+                    "errors": 0,
+                    "duration_ms_sum": 0,
+                    "cpu_sum": 0.0,
+                    "cpu_runs": 0,
+                    "rss_peak": 0,
+                    "findings_sum": 0,
+                },
+            )
+            b["runs"] += 1
+            if r.error:
+                b["errors"] += 1
+            b["duration_ms_sum"] += r.duration_ms or 0
+            cpu = float(getattr(r, "cpu_pct_peak", 0.0) or 0.0)
+            # Only count runs that actually reported CPU — hardcoded
+            # Python providers always report 0, which would drag the
+            # average to near-zero and hide a runaway container.
+            if cpu > 0.0:
+                b["cpu_sum"] += cpu
+                b["cpu_runs"] += 1
+            b["rss_peak"] = max(
+                b["rss_peak"], int(getattr(r, "rss_bytes_peak", 0) or 0)
+            )
+            b["findings_sum"] += r.findings_count or 0
+
+        summary: list[dict] = []
+        for cap, b in buckets.items():
+            n = max(1, b["runs"])
+            cpu_n = max(1, b["cpu_runs"])
+            summary.append(
+                {
+                    "capability_name": cap,
+                    "runs": b["runs"],
+                    "avg_duration_ms": b["duration_ms_sum"] // n,
+                    "avg_cpu_pct_peak": (
+                        round(b["cpu_sum"] / cpu_n, 2)
+                        if b["cpu_runs"] > 0
+                        else None
+                    ),
+                    "cpu_samples": b["cpu_runs"],
+                    "max_rss_bytes_peak": b["rss_peak"],
+                    "total_findings": b["findings_sum"],
+                    "error_rate": round(b["errors"] / n, 3),
+                }
+            )
+        summary.sort(key=lambda x: x["runs"], reverse=True)
+        return {
+            "window_rows": len(rows),
+            "providers": summary,
+        }
+
+    async def delete_pack(
+        self, slug: str, *, cascade_children: bool = True
+    ) -> dict:
+        """Remove a pack. Returns {deleted_runs, deleted_children}.
+
+        Safety: only AVAILABLE, FAILED, or OUTDATED rows are deletable.
+        INSTALLED packs must be disabled first so the operator
+        confirms the fleet loses a scanner.
+
+        Cascades (opt-out with cascade_children=False):
+          - artifact_provider_runs rows for this capability
+          - DOCKER_IMAGE children whose metadata_json.source_slug
+            matches this slug (only when deleting a TEMPLATE_SOURCE)
+        """
+        from shared.models.artifact_provider_run import ArtifactProviderRun
+        from shared.models.marketplace import MarketplacePackKind
+
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        if row.state in ("installed", "installing", "refreshing"):
+            raise PackStateTransitionError(
+                f"pack {slug} is {row.state} — disable it first before deleting"
+            )
+
+        # Orphan audit: runs rows reference by capability_name string,
+        # not FK. We delete by name match so the audit log doesn't
+        # accumulate rows for a capability nothing can run anymore.
+        runs_rows = (
+            await self.session.execute(
+                select(ArtifactProviderRun).where(
+                    ArtifactProviderRun.capability_name == slug
+                )
+            )
+        ).scalars().all()
+        for rr in runs_rows:
+            await self.session.delete(rr)
+
+        self._record_event(
+            pack_slug=slug,
+            event_type="deleted",
+            from_state=row.state,
+            to_state=None,
+            message=f"deleted_runs={len(runs_rows)}",
+        )
+        children_deleted = 0
+        if (
+            cascade_children
+            and row.kind == MarketplacePackKind.TEMPLATE_SOURCE.value
+        ):
+            # Find DOCKER_IMAGE children whose source_slug points here.
+            # Delete only the AVAILABLE/OUTDATED/FAILED ones — never
+            # pull the rug on an INSTALLED child; those keep running.
+            children = (
+                await self.session.execute(
+                    select(MarketplacePack).where(
+                        MarketplacePack.kind
+                        == MarketplacePackKind.DOCKER_IMAGE.value
+                    )
+                )
+            ).scalars().all()
+            for child in children:
+                src = (child.metadata_json or {}).get("source_slug")
+                if src != slug:
+                    continue
+                if child.state in (
+                    "installed",
+                    "installing",
+                    "refreshing",
+                ):
+                    continue
+                await self.session.delete(child)
+                children_deleted += 1
+
+        await self.session.delete(row)
+        await self.session.commit()
+        return {
+            "deleted_runs": len(runs_rows),
+            "deleted_children": children_deleted,
+        }
+
+    async def sync_artifact_providers(
+        self, providers: Iterable[tuple[str, str, str]]
+    ) -> list[PackRead]:
+        """Idempotent upsert for the auto-discovered artifact-analysis
+        providers. Call on worker startup once ARTIFACT_PROVIDERS is
+        materialized.
+
+        `providers` is an iterable of (capability_name, display_name,
+        description). Rows absent from the DB are inserted as
+        state=INSTALLED (the code is in the worker image, nothing to
+        pull). Rows already present are left alone — operator-set
+        state/version/etc are authoritative.
+        """
+        now = utc_now()
+        existing_by_slug = {
+            r.slug: r
+            for r in (
+                await self.session.execute(
+                    select(MarketplacePack).where(
+                        MarketplacePack.kind
+                        == MarketplacePackKind.ARTIFACT_PROVIDER.value
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        }
+        upserted: list[MarketplacePack] = []
+        for slug, name, description in providers:
+            existing = existing_by_slug.get(slug)
+            if existing is not None:
+                # Refresh name + description if the provider's identity
+                # evolved between releases; never touch state/health.
+                dirty = False
+                clamped_desc = description[:400]
+                if existing.name != name:
+                    existing.name = name
+                    dirty = True
+                if (existing.description or "") != clamped_desc:
+                    existing.description = clamped_desc
+                    dirty = True
+                if dirty:
+                    existing.updated_at = now
+                    self.session.add(existing)
+                continue
+            row = MarketplacePack(
+                slug=slug,
+                name=name,
+                kind=MarketplacePackKind.ARTIFACT_PROVIDER.value,
+                state=MarketplacePackState.INSTALLED.value,
+                description=description[:400],
+                installed_at=now,
+                health_status=MarketplacePackHealth.UNKNOWN.value,
+            )
+            self.session.add(row)
+            self._record_event(
+                pack_slug=slug,
+                event_type="registered",
+                from_state=None,
+                to_state=MarketplacePackState.INSTALLED.value,
+                actor="startup_sync",
+                message="auto-registered from ARTIFACT_PROVIDERS",
+            )
+            upserted.append(row)
+        await self.session.commit()
+        for row in upserted:
+            await self.session.refresh(row)
+        return [_to_read(r) for r in upserted]
+
+    async def set_health(
+        self,
+        slug: str,
+        status: MarketplacePackHealth,
+        message: str | None,
+    ) -> MarketplacePack:
+        """Persist the result of a live-doctor probe."""
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        prior_health = row.health_status
+        row.health_status = status.value
+        row.health_message = (message or "")[:400] or None
+        row.last_health_check_at = utc_now()
+        row.updated_at = utc_now()
+        # Only log when the health verdict changes — a healthy pack
+        # being re-probed shouldn't bloat the audit log.
+        if prior_health != status.value:
+            self._record_event(
+                pack_slug=slug,
+                event_type="health_changed",
+                from_state=prior_health,
+                to_state=status.value,
+                message=message,
+            )
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
+
+    async def list_runs_for_slug(
+        self, slug: str, *, limit: int = 50
+    ) -> list[RunRead]:
+        """Space-logs view: last N invocations of this pack's provider."""
+        q = (
+            select(ArtifactProviderRun)
+            .where(ArtifactProviderRun.capability_name == slug)
+            .order_by(ArtifactProviderRun.started_at.desc())
+            .limit(max(1, min(limit, 500)))
+        )
+        rows = (await self.session.execute(q)).scalars().all()
+        return [_run_to_read(r) for r in rows]
+
+    async def record_run(
+        self,
+        *,
+        capability_name: str,
+        binary_sha256: str,
+        started_at: datetime,
+        duration_ms: int,
+        findings_count: int,
+        scan_id: uuid.UUID | None = None,
+        exit_code: int | None = None,
+        error: str | None = None,
+        log_tail: str | None = None,
+        cpu_pct_peak: float = 0.0,
+        rss_bytes_peak: int = 0,
+        container_name: str | None = None,
+    ) -> ArtifactProviderRun:
+        """Insert one space-log row. Caller owns the commit boundary —
+        the dispatcher batches these to avoid one commit per provider."""
+        row = ArtifactProviderRun(
+            scan_id=scan_id,
+            capability_name=capability_name,
+            binary_sha256=binary_sha256,
+            started_at=started_at,
+            duration_ms=max(0, duration_ms),
+            findings_count=max(0, findings_count),
+            exit_code=exit_code,
+            error=(error or "")[:400] or None,
+            log_tail=(log_tail or "")[-400:] or None,
+            cpu_pct_peak=max(0.0, float(cpu_pct_peak)),
+            rss_bytes_peak=max(0, int(rss_bytes_peak)),
+            container_name=(container_name or "")[:120] or None,
+        )
+        self.session.add(row)
+        return row

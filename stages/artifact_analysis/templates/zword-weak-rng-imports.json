@@ -1,0 +1,36 @@
+{
+  "id": "zword.template.weak_rng_imports",
+  "info": {
+    "name": "Non-cryptographic PRNG imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports a non-cryptographic PRNG (rand, srand, random, drand48, rand_s, GetTickCount-as-seed). The import alone is not a vulnerability — operator must demonstrate the PRNG output feeds a security-sensitive sink (token, key, salt, nonce, session id) to promote E2 → E3.",
+    "bin_family": "BIN-CRYPTO-002",
+    "chainmap_family": "BINARY.CRYPTO_WEAK_RNG",
+    "cwe_ids": ["CWE-338", "CWE-330"],
+    "chain_ids": ["CHAIN-008"],
+    "submission_sentence_template": "As an attacker I could {attack_outcome} against {target_binary} by predicting output of `{symbol}` at {slot_address}, because {symbol} is not a cryptographic PRNG and its state is recoverable from {observable}, demonstrated by [working prediction: brute seed / forged token / replayed session].",
+    "positive_control": "In an owned build, hook the PRNG and confirm the security-sensitive value (token / session id / salt) is derived from its output via taint trace or decompile.",
+    "negative_control": "If the PRNG output is used only for jitter / shuffling / UI / non-security logic, the finding stays at E2 and should not be escalated."
+  },
+  "supports_kinds": ["elf", "pe", "macho", "macho_universal"],
+  "pipeline": [
+    {"op": "import"},
+    {"op": "symbols", "view": "imports", "page_limit": 20}
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "rand", "srand", "random", "srandom",
+        "drand48", "lrand48", "mrand48", "erand48", "jrand48", "nrand48",
+        "srand48", "seed48", "lcong48",
+        "rand_r", "rand_s",
+        "GetTickCount", "GetTickCount64",
+        "QueryPerformanceCounter"
+      ],
+      "emit_per_match": true,
+      "reason": "non-cryptographic PRNG imported (rand/random/drand48/GetTickCount-seed family) — CWE-338/330; promotion requires showing output reaches a security-sensitive sink"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "zword.template.weak_crypto_imports",
+  "info": {
+    "name": "Deprecated crypto primitive imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports a deprecated or broken crypto primitive (DES, RC4, MD4, MD5 used for integrity-or-auth, MD2). The import alone is not a vulnerability — operator must demonstrate the primitive guards a security property (auth, confidentiality, integrity for untrusted input) to promote E2 → E3.",
+    "bin_family": "BIN-CRYPTO-004",
+    "chainmap_family": "BINARY.CRYPTO_WEAK",
+    "cwe_ids": ["CWE-327", "CWE-328"],
+    "chain_ids": ["CHAIN-008"],
+    "submission_sentence_template": "As an attacker I could {attack_outcome} against {target_binary} by exploiting its use of imported `{symbol}` at {slot_address}, because {symbol} is cryptographically broken for {security_property}, demonstrated by [working attack: collision / plaintext recovery / forged MAC].",
+    "positive_control": "In an owned build, feed the primitive a known-good input and confirm the deprecated algorithm actually runs (dynamic hook or decompile shows it reaches {symbol}).",
+    "negative_control": "If {symbol} is used only for non-security purposes (file checksum, cache key, ETag), the finding stays at E2 and should not be escalated."
+  },
+  "supports_kinds": ["elf", "pe", "macho", "macho_universal"],
+  "pipeline": [
+    {"op": "import"},
+    {"op": "symbols", "view": "imports", "page_limit": 20}
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "DES_set_key", "DES_ecb_encrypt", "DES_cbc_encrypt", "DES_cfb_encrypt",
+        "DES_ede3_cbc_encrypt", "DES_ede3_ecb_encrypt",
+        "RC4", "RC4_set_key",
+        "MD2", "MD2_Init", "MD2_Update", "MD2_Final",
+        "MD4", "MD4_Init", "MD4_Update", "MD4_Final",
+        "MD5", "MD5_Init", "MD5_Update", "MD5_Final",
+        "SHA", "SHA_Init", "SHA_Update", "SHA_Final",
+        "CryptCreateHash",
+        "CC_MD2", "CC_MD4", "CC_MD5", "CC_SHA1"
+      ],
+      "emit_per_match": true,
+      "reason": "deprecated crypto primitive imported (DES/RC4/MD2/MD4/MD5/SHA-0/SHA-1 family) — CWE-327/328; promotion requires demonstrating the primitive guards a security property and the attack is reachable"
+    }
+  ]
+}

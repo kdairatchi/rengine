@@ -32,7 +32,7 @@ export default defineConfig({
 	server: {
 		proxy: {
 			'/api': {
-				target: 'http://api:8000',
+				target: process.env.API_PROXY_TARGET || 'http://api:8000',
 				changeOrigin: true,
 				configure: (proxy) => {
 					proxy.on('proxyRes', (proxyRes, _req, res) => {

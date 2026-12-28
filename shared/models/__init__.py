@@ -3,6 +3,8 @@ from shared.models.access_key import AccessKey
 from shared.models.activity_log import ActivityLog
 from shared.models.ai import AiCall, AiConnection, AiNarrative
 from shared.models.android_run import AndroidRun
+from shared.models.artifact_provider_run import ArtifactProviderRun
+from shared.models.marketplace_event import MarketplacePackEvent
 from shared.models.api_key import APIKey
 from shared.models.ask import AskMessage, AskThread
 from shared.models.cloud_storage import CloudBucket, CloudBucketTriage
@@ -116,6 +118,8 @@ __all__ = [
     "AndroidRun",
     "APIKey",
     "AccessKey",
+    "ArtifactProviderRun",
+    "MarketplacePackEvent",
     "ActivityLog",
     "AiCall",
     "AiConnection",

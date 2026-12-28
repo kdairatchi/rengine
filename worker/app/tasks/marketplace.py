@@ -136,9 +136,46 @@ def install_pack(self, slug: str) -> dict:
         session.add(pack)
         session.commit()
 
+        # Auto-sync downstream manifests for TEMPLATE_SOURCE packs.
+        # The recipe just placed catalog files on disk; now scan them
+        # and upsert child DOCKER_IMAGE rows. Nuclei-style:
+        #   install_pack(source)  →  pull catalog  →  auto-register children
+        # Failure here is logged, NOT fatal — the source install
+        # already succeeded; a bad manifest in the catalog is a
+        # content issue the operator sees in last_install_log.
+        child_sync_summary = None
+        from shared.models.marketplace import MarketplacePackKind as _MPK
+        if result.exit_code == 0 and pack.kind == _MPK.TEMPLATE_SOURCE.value:
+            try:
+                from pathlib import Path
+                from shared.services.marketplace.template_source import (
+                    sync_source_sync,
+                )
+
+                cache_dir = (
+                    Path(MEDIA_ROOT) / "marketplace_cache" / pack.slug
+                )
+                report = sync_source_sync(
+                    session, source_pack=pack, cache_dir=cache_dir
+                )
+                child_sync_summary = {
+                    "added": len(report.added),
+                    "updated": len(report.updated),
+                    "unchanged": len(report.unchanged),
+                    "outdated": len(report.outdated),
+                    "skipped": len(report.skipped),
+                }
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "install_pack: TEMPLATE_SOURCE %s child sync failed: %s",
+                    slug,
+                    exc,
+                )
+
         return {
             "slug": slug,
             "state": pack.state,
             "exit_code": result.exit_code,
             "log_bytes": len(result.log),
+            "child_sync": child_sync_summary,
         }

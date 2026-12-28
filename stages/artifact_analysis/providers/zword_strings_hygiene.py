@@ -258,6 +258,81 @@ def _finding(sha256: str, hit: _StringHit, spec: dict) -> ArtifactFinding:
     )
 
 
+_REQUIRED_EXTRA_FIELDS = frozenset(
+    {
+        "query",
+        "encoding",
+        "template_id",
+        "severity",
+        "post_filter_re",
+        "description",
+    }
+)
+_MAX_EXTRA_QUERIES = 16
+
+
+def _extra_specs_from_scan_ctx(scan_ctx: object) -> tuple[dict, ...]:
+    """Pull `extra_queries` from ScanContext.per_tool_command_overrides.
+
+    Scan context is attribute-accessed because the stage passes a
+    SQLModel row OR a dict OR None. All three shapes are honored; an
+    unexpected shape returns zero extras (hardcoded defaults still run).
+
+    Each extra spec must carry {query, encoding, template_id, severity,
+    post_filter_re (string → re.compile'd), description, [cwe_ids]}.
+    A malformed spec is skipped with a log warning — never fails the
+    whole run; operator misconfiguration cannot sink ingest.
+    """
+    if scan_ctx is None:
+        return ()
+    overrides_map = (
+        getattr(scan_ctx, "per_tool_command_overrides", None)
+        if not isinstance(scan_ctx, dict)
+        else scan_ctx.get("per_tool_command_overrides")
+    )
+    if not isinstance(overrides_map, dict):
+        return ()
+    my_knobs = overrides_map.get("zword.strings_hygiene")
+    if not isinstance(my_knobs, dict):
+        return ()
+    extras = my_knobs.get("extra_queries") or ()
+    if not isinstance(extras, list):
+        return ()
+    specs: list[dict] = []
+    for raw in extras[:_MAX_EXTRA_QUERIES]:
+        if not isinstance(raw, dict):
+            continue
+        if not _REQUIRED_EXTRA_FIELDS.issubset(raw.keys()):
+            logger.warning(
+                "zword.strings_hygiene extra_queries entry missing keys: %s",
+                sorted(_REQUIRED_EXTRA_FIELDS - raw.keys()),
+            )
+            continue
+        try:
+            compiled = re.compile(raw["post_filter_re"])
+        except re.error as exc:
+            logger.warning(
+                "zword.strings_hygiene extra_queries bad regex %r: %s",
+                raw.get("post_filter_re"),
+                exc,
+            )
+            continue
+        specs.append(
+            {
+                "query": str(raw["query"]),
+                "encoding": str(raw["encoding"]),
+                "template_id": str(raw["template_id"]),
+                "severity": str(raw["severity"]).upper(),
+                "post_filter_re": compiled,
+                "description": str(raw["description"]),
+                "cwe_ids": tuple(
+                    str(c) for c in (raw.get("cwe_ids") or ())
+                ),
+            }
+        )
+    return tuple(specs)
+
+
 class ZwordStringsHygieneProvider:
     """Real zword subprocess provider — ships findings per filtered string hit."""
 
@@ -275,7 +350,18 @@ class ZwordStringsHygieneProvider:
         if not await _strings_build(binary_id):
             return []
         findings: list[ArtifactFinding] = []
-        for spec in _QUERIES:
+
+        # Specs run: hardcoded defaults + per-ScanContext extras.
+        # An operator sets scan_ctx.per_tool_command_overrides to
+        #   {"zword.strings_hygiene": {"extra_queries": [
+        #       {"query": "AKIA", "encoding": "ascii",
+        #        "template_id": "zword.strings.aws_access_key",
+        #        "severity": "HIGH", "cwe_ids": ["CWE-798"],
+        #        "post_filter_re": r"\bAKIA[0-9A-Z]{16}\b",
+        #        "description": "AWS access-key id literal"}]}}
+        # and the next scan picks them up with no code change.
+        extra_specs = _extra_specs_from_scan_ctx(scan_ctx)
+        for spec in (*_QUERIES, *extra_specs):
             hits = await _query_strings(
                 binary_id, query=spec["query"], encoding=spec["encoding"]
             )

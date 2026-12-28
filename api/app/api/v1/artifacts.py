@@ -718,7 +718,19 @@ async def rescan_binary(
         declared_hint=binary.kind or "",
     )
 
-    providers = ARTIFACT_PROVIDERS
+    # Compose static (hardcoded + template) providers with any
+    # installed DOCKER_IMAGE marketplace packs the loader resolves
+    # from DB. Container pack construction failures are logged and
+    # skipped; the rescan proceeds with whatever loaded cleanly.
+    try:
+        from shared.services.artifact_ingest.container_loader import (
+            load_container_providers,
+        )
+
+        _container_providers = await load_container_providers(session)
+    except Exception:  # noqa: BLE001
+        _container_providers = []
+    providers = tuple(ARTIFACT_PROVIDERS) + tuple(_container_providers)
     if body and body.providers:
         wanted = set(body.providers)
         unknown = wanted - {p.capability_name for p in providers}
@@ -731,7 +743,12 @@ async def rescan_binary(
                 },
             )
         providers = tuple(p for p in providers if p.capability_name in wanted)
-    result = _analyze(blob, kind, providers)
+    # analyze_blob is sync and each provider.run() may block on a
+    # subprocess (zword, rea, docker). Running it inline on the async
+    # event loop would freeze the whole API for the scan duration.
+    from fastapi.concurrency import run_in_threadpool
+
+    result = await run_in_threadpool(_analyze, blob, kind, providers)
 
     # Chain resolver — second-pass taxonomy bridge. Reads the
     # awesome-binary-bugbounty catalog, infers chain coverage from the
@@ -760,8 +777,72 @@ async def rescan_binary(
     except Exception:
         # resolver is best-effort; never fail rescan on a missing catalog
         pass
+
+    # Coverage reporter — honesty layer. Reads the same catalog as
+    # ChainResolver and emits one INFO finding per scan listing which
+    # taxonomy families this scan did NOT touch, plus which families
+    # have no provider wired at all. Operators see the gap per-ingest
+    # instead of having to grep the catalog manually.
+    try:
+        from stages.artifact_analysis.coverage_reporter import (
+            CoverageReporter as _CoverageReporter,
+        )
+
+        reporter = _CoverageReporter()
+        if reporter.catalog_loaded:
+            current_findings = list(getattr(result, "findings", None) or [])
+            coverage_finding = reporter.report(current_findings, sha256)
+            if coverage_finding is not None:
+                current_findings.append(coverage_finding)
+                if hasattr(result, "findings"):
+                    try:
+                        result.findings = current_findings  # type: ignore[attr-defined]
+                    except (AttributeError, TypeError):
+                        pass
+    except Exception:
+        # reporter is best-effort; never fail rescan on a missing catalog
+        pass
     before = len(await finding_service.for_binary(sha256))
     await finding_service.persist_from_analysis(binary, result)
+
+    # Space logs — one row per ProviderRun. Best-effort: a write
+    # failure here MUST NOT lose the findings persist above. The
+    # commit batches both: if the marketplace write errors, the
+    # findings still land.
+    try:
+        from app.services.marketplace import MarketplaceService
+        from shared.utils.datetime import utc_now
+
+        _mkt = MarketplaceService(session)
+        # Map capability_name -> container provider instance so we can
+        # pull peak metrics off each one (hardcoded providers don't
+        # have these attrs — getattr defaults keep this safe).
+        _providers_by_cap = {
+            getattr(p, "capability_name", ""): p for p in providers
+        }
+        for r in result.runs:
+            prov = _providers_by_cap.get(r.capability_name)
+            cpu_peak = float(getattr(prov, "last_peaks_cpu_pct", 0.0) or 0.0)
+            rss_peak = int(getattr(prov, "last_peaks_rss_bytes", 0) or 0)
+            ctr_name = getattr(prov, "last_container_name", None)
+            await _mkt.record_run(
+                capability_name=r.capability_name,
+                binary_sha256=binary.sha256,
+                started_at=utc_now(),
+                duration_ms=getattr(r, "duration_ms", 0) or 0,
+                findings_count=len(r.findings),
+                error=r.error or None,
+                log_tail=(
+                    getattr(r, "skipped_reason", "") or None
+                ),
+                cpu_pct_peak=cpu_peak,
+                rss_bytes_peak=rss_peak,
+                container_name=ctr_name,
+            )
+    except Exception:
+        # space-logs are observational; never fail the rescan over them
+        pass
+
     await session.commit()
     after = len(await finding_service.for_binary(sha256))
     delta_total = max(after - before, 0)
