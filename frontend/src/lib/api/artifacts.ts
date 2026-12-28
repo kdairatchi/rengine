@@ -1,15 +1,35 @@
 import { api } from './client';
+import type { ArtifactKind } from '$lib/types/artifact';
 
 export interface ArtifactIngestResponse {
 	binary_id: string;
 	link_id: string;
 	sha256: string;
-	kind: string;
+	kind: ArtifactKind;
 	arch: string;
 	size_bytes: number;
 	was_new_blob: boolean;
 	was_new_link: boolean;
 	link_count: number;
+}
+
+export interface RegistryPreview {
+	coord: string;
+	resolved_url: string;
+	sha256: string;
+	size_bytes: number;
+	kind: ArtifactKind;
+	declared_version: string;
+	license: string;
+	dependencies: string[];
+	extras: Record<string, string>;
+	scratch_token: string;
+}
+
+export interface ArtifactAlreadyExistsDetail {
+	reason: 'artifact_exists';
+	detail: string;
+	existing: ArtifactIngestResponse;
 }
 
 export interface BinaryForTarget {
@@ -67,5 +87,19 @@ export const artifactsApi = {
 
 	sourcesForBinary(sha256: string): Promise<BinarySourceChip[]> {
 		return api.get<BinarySourceChip[]>(`/artifacts/binary/${sha256}/sources`);
+	},
+
+	previewRegistry(coord: string): Promise<RegistryPreview> {
+		return api.post<RegistryPreview>('/artifacts/preview', { coord });
+	},
+
+	commitRegistry(
+		scratch_token: string,
+		target_id: string
+	): Promise<ArtifactIngestResponse> {
+		return api.post<ArtifactIngestResponse>('/artifacts/commit', {
+			scratch_token,
+			target_id
+		});
 	}
 };

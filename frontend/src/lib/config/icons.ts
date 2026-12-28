@@ -1,3 +1,4 @@
+import type { ArtifactKind } from '$lib/types/artifact';
 import { TargetType } from '$lib/types/target';
 import Github from '@lucide/svelte/icons/github';
 import Globe from '@lucide/svelte/icons/globe';
@@ -16,6 +17,10 @@ import ScanSearch from '@lucide/svelte/icons/scan-search';
 import Biohazard from '@lucide/svelte/icons/biohazard';
 import SatelliteDish from '@lucide/svelte/icons/satellite-dish';
 import Package from '@lucide/svelte/icons/package';
+import PackageOpen from '@lucide/svelte/icons/package-open';
+import Container from '@lucide/svelte/icons/container';
+import FileArchive from '@lucide/svelte/icons/file-archive';
+import FileBox from '@lucide/svelte/icons/file-box';
 import Send from '@lucide/svelte/icons/send';
 import Database from '@lucide/svelte/icons/database';
 import Search from '@lucide/svelte/icons/search';
@@ -70,4 +75,23 @@ export const PROVIDER_ICONS: Record<string, IconComponent> = {
 
 export function getProviderIcon(icon: string): IconComponent {
 	return PROVIDER_ICONS[icon] ?? Package;
+}
+
+// Exhaustive — TypeScript fails compilation if a new ArtifactKind lands
+// without an entry here.
+export const ARTIFACT_KIND_ICON: Record<ArtifactKind, IconComponent> = {
+	elf: FileCode2,
+	pe: FileBox,
+	macho: FileCode2,
+	macho_universal: FileCode2,
+	dyld_cache: FileCode2,
+	apk: Smartphone,
+	npm_package: Package,
+	pypi_package: PackageOpen,
+	docker_image: Container,
+	unknown: FileArchive
+};
+
+export function getArtifactKindIcon(kind: ArtifactKind): IconComponent {
+	return ARTIFACT_KIND_ICON[kind] ?? Package;
 }
