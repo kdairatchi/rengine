@@ -37,7 +37,13 @@ class AndroidRunResult:
 
 
 class AndroidRuntimeAdapter(Protocol):
-    """Pluggable Android runtime. v1 has only StubRuntime."""
+    """Pluggable Android runtime. v1 has only StubRuntime.
+
+    Adapters accept **options so per-run knobs (mode=batch|live,
+    live_queue=...) can be plumbed without shifting the signature
+    for every adapter at once. Unknown options are ignored — adapters
+    only pick up the keys they understand.
+    """
 
     name: str
 
@@ -49,6 +55,7 @@ class AndroidRuntimeAdapter(Protocol):
         apk_path: Path,
         frida_scripts: list[str],
         test_plan: str | None,
+        **options,
     ) -> AndroidRunResult:
         ...
 
@@ -71,6 +78,7 @@ class StubRuntime:
         apk_path: Path,
         frida_scripts: list[str],
         test_plan: str | None,
+        **options,
     ) -> AndroidRunResult:
         # Deterministic fingerprint of the APK bytes present at run time,
         # so an operator can at least verify the stub saw the right file.

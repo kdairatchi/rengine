@@ -19,6 +19,8 @@ from shared.services.android_runtime.frida_stream import (
     FridaStreamRunner,
     FridaStreamUnavailable,
     HARNESS_SCRIPT,
+    StreamMode,
+    _parse_mode,
     messages_to_findings,
 )
 
@@ -303,6 +305,81 @@ class MessagesToFindings(unittest.TestCase):
             logcat_tail="E logcat line 1\nE logcat line 2\n",
         )
         self.assertIn("logcat line", got[-1].evidence["logcat_tail"])
+
+
+class ModeParse(unittest.TestCase):
+    def test_default_is_batch(self):
+        self.assertEqual(_parse_mode(None), StreamMode.BATCH)
+        self.assertEqual(_parse_mode(""), StreamMode.BATCH)
+
+    def test_live(self):
+        self.assertEqual(_parse_mode("live"), StreamMode.LIVE)
+        self.assertEqual(_parse_mode("LIVE"), StreamMode.LIVE)
+
+    def test_unknown_defaults_to_batch(self):
+        self.assertEqual(_parse_mode("warp"), StreamMode.BATCH)
+
+
+class LiveMode(unittest.TestCase):
+    def test_live_mode_allocates_queue(self):
+        ctl = _FakeCtl()
+        r = FridaStreamRunner(ctl, mode=StreamMode.LIVE)
+        self.assertIs(r.mode, StreamMode.LIVE)
+        self.assertIsNotNone(r.live_queue)
+
+    def test_batch_mode_no_queue(self):
+        ctl = _FakeCtl()
+        r = FridaStreamRunner(ctl, mode=StreamMode.BATCH)
+        self.assertIsNone(r.live_queue)
+
+    def test_caller_supplied_queue_is_used(self):
+        ctl = _FakeCtl()
+        import asyncio as _asyncio
+
+        q = _asyncio.Queue()
+        r = FridaStreamRunner(ctl, mode=StreamMode.LIVE, live_queue=q)
+        self.assertIs(r.live_queue, q)
+
+    def test_harness_script_accepts_mode_arg(self):
+        """Regression: the harness must take `mode` as sys.argv[5]
+        and only touch the live JSONL in live mode."""
+        self.assertIn('argv[4] if len(argv) > 4 else "batch"', HARNESS_SCRIPT)
+        self.assertIn('live_path = out_path + ".live.jsonl"', HARNESS_SCRIPT)
+        self.assertIn(
+            'live_f = open(live_path, "a", encoding="utf-8", buffering=1) if mode == "live" else None',
+            HARNESS_SCRIPT,
+        )
+
+    def test_live_mode_queue_drains_end_signal(self):
+        """When the harness subprocess finishes, the runner must push
+        None onto the queue so `async for msg in queue` consumers
+        exit cleanly."""
+        ctl = _FakeCtl()
+        r = FridaStreamRunner(ctl, mode=StreamMode.LIVE, budget_sec=0.1)
+
+        async def _fake_exec(argv, *, timeout=30):
+            if argv[0] == "cat":
+                return 0, '{"messages": [], "errors": []}', ""
+            return 0, "", ""
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(
+                r, "_exec_in_container", new=AsyncMock(side_effect=_fake_exec)
+            ), patch.object(
+                r, "_tail_jsonl", new=AsyncMock(return_value=None)
+            ):
+                _run(
+                    r.run_script(
+                        script_name="x",
+                        script_source="/* js */",
+                        package_name="com.example",
+                        host_tmpdir=Path(td),
+                        harness_in_container="/tmp/frida_harness.py",
+                    )
+                )
+        # Queue must contain exactly one end-of-stream sentinel.
+        self.assertEqual(r.live_queue.qsize(), 1)
+        self.assertIsNone(r.live_queue.get_nowait())
 
 
 if __name__ == "__main__":

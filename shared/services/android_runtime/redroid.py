@@ -38,6 +38,8 @@ from shared.services.android_runtime.frida_stream import (
     FridaStreamError,
     FridaStreamRunner,
     FridaStreamUnavailable,
+    StreamMode,
+    _parse_mode,
     messages_to_findings,
 )
 
@@ -53,6 +55,9 @@ _BOOT_TIMEOUT_SEC = float(os.environ.get("REDROID_BOOT_TIMEOUT_SEC", "180"))
 _PROVISION_FRIDA = os.environ.get(
     "FRIDA_SERVER_PROVISION", ""
 ).strip() in {"1", "true", "TRUE", "yes"}
+# Default mode for this worker. Per-run override lands via **options
+# so AndroidRuntimeAdapter stays backwards-compatible.
+_DEFAULT_MODE = _parse_mode(os.environ.get("ANDROID_RUN_MODE"))
 _ENABLED = os.environ.get("REDROID_ENABLED", "").strip() in {
     "1",
     "true",
@@ -74,7 +79,19 @@ class RedroidRuntime:
         apk_path: Path,
         frida_scripts: list[str],
         test_plan: str | None,
+        **options,
     ) -> AndroidRunResult:
+        """Options (all optional):
+          mode: "batch" | "live" — per-run override of the worker's
+                ANDROID_RUN_MODE env default.
+          live_queue: asyncio.Queue — in live mode, each incoming
+                frida message is pushed onto this queue so the caller
+                (CLI "follow", SSE route, etc.) can consume in real
+                time. Final-batch findings still come back in the
+                result for the DB row.
+        """
+        self._run_mode: StreamMode = _parse_mode(options.get("mode")) if options.get("mode") is not None else _DEFAULT_MODE
+        self._live_queue = options.get("live_queue")
         if not _ENABLED:
             return self._disabled_result(run_id, binary_id, apk_path)
 
@@ -261,7 +278,12 @@ class RedroidRuntime:
             ]
 
         slice_sec = max(5.0, _CONTAINER_BUDGET_SEC / max(1, len(scripts)))
-        runner = FridaStreamRunner(ctl, budget_sec=slice_sec)
+        runner = FridaStreamRunner(
+            ctl,
+            budget_sec=slice_sec,
+            mode=getattr(self, "_run_mode", _DEFAULT_MODE),
+            live_queue=getattr(self, "_live_queue", None),
+        )
 
         # Preflight python3+frida inside the container ONCE for the
         # whole batch — not per script.

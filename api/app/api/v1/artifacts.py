@@ -755,6 +755,9 @@ async def queue_strix_source_scan(
 # ---------- ticket 42: android runtime scans ----------
 
 from app.services.android_run import AndroidRunService  # noqa: E402
+from shared.services.android_runtime.capabilities import (  # noqa: E402
+    probe as probe_android_capabilities,
+)
 from shared.services.celery_dispatch import dispatch_android_run  # noqa: E402
 
 
@@ -851,6 +854,25 @@ async def queue_android_scan(
 
     dispatch_android_run(str(run.id))
     return _android_out(run)
+
+
+@router.get(
+    "/android/capabilities",
+)
+async def android_capabilities(_current_user: CurrentUser):
+    """What this worker can actually do for Android runs.
+
+    Returns a list of {name, status, reason} rows. The UI uses this
+    to grey out unsupported modes BEFORE an operator kicks off a run
+    that would fail mid-way. Cheap to call — probes are env + file
+    checks only; nothing starts redroid or touches the network.
+
+    Current cap names: host.binder, docker.cli, frida.client,
+    frida.server.binary, frida.server.download, logcat.capture,
+    mode.batch, mode.live. New caps may be added without changing
+    the response shape.
+    """
+    return probe_android_capabilities().as_dict()
 
 
 @router.get(
