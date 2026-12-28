@@ -109,6 +109,13 @@ export interface VulnerabilityRead {
 	host_findings: Record<string, number>;
 	tickets?: TicketRef[];
 	values_masked?: boolean;
+	// 49-03: registry-sourced findings (npm/pypi/docker advisories) carry
+	// the binary they were bound to. Null for web / port / subdomain
+	// findings. binary_sha256 lets the FE build /binary/{sha256} URLs
+	// without a second lookup; it may be null until that batch resolver
+	// ships alongside ticket 02.
+	binary_id?: string | null;
+	binary_sha256?: string | null;
 }
 
 export interface IssueRead {
@@ -210,6 +217,9 @@ export interface VulnFilter {
 	tags: string[];
 	hosts: string[];
 	scanners: string[];
+	// 49-03: narrow to findings on one binary. Either id or sha256 accepted.
+	binary_id?: string | null;
+	binary_sha256?: string | null;
 	kev: boolean;
 	cve: boolean;
 	new: boolean;

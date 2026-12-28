@@ -58,6 +58,17 @@ def apply_filter(query, f: VulnerabilityFilter, scope: QueryScope):
         query = query.where(Vulnerability.host.in_(f.hosts))
     if f.scanners:
         query = query.where(Vulnerability.scanner.in_(f.scanners))
+    if f.binary_id:
+        query = query.where(Vulnerability.binary_id == f.binary_id)
+    if f.binary_sha256:
+        # Narrow by content hash — joins through binaries table to the id.
+        from shared.models.binary import Binary
+
+        query = query.where(
+            Vulnerability.binary_id.in_(
+                select(Binary.id).where(Binary.sha256 == f.binary_sha256)
+            )
+        )
     if f.tags:
         query = query.where(
             cast(Vulnerability.tags, JSONB).has_any(pg_array(list(f.tags)))
