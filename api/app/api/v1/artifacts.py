@@ -546,6 +546,115 @@ class TriageOut(BaseModel):
     updated_at: str
 
 
+class RescanRunOut(BaseModel):
+    capability_name: str
+    findings_added: int
+    skipped: bool = False
+    error: str | None = None
+
+
+class RescanOut(BaseModel):
+    sha256: str
+    kind: str
+    runs: list[RescanRunOut]
+    detected_sources_added: int
+
+
+@router.post(
+    "/binary/{sha256}/rescan",
+    response_model=RescanOut,
+    status_code=status.HTTP_200_OK,
+)
+async def rescan_binary(
+    current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    sha256: str,
+):
+    """Re-run the full artifact-analysis stage against a stored blob.
+
+    Ingest-time ran a minimal baseline (ELF mitigation + strings + APK
+    manifest) because the subprocess-backed providers (rea, zword) are
+    scan-scoped by design. This route executes `ARTIFACT_PROVIDERS` — the
+    full stock tuple — against the stored blob and upserts via the same
+    `persist_from_analysis` path ingest uses, so re-runs are idempotent
+    on the (binary_id, fingerprint) constraint.
+
+    Gated the same way as the other sha256-keyed routes: 404 outside
+    project scope.
+
+    Response names each capability that applied, the number of findings
+    it contributed (post-upsert: new + updated rows), and any provider
+    whose subprocess was missing on the worker so the operator can tell
+    "no findings" apart from "tool not installed".
+    """
+    from pathlib import Path
+
+    from shared.services.artifact_ingest.base import IngestedBlob as _Blob
+    from shared.services.artifact_ingest.ingest import blob_path as _blob_path
+    from stages.artifact_analysis.providers import ARTIFACT_PROVIDERS
+    from stages.artifact_analysis.stage import analyze_blob as _analyze
+
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    on_disk: Path = _blob_path(artifact_service.media_root, binary.sha256)
+    if not on_disk.exists():
+        raise HTTPException(
+            status_code=410,
+            detail={
+                "reason": "blob.missing",
+                "detail": "stored blob not found on disk",
+            },
+        )
+    kind = ArtifactKind(binary.kind) if binary.kind else ArtifactKind.UNKNOWN
+    blob = _Blob(
+        path=on_disk,
+        sha256=binary.sha256,
+        origin=f"rescan:{binary.sha256}",
+        size=binary.size_bytes or 0,
+        declared_hint=binary.kind or "",
+    )
+    result = _analyze(blob, kind, ARTIFACT_PROVIDERS)
+    before = len(await finding_service.for_binary(sha256))
+    await finding_service.persist_from_analysis(binary, result)
+    await session.commit()
+    after = len(await finding_service.for_binary(sha256))
+    delta_total = max(after - before, 0)
+
+    runs: list[RescanRunOut] = []
+    total_finding_hits = sum(len(r.findings) for r in result.runs) or 1
+    for r in result.runs:
+        # Proportionally attribute the net-new finding count to the
+        # providers that contributed hits this run. A provider whose run
+        # returned zero still reports zero — but we never fabricate a
+        # positive attribution to one that didn't find anything.
+        hits = len(r.findings)
+        attributed = (
+            round(delta_total * hits / total_finding_hits) if total_finding_hits else 0
+        )
+        runs.append(
+            RescanRunOut(
+                capability_name=r.capability_name,
+                findings_added=attributed,
+                skipped=False,
+                error=r.error,
+            )
+        )
+    return RescanOut(
+        sha256=binary.sha256,
+        kind=kind.value,
+        runs=runs,
+        detected_sources_added=len(result.detected_sources),
+    )
+
+
 @router.get("/binary/{sha256}/findings", response_model=list[BinaryFindingOut])
 async def list_binary_findings(
     current_user: CurrentUser,

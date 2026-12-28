@@ -65,6 +65,21 @@ class AndroidRunService:
         ).scalars().all()
         return list(rows)
 
+    async def list_for_binary(
+        self, binary_id: uuid.UUID, limit: int = 10
+    ) -> list[AndroidRun]:
+        """Recent Android runs scoped to one binary. Used by the binary
+        detail page's live runs panel."""
+        rows = (
+            await self.session.execute(
+                select(AndroidRun)
+                .where(AndroidRun.binary_id == binary_id)
+                .order_by(AndroidRun.created_at.desc())
+                .limit(limit)
+            )
+        ).scalars().all()
+        return list(rows)
+
 
 def execute_run_sync(
     session: SyncSession,

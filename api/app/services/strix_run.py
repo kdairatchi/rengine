@@ -88,6 +88,21 @@ class StrixRunService:
         ).scalars().all()
         return list(rows)
 
+    async def list_for_binary(
+        self, binary_id: uuid.UUID, limit: int = 10
+    ) -> list[StrixRun]:
+        """Source-mode Strix runs scoped to one binary. URL-mode runs
+        have binary_id=null and never appear on the binary detail page."""
+        rows = (
+            await self.session.execute(
+                select(StrixRun)
+                .where(StrixRun.binary_id == binary_id)
+                .order_by(StrixRun.created_at.desc())
+                .limit(limit)
+            )
+        ).scalars().all()
+        return list(rows)
+
 
 def _load_connection_sync(
     session: SyncSession, ai_connection_id: uuid.UUID | None

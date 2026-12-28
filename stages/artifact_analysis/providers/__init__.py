@@ -14,6 +14,9 @@ from stages.artifact_analysis.providers.rea_release_exposure import (
 from stages.artifact_analysis.providers.strings_secrets import (
     StringsSecretsProvider,
 )
+from stages.artifact_analysis.providers.zword_strings_hygiene import (
+    ZwordStringsHygieneProvider,
+)
 
 # Order matters: pure-Python baselines run first (always work, no I/O gating),
 # then real rea/zword subprocess providers when the tools are present in the
@@ -24,6 +27,7 @@ ARTIFACT_PROVIDERS: tuple = (
     ApkManifestProvider(),
     StringsSecretsProvider(),
     ReaReleaseExposureProvider(),
+    ZwordStringsHygieneProvider(),
 )
 
 __all__ = [
@@ -32,4 +36,5 @@ __all__ = [
     "ElfMitigationAuditProvider",
     "ReaReleaseExposureProvider",
     "StringsSecretsProvider",
+    "ZwordStringsHygieneProvider",
 ]
