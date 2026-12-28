@@ -25,7 +25,7 @@ from shared.models.binary import Binary, BinaryTargetLink
 from shared.services.artifact_ingest import (
     FileUploadIngestor,
     LocalPathIngestor,
-    MagicByteDetector,
+    PackageAwareDetector,
     URLIngestor,
 )
 from shared.services.artifact_ingest.base import IngestedBlob, SubtypeDetector
@@ -78,7 +78,7 @@ class ArtifactService:
     ) -> None:
         self.session = session
         self.media_root = media_root
-        self.detector = detector or MagicByteDetector()
+        self.detector = detector or PackageAwareDetector()
 
     # ---- public API ----
     async def ingest_upload(
