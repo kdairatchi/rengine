@@ -88,3 +88,94 @@ async def get_pack(
         last_install_log=row.last_install_log,
         metadata=row.metadata_json or {},
     )
+
+
+# ---------- ticket 44b: install + disable ----------
+
+from shared.services.celery_dispatch import dispatch_pack_install  # noqa: E402
+from app.services.marketplace import (  # noqa: E402
+    PackNotFound,
+    PackStateTransitionError,
+)
+
+
+class InstallOut(BaseModel):
+    slug: str
+    state: str
+    detail: str
+
+
+@router.post(
+    "/packs/{slug}/install",
+    response_model=InstallOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def install_pack(
+    _current_user: CurrentUser,
+    slug: str,
+    svc: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+):
+    """Queue an install of this pack.
+
+    Transitions state to installing (or refreshing when already
+    installed). Celery worker runs the pack's install_recipe under a
+    hard timeout. Poll GET /packs/{slug} for status transitions.
+    """
+    try:
+        row = await svc.mark_installing(slug)
+    except PackNotFound:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="pack not found"
+        )
+    except PackStateTransitionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        )
+
+    dispatch_pack_install(slug)
+    return InstallOut(
+        slug=row.slug,
+        state=row.state,
+        detail="queued; poll GET /packs/{slug} for status",
+    )
+
+
+class DisableIn(BaseModel):
+    disabled: bool = True
+
+
+@router.post("/packs/{slug}/disable", response_model=PackOut)
+async def disable_pack(
+    _current_user: CurrentUser,
+    slug: str,
+    body: DisableIn,
+    svc: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+):
+    """Mark pack DISABLED (operator opted out) or re-enable it.
+
+    Disabled packs are SKIPPED by the doctor instead of warning. A
+    re-enabled pack returns to `installed` when it was installed
+    before, else `available`.
+    """
+    try:
+        row = await svc.set_disabled(slug, body.disabled)
+    except PackNotFound:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="pack not found"
+        )
+    return PackOut(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        kind=row.kind,
+        state=row.state,
+        description=row.description,
+        source_url=row.source_url,
+        version=row.version,
+        refresh_cron=row.refresh_cron,
+        installed_at=row.installed_at.isoformat() if row.installed_at else None,
+        last_refreshed_at=(
+            row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
+        ),
+        last_error=row.last_error,
+    )

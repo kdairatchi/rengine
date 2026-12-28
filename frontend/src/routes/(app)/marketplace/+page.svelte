@@ -36,6 +36,9 @@
 		apk_sample: 'APK Samples'
 	};
 
+	let installingSlug = $state<string | null>(null);
+	let actionError = $state<string | null>(null);
+
 	async function load() {
 		loading = true;
 		error = null;
@@ -45,6 +48,42 @@
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function install(slug: string) {
+		installingSlug = slug;
+		actionError = null;
+		try {
+			const result = await marketplaceApi.installPack(slug);
+			// Optimistic update: flip to installing locally, then poll
+			packs = packs.map((p) => (p.slug === slug ? { ...p, state: result.state } : p));
+			// Poll for terminal state (installed/failed) for up to 30s
+			for (let i = 0; i < 15; i++) {
+				await new Promise((r) => setTimeout(r, 2000));
+				try {
+					const fresh = await marketplaceApi.listPacks();
+					packs = fresh;
+					const cur = fresh.find((p) => p.slug === slug);
+					if (cur && ['installed', 'failed'].includes(cur.state)) break;
+				} catch {
+					// transient — keep polling
+				}
+			}
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : String(e);
+		} finally {
+			installingSlug = null;
+		}
+	}
+
+	async function toggleDisabled(slug: string, currentlyDisabled: boolean) {
+		actionError = null;
+		try {
+			const updated = await marketplaceApi.disablePack(slug, !currentlyDisabled);
+			packs = packs.map((p) => (p.slug === slug ? updated : p));
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : String(e);
 		}
 	}
 
@@ -181,14 +220,30 @@
 									<div class="min-w-0 text-[10px] font-mono text-muted-foreground/70">
 										<span class="truncate block">{pack.slug}</span>
 									</div>
-									<button
-										class="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs opacity-50 cursor-not-allowed"
-										title="Install flow lands in ticket 44b"
-										disabled
-									>
-										<Download class="h-3 w-3" />
-										Install
-									</button>
+									{#if pack.state === 'disabled'}
+										<button
+											class="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+											onclick={() => toggleDisabled(pack.slug, true)}
+										>
+											Enable
+										</button>
+									{:else if pack.state === 'installing' || pack.state === 'refreshing' || installingSlug === pack.slug}
+										<button
+											class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-300"
+											disabled
+										>
+											<Loader class="h-3 w-3 animate-spin" />
+											{pack.state === 'refreshing' ? 'Refreshing' : 'Installing'}
+										</button>
+									{:else}
+										<button
+											class="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:border-[var(--accent)] hover:text-[var(--accent-fg)]"
+											onclick={() => install(pack.slug)}
+										>
+											<Download class="h-3 w-3" />
+											{pack.state === 'installed' ? 'Refresh' : 'Install'}
+										</button>
+									{/if}
 								</div>
 								{#if pack.last_error}
 									<p class="mt-2 border-t border-red-500/30 pt-2 font-mono text-[10px] text-red-400 line-clamp-2">

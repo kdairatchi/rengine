@@ -534,3 +534,12 @@ def dispatch_android_run(run_id: str) -> None:
         args=[str(run_id)],
         queue="investigate",
     )
+
+
+def dispatch_pack_install(slug: str) -> None:
+    """Ticket 44b — queue a marketplace pack install."""
+    get_celery_client().send_task(
+        "app.tasks.marketplace.install_pack",
+        args=[str(slug)],
+        queue="investigate",
+    )

@@ -50,9 +50,87 @@ def _to_read(row: MarketplacePack) -> PackRead:
     )
 
 
+class PackNotFound(Exception):
+    pass
+
+
+class PackStateTransitionError(Exception):
+    pass
+
+
 class MarketplaceService:
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    async def mark_installing(self, slug: str) -> MarketplacePack:
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        if row.state in ("installing", "refreshing"):
+            raise PackStateTransitionError(
+                f"pack {slug} already in-flight: {row.state}"
+            )
+        row.state = (
+            "refreshing"
+            if row.state in ("installed", "outdated")
+            else "installing"
+        )
+        from shared.utils.datetime import utc_now
+
+        row.updated_at = utc_now()
+        row.last_error = None
+        self.session.add(row)
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
+
+    async def mark_installed(self, slug: str, log_tail: str) -> None:
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        from shared.utils.datetime import utc_now
+
+        now = utc_now()
+        row.state = "installed"
+        row.installed_at = now
+        row.last_refreshed_at = now
+        row.updated_at = now
+        row.last_install_log = log_tail
+        row.last_error = None
+        self.session.add(row)
+        await self.session.commit()
+
+    async def mark_failed(
+        self, slug: str, log_tail: str, error_tail: str | None
+    ) -> None:
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        from shared.utils.datetime import utc_now
+
+        row.state = "failed"
+        row.updated_at = utc_now()
+        row.last_install_log = log_tail
+        row.last_error = (error_tail or log_tail)[-4000:]
+        self.session.add(row)
+        await self.session.commit()
+
+    async def set_disabled(self, slug: str, disabled: bool) -> MarketplacePack:
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        from shared.utils.datetime import utc_now
+
+        if disabled:
+            row.state = "disabled"
+        else:
+            # Re-enable: available if never installed, else installed
+            row.state = "installed" if row.installed_at else "available"
+        row.updated_at = utc_now()
+        self.session.add(row)
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
 
     async def list_packs(
         self,

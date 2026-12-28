@@ -33,5 +33,15 @@ export const marketplaceApi = {
 
 	getPack(slug: string): Promise<PackDetail> {
 		return api.get<PackDetail>(`/marketplace/packs/${encodeURIComponent(slug)}`);
+	},
+
+	installPack(slug: string): Promise<{ slug: string; state: string; detail: string }> {
+		return api.post(`/marketplace/packs/${encodeURIComponent(slug)}/install`, {});
+	},
+
+	disablePack(slug: string, disabled: boolean): Promise<Pack> {
+		return api.post<Pack>(`/marketplace/packs/${encodeURIComponent(slug)}/disable`, {
+			disabled
+		});
 	}
 };
