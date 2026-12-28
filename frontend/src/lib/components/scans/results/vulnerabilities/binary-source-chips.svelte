@@ -1,10 +1,15 @@
 <!--
-  Ticket 33 — Source + release link chips for binary/APK findings.
+  Source + release link chips for binary / APK / package findings.
 
   Reads `GET /api/artifacts/binary/{sha256}/sources` and renders one chip
   per `UI_CHIP_KINDS`. Absent kinds render greyed-out with a tooltip
   "no source URL recorded" so the operator can tell "didn't find" from
   "no link exists".
+
+  Ticket 47-05 added a `registry` chip kind for packages pulled from
+  npmjs / PyPI / Docker Hub / GHCR. On a registry chip the provider is
+  more informative than the kind name, so the label shows the provider
+  (`npm`, `PyPI`, `Docker`, `GHCR`) instead of a generic "Registry".
 
   Props:
     sha256      - the binary's content-address; used to fetch sources
@@ -13,15 +18,11 @@
 <script lang="ts">
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Hint from '$lib/components/hint.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-
-	interface Chip {
-		kind: string;
-		present: boolean;
-		url: string | null;
-		provider: string | null;
-		confidence: string | null;
-	}
+	import {
+		hintFor,
+		labelFor,
+		type Chip
+	} from './binary-source-chips.labels';
 
 	interface Props {
 		sha256: string;
@@ -33,15 +34,6 @@
 	let chips = $state<Chip[]>([]);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
-
-	const KIND_LABELS: Record<string, string> = {
-		source_repo: 'Source',
-		release_binary: 'Release',
-		installer: 'Installer',
-		apk_store: 'Store',
-		mirror: 'Mirror',
-		vendor_site: 'Vendor'
-	};
 
 	async function load() {
 		loading = true;
@@ -68,15 +60,6 @@
 		}
 	});
 
-	function hintFor(chip: Chip): string {
-		const label = KIND_LABELS[chip.kind] ?? chip.kind;
-		if (!chip.present) {
-			return `${label}: no source URL recorded`;
-		}
-		const provider = chip.provider ? ` (${chip.provider})` : '';
-		const conf = chip.confidence === 'operator_verified' ? ' — verified' : '';
-		return `${label}${provider}${conf}`;
-	}
 </script>
 
 <div class="binary-source-chips" data-sha={sha256}>
@@ -95,17 +78,18 @@
 					{#if chip.present && chip.url}
 						<a
 							class="chip chip--present"
+							class:chip--registry={chip.kind === 'registry'}
 							href={chip.url}
 							target="_blank"
 							rel="noopener noreferrer"
 							{...props}
 						>
 							<ExternalLink size={12} />
-							<span class="chip__label">{KIND_LABELS[chip.kind] ?? chip.kind}</span>
+							<span class="chip__label">{labelFor(chip)}</span>
 						</a>
 					{:else}
 						<span class="chip chip--absent" aria-disabled="true" {...props}>
-							<span class="chip__label">{KIND_LABELS[chip.kind] ?? chip.kind}</span>
+							<span class="chip__label">{labelFor(chip)}</span>
 						</span>
 					{/if}
 				{/snippet}
@@ -142,6 +126,16 @@
 	}
 	.chip--present:hover {
 		background: var(--chip-hover, rgba(124, 189, 255, 0.2));
+	}
+	/* Subtle accent-yellow tint so a package registry chip reads
+	   apart from the (blue-ish) native-binary chips at a glance. */
+	.chip--registry {
+		color: var(--chip-registry-fg, #fde68a);
+		background: var(--chip-registry-bg, rgba(253, 230, 138, 0.08));
+		border-color: var(--chip-registry-border, rgba(253, 230, 138, 0.3));
+	}
+	.chip--registry:hover {
+		background: var(--chip-registry-hover, rgba(253, 230, 138, 0.16));
 	}
 	.chip--absent {
 		color: var(--chip-absent-fg, #6b7280);
