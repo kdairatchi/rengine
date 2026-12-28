@@ -208,7 +208,12 @@ class BinaryFindingService:
         )
         if where:
             sev_q = sev_q.where(*where)
-        by_severity = {s: int(n) for s, n in (await self.session.execute(sev_q))}
+        # Normalize via coerce_severity so legacy uppercase rows roll up
+        # into the same lowercase bucket as new coerced writes.
+        by_severity: dict[str, int] = {}
+        for s, n in await self.session.execute(sev_q):
+            key = coerce_severity(s)
+            by_severity[key] = by_severity.get(key, 0) + int(n)
 
         state_q = (
             select(BinaryFindingTriage.state, func.count())
