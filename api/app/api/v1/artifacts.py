@@ -27,6 +27,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser
+from app.api.v1._authz_helpers import (
+    assert_project_in_scope as _assert_project_in_scope,
+    run_visible_to as _run_visible_to,
+)
 from app.core.database import get_session
 from app.services.artifact import ArtifactService, IngestResult
 from shared.models.target import Target as _Target
@@ -677,10 +681,11 @@ def _run_out(r) -> StrixScanOut:
 
 @router.post("/strix/scans", response_model=StrixScanOut, status_code=status.HTTP_202_ACCEPTED)
 async def queue_strix_scan(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     strix_service: Annotated[
         StrixRunService, Depends(get_strix_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     body: StrixScanIn,
 ):
     """Queue a Strix invocation against a target.
@@ -690,7 +695,13 @@ async def queue_strix_scan(
     ledger. The invocation runs in the Celery worker; poll
     `GET /strix/scans/{id}` for state transitions (queued → running
     → succeeded|failed|budget_exhausted).
+
+    When `project_id` is set, the caller must be a member of that
+    project; mismatches return 404 identical to a missing project
+    so the endpoint is not an existence oracle.
     """
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=body.project_id, access=access)
     run = await strix_service.queue(
         target=body.target,
         ai_connection_id=body.ai_connection_id,
@@ -705,14 +716,18 @@ async def queue_strix_scan(
 
 @router.get("/strix/scans/{run_id}", response_model=StrixScanOut)
 async def get_strix_scan(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     strix_service: Annotated[
         StrixRunService, Depends(get_strix_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     run_id: uuid.UUID,
 ):
     run = await strix_service.get(run_id)
-    if run is None:
+    access = await _member_projects(session, current_user)
+    if run is None or not _run_visible_to(
+        run_project_id=run.project_id, access=access
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="strix run not found"
         )
@@ -721,14 +736,21 @@ async def get_strix_scan(
 
 @router.get("/strix/scans", response_model=list[StrixScanOut])
 async def list_strix_scans(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     strix_service: Annotated[
         StrixRunService, Depends(get_strix_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = 25,
 ):
+    access = await _member_projects(session, current_user)
     runs = await strix_service.list_recent(limit=limit)
-    return [_run_out(r) for r in runs]
+    visible = [
+        r
+        for r in runs
+        if _run_visible_to(run_project_id=r.project_id, access=access)
+    ]
+    return [_run_out(r) for r in visible]
 
 
 # ---------- ticket 41: strix source-mode scans ----------
@@ -764,7 +786,7 @@ class StrixSourceScanOut(BaseModel):
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def queue_strix_source_scan(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     sha256: str,
     body: StrixSourceScanIn,
     artifact_service: Annotated[
@@ -773,6 +795,7 @@ async def queue_strix_source_scan(
     source_service: Annotated[
         StrixSourceService, Depends(get_strix_source_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ):
     """Queue a Strix source-audit run on a binary's source_repo chip.
 
@@ -780,7 +803,12 @@ async def queue_strix_source_scan(
     it if remote (idempotent — reuses existing clones), and queues the
     Strix invocation. The Celery worker invokes Strix against the local
     path. Strix picks source-mode automatically for a filesystem target.
+
+    When `project_id` is set, the caller must be a member of it —
+    same gate as the URL-mode queue route.
     """
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=body.project_id, access=access)
     binary = await artifact_service.by_sha256(sha256)
     if binary is None:
         raise HTTPException(
