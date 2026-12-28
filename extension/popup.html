@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>reNgine</title>
+		<link rel="stylesheet" href="popup.css" />
+	</head>
+	<body>
+		<header class="popup-header">
+			<span class="popup-dot"></span>
+			<h1>reNgine</h1>
+			<span id="state-chip" class="state-chip">●</span>
+		</header>
+
+		<!-- UNPAIRED: pair form -->
+		<section id="pair-form" class="section hidden">
+			<label>
+				<span>Instance URL</span>
+				<input type="url" id="base-url" placeholder="https://my-rengine.example" autocomplete="off" />
+			</label>
+			<label>
+				<span>Token</span>
+				<input type="password" id="token" placeholder="rengine_..." autocomplete="off" />
+			</label>
+			<button id="pair-btn" class="primary">Pair</button>
+			<p id="pair-error" class="error-msg hidden"></p>
+		</section>
+
+		<!-- TARGET SELECTOR -->
+		<section id="target-pick" class="section hidden">
+			<label>
+				<span>Working on</span>
+				<select id="target-select"></select>
+			</label>
+			<button id="save-target-btn" class="primary">Save target</button>
+		</section>
+
+		<!-- PAIRED + TARGET SET -->
+		<section id="active" class="section hidden">
+			<div class="kv">
+				<span class="k">target</span>
+				<span class="v" id="target-name">—</span>
+			</div>
+			<div class="kv">
+				<span class="k">scope hosts</span>
+				<span class="v" id="scope-count">—</span>
+			</div>
+			<div class="stats">
+				<div class="stat"><div class="n" id="s-sent">0</div><div class="l">sent</div></div>
+				<div class="stat"><div class="n" id="s-captured">0</div><div class="l">captured</div></div>
+				<div class="stat"><div class="n" id="s-filtered">0</div><div class="l">filtered</div></div>
+				<div class="stat"><div class="n" id="s-failed">0</div><div class="l">failed</div></div>
+			</div>
+			<div class="actions">
+				<button id="pause-btn">Pause</button>
+				<button id="unpair-btn" class="danger">Unpair</button>
+			</div>
+		</section>
+
+		<script src="popup.js"></script>
+	</body>
+</html>

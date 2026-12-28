@@ -1,0 +1,87 @@
+/* reNgine overlay — Prowlr dark + acid-yellow signal accent. */
+
+#rengine-overlay {
+	position: fixed;
+	top: 16px;
+	right: 16px;
+	z-index: 2147483647;
+	width: 220px;
+	background: #0b0d10;
+	border: 1px solid #1f2328;
+	border-radius: 6px;
+	font-family: ui-monospace, 'SF Mono', 'Menlo', monospace;
+	font-size: 11px;
+	color: #c9d1d9;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+	user-select: none;
+	pointer-events: auto;
+}
+
+#rengine-overlay .rengine-overlay__header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 8px;
+	border-bottom: 1px solid #1f2328;
+	background: #0f1114;
+	border-radius: 6px 6px 0 0;
+}
+
+#rengine-overlay .rengine-overlay__dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #d7ff00;
+	box-shadow: 0 0 6px rgba(215, 255, 0, 0.6);
+	flex-shrink: 0;
+}
+
+#rengine-overlay .rengine-overlay__title {
+	flex: 1;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: #d7ff00;
+	text-transform: uppercase;
+	font-size: 10px;
+}
+
+#rengine-overlay .rengine-overlay__close {
+	background: transparent;
+	border: 0;
+	color: #7a8591;
+	cursor: pointer;
+	font-size: 14px;
+	line-height: 1;
+	padding: 0 2px;
+}
+#rengine-overlay .rengine-overlay__close:hover {
+	color: #d7ff00;
+}
+
+#rengine-overlay .rengine-overlay__body {
+	padding: 6px 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+#rengine-overlay .rengine-overlay__row {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+#rengine-overlay .rengine-overlay__k {
+	color: #7a8591;
+	text-transform: uppercase;
+	font-size: 9px;
+	letter-spacing: 0.06em;
+}
+
+#rengine-overlay .rengine-overlay__v {
+	color: #c9d1d9;
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
