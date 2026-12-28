@@ -15,6 +15,7 @@
     "vulnhuntr_max_loc": 15000,
     "vulnhuntr_strict_entry_points": false,
     "vulnhuntr_include_globs": null,
-    "vulnhuntr_exclude_globs": null
+    "vulnhuntr_exclude_globs": null,
+    "vulnhuntr_min_confidence": 6
   }
 }

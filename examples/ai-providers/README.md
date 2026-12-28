@@ -154,6 +154,7 @@ the install log.
 | `vulnhuntr_strict_entry_points`   | false   | refuses full-repo runs without `-a`   |
 | `vulnhuntr_include_globs`         | `null`  | restrict scan to files matching ANY   |
 | `vulnhuntr_exclude_globs`         | `null`  | drop files matching ANY (defaults when `null`) |
+| `vulnhuntr_min_confidence`        | 6       | drop findings below this score (0-10) |
 
 Raising either `max_files` or `max_loc` is explicit opt-in to more
 spend. Setting `vulnhuntr_strict_entry_points: true` + a specific
@@ -190,6 +191,32 @@ Focus a scan on just auth + handler files:
 "vulnhuntr_include_globs": ["**/auth/**/*.py", "**/handlers/**/*.py"],
 "vulnhuntr_exclude_globs": ["**/test_*.py", "**/migrations/**"]
 ```
+
+### `.vulnhuntrignore` (project-authored exclusions)
+
+If the extracted source root contains a `.vulnhuntrignore` file,
+its globs are merged into the effective exclude list after the
+pack's defaults. Same format as `.gitignore` / `.semgrepignore`:
+one glob per line, `#` comments, blanks skipped.
+
+```
+# project-declared known-FP paths
+src/legacy/**
+src/vendored/*.py
+# Historical files that confuse the LLM
+scripts/pre-refactor-*.py
+```
+
+Letting the project declare its own ignore list keeps suppressions
+auditable in version control, right next to the code they cover.
+
+### Confidence floor
+
+Vulnhuntr emits a `confidence_score` (0-10) with every finding.
+`vulnhuntr_min_confidence` (default 6) drops findings below that
+score before they reach the rengine UI — reducing LLM speculation
+that an operator would close as noise anyway. Set to 0 to disable
+the filter and see everything the model emitted.
 
 ### Provider mapping
 

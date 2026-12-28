@@ -60,6 +60,9 @@ logger = logging.getLogger(__name__)
 #   - strict    : when true, require an explicit vulnhuntr_analyze
 #                 subpath, following Vulnhuntr's own "Give specific
 #                 files" tip in the project README
+#   - min_conf  : post-parse confidence floor — Vulnhuntr's own
+#                 Response.confidence_score (0-10) must be >= this
+#                 for a finding to be emitted. Reduces LLM noise.
 #
 # All three can be relaxed per-pack via metadata. A budget breach
 # does NOT raise — it logs and returns []; the pack moves on and
@@ -67,7 +70,16 @@ logger = logging.getLogger(__name__)
 _DEFAULT_TIMEOUT_S = 1800   # 30 min — a real Vulnhuntr run takes 2-10
 _DEFAULT_MAX_FILES = 300
 _DEFAULT_MAX_LOC = 15000
+# Vulnhuntr scores every finding 0-10 on confidence_score; below ~6
+# the LLM often emits speculation. Default floor keeps noise down
+# but surfaces anything plausible.
+_DEFAULT_MIN_CONFIDENCE = 6
 _MAX_OUTPUT_TAIL = 32 * 1024
+# .vulnhuntrignore convention — same shape as .gitignore (one glob
+# per line, # comments, blank lines ignored). When present at the
+# extracted source root, its globs are appended to exclude_globs
+# so the project itself can declare false-positive paths.
+_VULNHUNTRIGNORE_FILENAME = ".vulnhuntrignore"
 
 # How we map Vulnhuntr's AiProvider enum to the fork's connection
 # provider slug (strings match AiProvider's values already).
@@ -517,6 +529,28 @@ def _apply_include_exclude_filters(
     return kept, removed
 
 
+def _read_vulnhuntrignore(root: Path) -> tuple[str, ...]:
+    """Read a .vulnhuntrignore at the source root if present.
+    Same format as .gitignore / .semgrepignore: one glob per line,
+    `#` comments and blank lines skipped. Returns empty tuple when
+    no file exists or it can't be read."""
+    ignore_file = root / _VULNHUNTRIGNORE_FILENAME
+    if not ignore_file.is_file():
+        return ()
+    try:
+        raw = ignore_file.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        logger.warning("vulnhuntr: could not read .vulnhuntrignore: %s", exc)
+        return ()
+    patterns: list[str] = []
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        patterns.append(s)
+    return tuple(patterns)
+
+
 def _matches_any_glob(path: Path, globs: tuple[str, ...]) -> bool:
     """True if `path` matches any of `globs`. Uses Python 3.13+
     `PurePath.full_match`, which (unlike the older `Path.match`)
@@ -565,6 +599,7 @@ class VulnhuntrRunnerProvider:
         strict_entry_points: bool = False,
         include_globs: tuple[str, ...] | None = None,
         exclude_globs: tuple[str, ...] | None = None,
+        min_confidence: int = _DEFAULT_MIN_CONFIDENCE,
     ):
         self._slug = slug
         self._image = image
@@ -581,6 +616,14 @@ class VulnhuntrRunnerProvider:
             _DEFAULT_EXCLUDE_GLOBS if exclude_globs is None
             else tuple(exclude_globs)
         )
+        # Confidence floor is on Vulnhuntr's 0-10 scale; clamp into
+        # that range so an operator can't disable the filter by
+        # passing 0 (treat 0 as "no filter") or out-of-range values.
+        try:
+            mc = int(min_confidence)
+        except (TypeError, ValueError):
+            mc = _DEFAULT_MIN_CONFIDENCE
+        self._min_confidence = max(0, min(mc, 10))
         self.last_container_name: str | None = None
         self.last_peaks_cpu_pct: float = 0.0
         self.last_peaks_rss_bytes: int = 0
@@ -662,6 +705,19 @@ class VulnhuntrRunnerProvider:
                 )
                 return []
 
+            # .vulnhuntrignore convention — if the project ships one
+            # at the source root, its globs are appended to the
+            # exclude list. Project-authored exclusions trump
+            # pack-level defaults for false-positive-prone files.
+            project_globs = _read_vulnhuntrignore(src_dir)
+            effective_excludes = self._exclude_globs + project_globs
+            if project_globs:
+                logger.info(
+                    "vulnhuntr %s: picked up %d .vulnhuntrignore patterns",
+                    self._slug,
+                    len(project_globs),
+                )
+
             # Apply include/exclude globs to the extracted tree.
             # Files that fail the filter are deleted on disk, so
             # Vulnhuntr's own walker never sees them. This happens
@@ -670,7 +726,7 @@ class VulnhuntrRunnerProvider:
             kept, removed = _apply_include_exclude_filters(
                 src_dir,
                 include_globs=self._include_globs,
-                exclude_globs=self._exclude_globs,
+                exclude_globs=effective_excludes,
             )
             logger.info(
                 "vulnhuntr %s: filter kept %d, removed %d py files",
@@ -776,6 +832,24 @@ class VulnhuntrRunnerProvider:
         findings = _parse_vulnhuntr_output(
             stdout_text, capability=self._slug, blob_sha256=blob_sha
         )
+        # Confidence floor — drop Vulnhuntr speculation that the
+        # LLM scored below the operator's threshold. The score is
+        # already in the finding's metadata from the parser.
+        if self._min_confidence > 0:
+            before = len(findings)
+            findings = [
+                f for f in findings
+                if int(f.get("metadata", {}).get("confidence_score", 0))
+                >= self._min_confidence
+            ]
+            dropped = before - len(findings)
+            if dropped:
+                logger.info(
+                    "vulnhuntr %s: dropped %d findings below min_confidence=%d",
+                    self._slug,
+                    dropped,
+                    self._min_confidence,
+                )
         logger.info(
             "vulnhuntr %s findings=%d exit=%d duration_ms=%d",
             self._slug,

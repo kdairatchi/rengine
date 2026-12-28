@@ -130,6 +130,7 @@ def _construct_from_pack(row: MarketplacePack):
             ),
             include_globs=include,
             exclude_globs=exclude,
+            min_confidence=int(meta.get("vulnhuntr_min_confidence", 6)),
         )
 
     # strix is wired at /strix/runs and doesn't take a per-blob route;

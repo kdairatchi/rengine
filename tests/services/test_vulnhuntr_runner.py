@@ -563,6 +563,94 @@ class ConstructorGlobRouting(unittest.TestCase):
         self.assertIsNone(p._include_globs)
 
 
+class VulnhuntrIgnoreFile(unittest.TestCase):
+    """.vulnhuntrignore at the extracted source root is read like
+    .gitignore — one glob per line, comments and blanks skipped —
+    and merged into the effective exclude list."""
+
+    def test_reads_patterns(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            _read_vulnhuntrignore,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".vulnhuntrignore").write_text(
+                "# project-authored exclusions\n"
+                "src/legacy/**\n"
+                "\n"
+                "# flaky known-FP\n"
+                "src/compat/*.py\n"
+            )
+            self.assertEqual(
+                _read_vulnhuntrignore(root),
+                ("src/legacy/**", "src/compat/*.py"),
+            )
+
+    def test_missing_file_returns_empty(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            _read_vulnhuntrignore,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(_read_vulnhuntrignore(Path(td)), ())
+
+    def test_empty_file_returns_empty(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            _read_vulnhuntrignore,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".vulnhuntrignore").write_text("\n# nothing here\n\n")
+            self.assertEqual(_read_vulnhuntrignore(root), ())
+
+
+class MinConfidenceClamp(unittest.TestCase):
+    """min_confidence is clamped to [0, 10] on the Vulnhuntr scale,
+    and invalid types fall back to the default (6)."""
+
+    def test_default_six(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            VulnhuntrRunnerProvider,
+        )
+
+        p = VulnhuntrRunnerProvider(
+            slug="t", image="img", credential_ref=None
+        )
+        self.assertEqual(p._min_confidence, 6)
+
+    def test_clamp_below(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            VulnhuntrRunnerProvider,
+        )
+
+        p = VulnhuntrRunnerProvider(
+            slug="t", image="img", credential_ref=None, min_confidence=-5
+        )
+        self.assertEqual(p._min_confidence, 0)
+
+    def test_clamp_above(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            VulnhuntrRunnerProvider,
+        )
+
+        p = VulnhuntrRunnerProvider(
+            slug="t", image="img", credential_ref=None, min_confidence=999
+        )
+        self.assertEqual(p._min_confidence, 10)
+
+    def test_invalid_falls_back(self):
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            VulnhuntrRunnerProvider,
+        )
+
+        p = VulnhuntrRunnerProvider(
+            slug="t", image="img", credential_ref=None, min_confidence="xyz"
+        )
+        self.assertEqual(p._min_confidence, 6)
+
+
 class FingerprintStability(unittest.TestCase):
     """Same analysis text → same fingerprint. Different blobs → different."""
 
