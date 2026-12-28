@@ -526,3 +526,116 @@ async def binary_finding_metrics(
     when `project_id` is passed.
     """
     return BinaryFindingMetrics(**(await finding_service.metrics(project_id)))
+
+
+# ---------- ticket 40b: strix web scans ----------
+
+from app.services.strix_run import StrixRunService  # noqa: E402
+from shared.services.celery_dispatch import dispatch_strix_run  # noqa: E402
+
+
+def get_strix_run_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> StrixRunService:
+    return StrixRunService(session)
+
+
+class StrixScanIn(BaseModel):
+    target: str = Field(..., max_length=2000, description="URL, repo, or path")
+    ai_connection_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    max_budget_usd: float = Field(default=2.0, ge=0.1, le=100.0)
+    max_turns: int = Field(default=50, ge=1, le=500)
+    instruction: str | None = Field(default=None, max_length=4000)
+
+
+class StrixScanOut(BaseModel):
+    id: uuid.UUID
+    target: str
+    state: str
+    ai_connection_id: uuid.UUID | None
+    project_id: uuid.UUID | None
+    max_budget_usd: float
+    max_turns: int
+    instruction: str | None
+    result_json: dict
+    stderr_tail: str | None
+    exit_code: int | None
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+
+
+def _run_out(r) -> StrixScanOut:
+    return StrixScanOut(
+        id=r.id,
+        target=r.target,
+        state=r.state,
+        ai_connection_id=r.ai_connection_id,
+        project_id=r.project_id,
+        max_budget_usd=r.max_budget_usd,
+        max_turns=r.max_turns,
+        instruction=r.instruction,
+        result_json=r.result_json or {},
+        stderr_tail=r.stderr_tail,
+        exit_code=r.exit_code,
+        created_at=r.created_at.isoformat(),
+        started_at=r.started_at.isoformat() if r.started_at else None,
+        finished_at=r.finished_at.isoformat() if r.finished_at else None,
+    )
+
+
+@router.post("/strix/scans", response_model=StrixScanOut, status_code=status.HTTP_202_ACCEPTED)
+async def queue_strix_scan(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    body: StrixScanIn,
+):
+    """Queue a Strix invocation against a target.
+
+    Uses the fork's existing AiConnection (either the one named by
+    `ai_connection_id` or the newest) — one connection, one key, one
+    ledger. The invocation runs in the Celery worker; poll
+    `GET /strix/scans/{id}` for state transitions (queued → running
+    → succeeded|failed|budget_exhausted).
+    """
+    run = await strix_service.queue(
+        target=body.target,
+        ai_connection_id=body.ai_connection_id,
+        project_id=body.project_id,
+        max_budget_usd=body.max_budget_usd,
+        max_turns=body.max_turns,
+        instruction=body.instruction,
+    )
+    dispatch_strix_run(str(run.id))
+    return _run_out(run)
+
+
+@router.get("/strix/scans/{run_id}", response_model=StrixScanOut)
+async def get_strix_scan(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    run_id: uuid.UUID,
+):
+    run = await strix_service.get(run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="strix run not found"
+        )
+    return _run_out(run)
+
+
+@router.get("/strix/scans", response_model=list[StrixScanOut])
+async def list_strix_scans(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    limit: int = 25,
+):
+    runs = await strix_service.list_recent(limit=limit)
+    return [_run_out(r) for r in runs]

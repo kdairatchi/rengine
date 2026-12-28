@@ -1,0 +1,219 @@
+"""Ticket 40b — StrixRunService.
+
+Wraps StrixService with DB lifecycle. The API endpoint queues a run;
+the Celery task picks it up, flips state to RUNNING, invokes
+StrixService, flips to a terminal state with the result.
+
+The AiConnection that drives the invocation is resolved via the
+existing AiSettingsService — one connection, one key, one ledger.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as SyncSession
+from sqlmodel import select
+
+from shared.definitions.retention import MEDIA_ROOT
+from shared.logging import get_logger
+from shared.models.ai import AiConnection
+from shared.models.strix_run import StrixRun, StrixRunState
+from shared.services.strix import (
+    MissingStrixCredentials,
+    StrixConnection,
+    StrixInvocation,
+    StrixRunResult,
+    StrixService,
+    strix_config_for,
+)
+from shared.utils.datetime import utc_now
+
+
+logger = get_logger(__name__)
+
+_WORKSPACES_SUBDIR = "strix_workspaces"
+
+
+def _workspace_dir(media_root: Path, run_id: uuid.UUID) -> Path:
+    return media_root / _WORKSPACES_SUBDIR / str(run_id)
+
+
+class StrixRunService:
+    """Queue + status + listing for Strix runs (async session)."""
+
+    def __init__(self, session: AsyncSession, media_root: Path = MEDIA_ROOT):
+        self.session = session
+        self.media_root = media_root
+
+    async def queue(
+        self,
+        *,
+        target: str,
+        ai_connection_id: uuid.UUID | None,
+        project_id: uuid.UUID | None,
+        max_budget_usd: float = 2.0,
+        max_turns: int = 50,
+        instruction: str | None = None,
+    ) -> StrixRun:
+        row = StrixRun(
+            target=target,
+            ai_connection_id=ai_connection_id,
+            project_id=project_id,
+            max_budget_usd=max_budget_usd,
+            max_turns=max_turns,
+            instruction=instruction,
+            state=StrixRunState.QUEUED.value,
+        )
+        self.session.add(row)
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
+
+    async def get(self, run_id: uuid.UUID) -> StrixRun | None:
+        return await self.session.get(StrixRun, run_id)
+
+    async def list_recent(self, limit: int = 25) -> list[StrixRun]:
+        rows = (
+            await self.session.execute(
+                select(StrixRun).order_by(StrixRun.created_at.desc()).limit(limit)
+            )
+        ).scalars().all()
+        return list(rows)
+
+
+def _load_connection_sync(
+    session: SyncSession, ai_connection_id: uuid.UUID | None
+) -> StrixConnection:
+    """Load + decrypt an AiConnection → StrixConnection dataclass.
+
+    If `ai_connection_id` is None, picks the newest AiConnection in the
+    DB. Fails if none exists.
+    """
+    from shared.services.scan_resolve import try_decrypt
+
+    q = select(AiConnection)
+    if ai_connection_id is not None:
+        q = q.where(AiConnection.id == ai_connection_id)
+    else:
+        q = q.order_by(AiConnection.created_at.desc())
+    row = session.execute(q).scalars().first()
+    if row is None:
+        raise MissingStrixCredentials("no AiConnection configured")
+    return StrixConnection(
+        provider=row.provider,
+        model=row.model,
+        api_key=try_decrypt(row.api_key_encrypted) or "",
+        base_url=row.base_url,
+    )
+
+
+def execute_run_sync(
+    session: SyncSession,
+    run_id: uuid.UUID,
+    media_root: Path = MEDIA_ROOT,
+    strix_binary: str = "strix",
+) -> dict:
+    """The body of the Celery task: pick up a queued run, invoke
+    Strix, write the result back onto the row.
+
+    Sync session (matches capability_rerun.run_plan's pattern) so it
+    runs cleanly inside Celery's sync workers.
+    """
+    import asyncio
+
+    row = session.get(StrixRun, run_id)
+    if row is None:
+        return {"skipped": "run not found", "run_id": str(run_id)}
+    if row.state != StrixRunState.QUEUED.value:
+        return {
+            "skipped": f"not queued: {row.state}",
+            "run_id": str(run_id),
+        }
+
+    try:
+        connection = _load_connection_sync(session, row.ai_connection_id)
+        config = strix_config_for(connection)
+    except MissingStrixCredentials as exc:
+        row.state = StrixRunState.FAILED.value
+        row.finished_at = utc_now()
+        row.stderr_tail = f"credential error: {exc}"
+        session.add(row)
+        session.commit()
+        return {"failed": "credentials", "detail": str(exc)}
+
+    row.state = StrixRunState.RUNNING.value
+    row.started_at = utc_now()
+    session.add(row)
+    session.commit()
+
+    workspace = _workspace_dir(media_root, row.id)
+    inv = StrixInvocation(
+        target=row.target,
+        config=config,
+        run_id=str(row.id),
+        workspace_dir=workspace,
+        max_budget_usd=row.max_budget_usd,
+        max_turns=row.max_turns,
+        instruction=row.instruction,
+    )
+    svc = StrixService(strix_binary=strix_binary)
+    try:
+        result: StrixRunResult = asyncio.run(svc.run(inv))
+    except Exception as exc:  # defensive — svc.run should not raise
+        logger.exception("strix: run crashed")
+        row.state = StrixRunState.FAILED.value
+        row.stderr_tail = f"crash: {exc}"[:2000]
+        row.finished_at = utc_now()
+        session.add(row)
+        session.commit()
+        return {"failed": "crash", "detail": str(exc)[:200]}
+
+    # Decide terminal state. Budget-exhausted is exit code 42 by Strix
+    # convention; anything non-zero that's NOT 42 is a plain failure.
+    if result.exit_code == 0:
+        terminal = StrixRunState.SUCCEEDED.value
+    elif result.exit_code == 42:
+        terminal = StrixRunState.BUDGET_EXHAUSTED.value
+    else:
+        terminal = StrixRunState.FAILED.value
+
+    row.state = terminal
+    row.exit_code = result.exit_code
+    row.stderr_tail = result.stderr[-2000:] if result.stderr else None
+    row.result_json = _serialize_result(result)
+    row.finished_at = utc_now()
+    session.add(row)
+    session.commit()
+    return {
+        "run_id": str(run_id),
+        "state": terminal,
+        "findings": len(result.findings),
+    }
+
+
+def _serialize_result(result: StrixRunResult) -> dict:
+    """Turn StrixRunResult into a JSON-safe dict for `result_json`."""
+    return {
+        "run_id": result.run_id,
+        "target": result.target,
+        "exit_code": result.exit_code,
+        "finished_at": result.finished_at.isoformat(),
+        "findings": [
+            {
+                "title": f.title,
+                "severity": f.severity,
+                "description": f.description,
+                "url": f.url,
+                "cwe_ids": list(f.cwe_ids),
+                "cve_ids": list(f.cve_ids),
+                "evidence": dict(f.evidence),
+            }
+            for f in result.findings
+        ],
+    }

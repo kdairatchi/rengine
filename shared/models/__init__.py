@@ -72,6 +72,7 @@ from shared.models.software import (
     NvdCve,
     SoftwareCve,
 )
+from shared.models.strix_run import StrixRun
 from shared.models.subdomain import Subdomain
 from shared.models.tag import Tag, TagSummary
 from shared.models.target import (
@@ -191,6 +192,7 @@ __all__ = [
     "SecretCoverage",
     "SecretSighting",
     "SoftwareCve",
+    "StrixRun",
     "Subdomain",
     "Tag",
     "TagSummary",

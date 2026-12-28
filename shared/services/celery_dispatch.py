@@ -516,3 +516,12 @@ def dispatch_capability_rerun(plan_id: str) -> bool:
         logger.warning("capability_rerun dispatch failed", exc_info=True)
         return False
     return True
+
+
+def dispatch_strix_run(run_id: str) -> None:
+    """Ticket 40b — kick off an async Strix invocation."""
+    get_celery_client().send_task(
+        "app.tasks.strix.run",
+        args=[str(run_id)],
+        queue="investigate",
+    )
