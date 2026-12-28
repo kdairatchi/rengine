@@ -18,10 +18,24 @@ from shared.services.strix.adapter import (
 )
 from shared.services.strix.config import (
     MissingStrixCredentials,
+    StrixConnection,
     strix_config_for,
     strix_llm_for,
 )
-from shared.services.strix.service import StrixService
+from shared.services.strix.service import StrixInvocation, StrixService
+
+
+__all__ = [
+    "MissingStrixCredentials",
+    "StrixConnection",
+    "StrixFinding",
+    "StrixInvocation",
+    "StrixRunResult",
+    "StrixService",
+    "strix_config_for",
+    "strix_findings_to_vuln_rows",
+    "strix_llm_for",
+]
 
 __all__ = [
     "MissingStrixCredentials",

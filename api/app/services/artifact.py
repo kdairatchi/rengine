@@ -149,7 +149,13 @@ class ArtifactService:
         Errors are logged, not raised — a provider or detector blowing up
         must not fail the ingest response (blob is already persisted,
         sources + findings are a post-commit enrichment layer).
+
+        Also fires the intake doctor (ticket 43) at the top so operators
+        see prerequisite failures at ingest time instead of at first-scan
+        time. Doctor + cleanup are both non-fatal — a failing check never
+        refuses the ingest.
         """
+        await self._run_intake_doctor_and_cleanup(binary)
         try:
             kind = ArtifactKind(binary.kind) if binary.kind else ArtifactKind.UNKNOWN
             result = analyze_blob(blob, kind, _INGEST_TIME_PROVIDERS)
@@ -185,6 +191,55 @@ class ArtifactService:
         except Exception as exc:  # noqa: BLE001
             logger.warning(
                 "ingest-time analysis failed",
+                extra={"sha256": binary.sha256, "error": str(exc)},
+                exc_info=True,
+            )
+
+    async def _run_intake_doctor_and_cleanup(self, binary: Binary) -> None:
+        """Ticket 43 — fire doctor + cleanup at ingest time.
+
+        Doctor runs synchronously under its own 10-second budget;
+        cleanup is best-effort and runs synchronously too (fast — just
+        rmtree on stale dirs, no DB round trip in v1).
+
+        Results are logged with structured fields so an operator can
+        trace them to the specific ingest via `sha256`. Both calls are
+        wrapped in a blanket try/except — a doctor bug must NEVER
+        refuse the ingest.
+        """
+        try:
+            from shared.definitions.retention import MEDIA_ROOT
+            from shared.services.intake import IntakeCleanup, IntakeDoctor
+
+            kind = f"binary.{(binary.kind or 'unknown').lower()}"
+            doctor = IntakeDoctor()
+            summary = await doctor.run(intake_kind=kind, context={})
+            logger.info(
+                "intake doctor",
+                extra={
+                    "sha256": binary.sha256,
+                    "kind": kind,
+                    "doctor": summary.as_dict(),
+                },
+            )
+
+            cleanup = IntakeCleanup(MEDIA_ROOT)
+            cleanup_result = cleanup.sweep()
+            if (
+                cleanup_result.strix_workspaces_removed
+                or cleanup_result.strix_clones_removed
+                or cleanup_result.errors
+            ):
+                logger.info(
+                    "intake cleanup",
+                    extra={
+                        "sha256": binary.sha256,
+                        "cleanup": cleanup_result.as_dict(),
+                    },
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "intake doctor/cleanup failed",
                 extra={"sha256": binary.sha256, "error": str(exc)},
                 exc_info=True,
             )
