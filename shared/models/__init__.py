@@ -74,6 +74,7 @@ from shared.models.software import (
     SoftwareCve,
 )
 from shared.models.marketplace import MarketplacePack
+from shared.models.playbook import Playbook, PlaybookRun
 from shared.models.strix_run import StrixRun
 from shared.models.subdomain import Subdomain
 from shared.models.tag import Tag, TagSummary
@@ -196,6 +197,8 @@ __all__ = [
     "SecretSighting",
     "SoftwareCve",
     "MarketplacePack",
+    "Playbook",
+    "PlaybookRun",
     "StrixRun",
     "Subdomain",
     "Tag",

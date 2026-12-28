@@ -84,6 +84,9 @@ from app.api.v1 import intake  # noqa: E402
 router.include_router(intake.router)
 from app.api.v1 import marketplace  # noqa: E402
 router.include_router(marketplace.router)
+from app.api.v1 import playbooks  # noqa: E402
+router.include_router(playbooks.router)
+router.include_router(playbooks.runs_router)
 router.include_router(tags.router)
 router.include_router(activity_logs.router)
 router.include_router(notes.router)
