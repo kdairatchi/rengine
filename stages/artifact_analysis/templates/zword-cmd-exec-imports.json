@@ -1,0 +1,35 @@
+{
+  "id": "zword.template.cmd_exec_imports",
+  "info": {
+    "name": "Command-execution primitive imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports a documented command-execution primitive (system / popen / exec* family / WinExec / ShellExecute* / CreateProcess*). The import alone is not RCE — operator must demonstrate attacker-reachable argument to promote E2 → E3 → E4.",
+    "bin_family": "BIN-EXEC-001",
+    "chainmap_family": "BINARY.CMD_INJECT",
+    "cwe_ids": ["CWE-78", "CWE-676"],
+    "chain_ids": ["CHAIN-001", "CHAIN-005"],
+    "submission_sentence_template": "As an attacker I could execute arbitrary commands via {target_binary} by reaching the imported `{symbol}` at {slot_address} in {section} with attacker-controlled argv, resulting in RCE as [specific-user-TBD], demonstrated by [proof of command execution — log / sentinel file / out-of-band callback].",
+    "positive_control": "In an owned build, invoke the code path that calls {symbol} with a benign fixed string. Confirm `/tmp/control` sentinel created.",
+    "negative_control": "Supply an attacker-controlled value and confirm it is NOT sanitized before reaching {symbol}. If sanitization is present (shell-escape, allowlist), the finding stays at E2."
+  },
+  "supports_kinds": ["elf", "pe", "macho", "macho_universal"],
+  "pipeline": [
+    {"op": "import"},
+    {"op": "symbols", "view": "imports", "page_limit": 20}
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "system", "popen",
+        "execl", "execle", "execlp", "execv", "execve", "execvp", "execvpe",
+        "WinExec",
+        "ShellExecuteA", "ShellExecuteW", "ShellExecuteExA", "ShellExecuteExW",
+        "CreateProcessA", "CreateProcessW"
+      ],
+      "emit_per_match": true,
+      "reason": "command-execution primitive imported — CWE-78 sink shape; promotion requires attacker-controlled argument"
+    }
+  ]
+}

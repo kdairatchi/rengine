@@ -1,0 +1,29 @@
+{
+  "id": "zword.template.overflow_sinks",
+  "info": {
+    "name": "Unbounded string / buffer operation imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports a documented unbounded string/buffer primitive (strcpy / strcat / sprintf / vsprintf / gets). The import itself is an anomaly against SEI CERT C guidance (rules STR31-C, STR32-C). Promotion to E3+ requires operator to trace the call to attacker-reachable input via `zword caller-args`.",
+    "bin_family": "BIN-MEM-001",
+    "chainmap_family": "BINARY.OVERFLOW",
+    "cwe_ids": ["CWE-120", "CWE-676", "CWE-787"],
+    "chain_ids": ["CHAIN-001", "CHAIN-002"],
+    "submission_sentence_template": "As an attacker I could trigger a buffer overflow in {target_binary} by reaching the imported `{symbol}` at {slot_address} in {section} with attacker-controlled input, resulting in [memory corruption / RCE — TBD per operator decompile], demonstrated by [PoC input + ASAN/crash report + caller trace].",
+    "positive_control": "In an owned build, pass a short safe input to the caller of {symbol} and confirm legitimate completion. Exercises the call path.",
+    "negative_control": "Pass an input exceeding the destination buffer's declared size and confirm memory corruption (ASAN, heap trash, SIGSEGV with faulting address inside destination region)."
+  },
+  "supports_kinds": ["elf", "pe", "macho", "macho_universal"],
+  "pipeline": [
+    {"op": "import"},
+    {"op": "symbols", "view": "imports", "page_limit": 20}
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": ["strcpy", "strcat", "sprintf", "vsprintf", "gets"],
+      "emit_per_match": true,
+      "reason": "unbounded string / buffer primitive imported — SEI CERT STR31-C sink shape"
+    }
+  ]
+}

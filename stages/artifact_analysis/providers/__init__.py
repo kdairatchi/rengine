@@ -23,12 +23,22 @@ from stages.artifact_analysis.providers.zword_dangerous_imports import (
 from stages.artifact_analysis.providers.zword_strings_hygiene import (
     ZwordStringsHygieneProvider,
 )
+from stages.artifact_analysis.template_engine import (
+    load_template_providers as _load_template_providers,
+)
 
-# Order matters: pure-Python baselines run first (always work, no I/O gating),
-# then real rea/zword subprocess providers when the tools are present in the
-# worker image. Each provider is independent — failure of one never masks
-# another (see stages/artifact_analysis/stage.py analyze_blob error capture).
-ARTIFACT_PROVIDERS: tuple = (
+# Hardcoded Python providers first (reference implementations; always
+# in the fleet). Template-driven providers next, loaded from JSON at
+# import time and grouped at the end. Operators authoring a new check
+# drop a JSON file in stages/artifact_analysis/templates/; the next
+# worker restart picks it up with zero Python changes.
+#
+# Order matters: pure-Python baselines run first (always work, no I/O
+# gating), then real rea/zword subprocess providers when the tools are
+# present in the worker image. Each provider is independent — failure
+# of one never masks another (see stages/artifact_analysis/stage.py
+# analyze_blob error capture).
+_HARDCODED_PROVIDERS: tuple = (
     ElfMitigationAuditProvider(),
     ApkManifestProvider(),
     StringsSecretsProvider(),
@@ -37,6 +47,8 @@ ARTIFACT_PROVIDERS: tuple = (
     ZwordDangerousImportsProvider(),
     ZwordAuthCompareConstantsProvider(),
 )
+
+ARTIFACT_PROVIDERS: tuple = _HARDCODED_PROVIDERS + _load_template_providers()
 
 __all__ = [
     "ARTIFACT_PROVIDERS",

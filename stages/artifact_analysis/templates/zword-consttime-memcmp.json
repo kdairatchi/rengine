@@ -1,0 +1,46 @@
+{
+  "id": "zword.template.consttime_memcmp_constant",
+  "info": {
+    "name": "Constant argument into constant-time comparison",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "A call to a constant-time comparator (CRYPTO_memcmp / timingsafe_memcmp / sodium_memcmp) with a pure-constant argument is the shape of a hardcoded-credential compare. These comparators are almost never used for anything OTHER than secret comparison, so the FP floor is near zero — but E2 → E3 still needs operator decompile to see the literal.",
+    "bin_family": "BIN-CRYPTO-001",
+    "chainmap_family": "BINARY.HARDCODED_CRED",
+    "cwe_ids": ["CWE-798", "CWE-259"],
+    "chain_ids": ["CHAIN-008"],
+    "submission_sentence_template": "As an attacker I could authenticate as [specific user — TBD] to {target_binary} by replaying the hardcoded secret compared at `{function}` call site {caller_address} (one of {constant_sites} constant-argument sites), demonstrated by [zword decompile output showing the literal + working auth bypass against a running instance].",
+    "positive_control": "Run the component with the correct credential path and confirm {function} is called with the attacker-observed constant value.",
+    "negative_control": "Modify the constant byte-wise in a controlled copy of the binary and confirm the auth check now fails. This proves the constant IS the secret, not a format tag."
+  },
+  "supports_kinds": ["elf", "pe", "macho", "macho_universal"],
+  "pipeline": [
+    {"op": "import"},
+    {"op": "caller_args", "function": "CRYPTO_memcmp", "arg": 1, "limit": 16},
+    {"op": "caller_args", "function": "timingsafe_memcmp", "arg": 1, "limit": 16},
+    {"op": "caller_args", "function": "timingsafe_bcmp", "arg": 1, "limit": 16},
+    {"op": "caller_args", "function": "sodium_memcmp", "arg": 1, "limit": 16}
+  ],
+  "matchers": [
+    {
+      "type": "caller_constant_arg",
+      "function": "CRYPTO_memcmp",
+      "reason": "CRYPTO_memcmp called with pure-constant argument — hardcoded-secret compare shape"
+    },
+    {
+      "type": "caller_constant_arg",
+      "function": "timingsafe_memcmp",
+      "reason": "timingsafe_memcmp called with pure-constant argument"
+    },
+    {
+      "type": "caller_constant_arg",
+      "function": "timingsafe_bcmp",
+      "reason": "timingsafe_bcmp called with pure-constant argument"
+    },
+    {
+      "type": "caller_constant_arg",
+      "function": "sodium_memcmp",
+      "reason": "sodium_memcmp called with pure-constant argument"
+    }
+  ]
+}
