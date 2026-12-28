@@ -20,6 +20,7 @@ from shared.services.artifact_ingest.ingest import (
     URLIngestor,
     blob_path,
 )
+from shared.services.artifact_ingest.package_detect import PackageAwareDetector
 
 __all__ = [
     "ArtifactProvider",
@@ -29,6 +30,7 @@ __all__ = [
     "Ingestor",
     "LocalPathIngestor",
     "MagicByteDetector",
+    "PackageAwareDetector",
     "SubtypeDetector",
     "SubtypeResult",
     "URLIngestor",

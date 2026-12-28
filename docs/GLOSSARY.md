@@ -5,7 +5,7 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 ## A
 
 - **Artifact** — a stored file that a scan analyzes end-to-end as one unit. A binary, an APK, a firmware image, an installer. Everything in `SurfaceDimension.ARTIFACTS` is an artifact. A URL fetched in passing is not an artifact.
-- **ArtifactKind** — the discriminator on an `Artifact`: `ELF | PE | MACHO | MACHO_UNIVERSAL | DYLD_CACHE | APK | UNKNOWN`. Later tickets add `INSTALLER`, firmware variants. Set by the `SubtypeDetector` on ingest; updatable on re-detect; never user-editable.
+- **ArtifactKind** — the discriminator on an `Artifact`: `ELF | PE | MACHO | MACHO_UNIVERSAL | DYLD_CACHE | APK | NPM_PACKAGE | PYPI_PACKAGE | DOCKER_IMAGE | UNKNOWN`. Later tickets add `INSTALLER`, firmware variants, and the remaining package kinds. Set by the `SubtypeDetector` on ingest; updatable on re-detect; never user-editable.
 - **ArtifactProvider** — an adapter that `.supports(kind) -> bool` and `.run(blob, scan_ctx) -> Iterable[Finding]`. Keyed into ticket 11's capability catalog. Providers don't know about each other; the `artifact_analysis` stage dispatches to all providers that `.supports` the blob's kind.
 
 ## B
@@ -39,10 +39,13 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 
 ## P
 
+- **Package Artifact** — an `Artifact` whose `ArtifactKind` is a package-manager kind (`NPM_PACKAGE | PYPI_PACKAGE | DOCKER_IMAGE`, more to come). Shares the Artifact pipeline with native binaries; the discriminator is the kind alone.
+- **Package Coordinate** — a [PURL](https://github.com/package-url/purl-spec) (e.g. `pkg:npm/lodash@4.17.21`) referencing a specific version in a public registry. Resolvable to a download URL + sha256 at preview time.
 - **Pillar** — a group of related Requirements inside a Family. Codes like `BINARY-A` or `AUTH-C`. 16 pillars per family. See `shared/services/taxonomy/loader.py` for the parser; `shared/definitions/taxonomy/*.yaml` for the data.
 
 ## R
 
+- **Registry Ref** — ingest mode where an operator supplies a Package Coordinate instead of uploading a file or pasting a URL. Backend fetches from an allowlisted registry and returns a preview; no `Artifact` row is created until the operator confirms. Ticket 47-02.
 - **RerunEvidenceLadder** — the classification a `CapabilityRerun` returns for its originating finding: `MATCHES_ORIGINAL` (rerun confirms the finding), `CONTRADICTS_ORIGINAL` (false-positive candidate), `INCONCLUSIVE` (markers didn't resolve). Decided from the subprocess stdout via a mutually-exclusive marker set keyed on the original finding's `template_id`. Stored on `InvestigationPlan.result`.
 - **Requirement** — a single security invariant with a stable ID (e.g. `BINARY-A-07`, `MOBILE-H-03`), carrying CWE refs, MASVS refs, root-cause, failure mode, evidence mode, impact, hypothesis mappings, and capability hints. The leaf of the Family → Pillar → Requirement tree.
 - **RequirementID** — the canonical string form of a Requirement: `<FAMILY>-<PILLAR_LETTER>-<NN>`. Immutable once published. Enforced by regex `^[A-Z]+-[A-Z]-\d{2}$`.

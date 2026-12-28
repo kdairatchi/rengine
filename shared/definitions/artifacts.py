@@ -29,6 +29,9 @@ class ArtifactKind(StrEnum):
     MACHO_UNIVERSAL = "macho_universal"
     DYLD_CACHE = "dyld_cache"
     APK = "apk"
+    NPM_PACKAGE = "npm_package"
+    PYPI_PACKAGE = "pypi_package"
+    DOCKER_IMAGE = "docker_image"
     UNKNOWN = "unknown"
 
 
@@ -47,3 +50,10 @@ KIND_AGNOSTIC_PROVIDERS: tuple[str, ...] = (
     "yara",
     "gitleaks_on_strings",
 )
+
+
+SCANNERS_BY_KIND: dict[ArtifactKind, tuple[str, ...]] = {
+    ArtifactKind.NPM_PACKAGE: ("npm_audit", "retire_js", "osv_dev"),
+    ArtifactKind.PYPI_PACKAGE: ("pip_audit", "osv_dev"),
+    ArtifactKind.DOCKER_IMAGE: ("trivy", "grype", "syft"),
+}
