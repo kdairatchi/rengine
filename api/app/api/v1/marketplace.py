@@ -39,6 +39,7 @@ class PackOut(BaseModel):
     installed_at: str | None
     last_refreshed_at: str | None
     last_error: str | None
+    credential_ref: uuid.UUID | None = None
 
 
 class PackDetailOut(PackOut):
@@ -71,6 +72,7 @@ def _pack_out(row) -> PackOut:
             row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
         ),
         last_error=row.last_error,
+        credential_ref=getattr(row, "credential_ref", None),
     )
 
 

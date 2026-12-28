@@ -51,6 +51,7 @@ class PackRead:
     health_status: str = MarketplacePackHealth.UNKNOWN.value
     health_message: str | None = None
     last_health_check_at: str | None = None
+    credential_ref: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +116,7 @@ def _to_read(row: MarketplacePack) -> PackRead:
             if getattr(row, "last_health_check_at", None)
             else None
         ),
+        credential_ref=getattr(row, "credential_ref", None),
     )
 
 

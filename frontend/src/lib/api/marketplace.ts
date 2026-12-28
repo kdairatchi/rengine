@@ -18,6 +18,28 @@ export interface Pack {
 	health_status?: string | null;
 	health_message?: string | null;
 	last_health_check_at?: string | null;
+	credential_ref?: string | null;
+}
+
+/**
+ * Input shape for POST /marketplace/packs. Exactly one of
+ * `manifest_json`, `manifest_url`, or `discover_image` should be
+ * set; the backend also accepts flat inline fields as overrides.
+ */
+export interface CreatePackIn {
+	slug?: string;
+	name?: string;
+	kind?: string;
+	description?: string;
+	source_url?: string;
+	version?: string;
+	install_recipe?: string;
+	install_timeout_sec?: number;
+	credential_ref?: string | null;
+	manifest_json?: Record<string, unknown>;
+	manifest_url?: string;
+	discover_image?: string;
+	metadata?: Record<string, unknown>;
 }
 
 export interface PackDetail extends Pack {
@@ -105,6 +127,20 @@ export const marketplaceApi = {
 
 	getPack(slug: string): Promise<PackDetail> {
 		return api.get<PackDetail>(`/marketplace/packs/${encodeURIComponent(slug)}`);
+	},
+
+	/** Register a new pack. Body carries exactly one of manifest_json / manifest_url /
+	 *  discover_image, plus optional inline overrides. */
+	createPack(body: CreatePackIn): Promise<Pack> {
+		return api.post<Pack>('/marketplace/packs', body);
+	},
+
+	/** Assign (or clear, with null) an AiConnection as the pack's credential. */
+	setCredential(slug: string, credential_ref: string | null): Promise<Pack> {
+		return api.put<Pack>(
+			`/marketplace/packs/${encodeURIComponent(slug)}/credential`,
+			{ credential_ref }
+		);
 	},
 
 	installPack(slug: string): Promise<{ slug: string; state: string; detail: string }> {
