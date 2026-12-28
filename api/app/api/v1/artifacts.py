@@ -29,6 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser
 from app.core.database import get_session
 from app.services.artifact import ArtifactService, IngestResult
+from shared.models.target import Target as _Target
+from shared.services.evidence_bundle.service import (
+    UnauthorizedTarget as _UnauthorizedTarget,
+    assert_target_access as _assert_target_access,
+)
+from shared.services.project_access import member_projects as _member_projects
 from app.services.binary_finding import BinaryFindingRead, BinaryFindingService
 from app.services.binary_finding_triage import (
     BinaryFindingTriageService,
@@ -236,16 +242,60 @@ async def ingest_url(
     return await _to_response(result, service)
 
 
+async def _require_target_in_scope(
+    *,
+    session: AsyncSession,
+    current_user,
+    target_id: uuid.UUID,
+) -> _Target:
+    """Resolve target_id or raise 404.
+
+    Mirrors the evidence-ingest route's authz gate so a caller can
+    not see binaries or binary findings for a target they are not a
+    member of the project of. 404 (not 403) for both "wrong project"
+    and "no such target" to avoid an existence oracle — same shape
+    as ADR-0004 §4 and api/app/api/v1/evidence.py.
+    """
+    target = await session.get(_Target, target_id)
+    access = await _member_projects(session, current_user)
+    try:
+        if target is None:
+            raise _UnauthorizedTarget("target does not exist")
+        _assert_target_access(
+            target_project_id=target.project_id, access=access
+        )
+    except _UnauthorizedTarget:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "target.not_found",
+                "detail": (
+                    "target_id does not resolve to a target this "
+                    "user is authorized to read artifacts for"
+                ),
+            },
+        ) from None
+    return target
+
+
 @router.get(
     "/by-target/{target_id}",
     response_model=list[dict],
 )
 async def list_binaries_for_target(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     service: Annotated[ArtifactService, Depends(get_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
     target_id: uuid.UUID,
 ):
-    """All binaries linked to this target."""
+    """All binaries linked to this target.
+
+    Gated by the caller's project membership — cross-project reads
+    return 404 identical to a missing target.
+    """
+    await _require_target_in_scope(
+        session=session, current_user=current_user, target_id=target_id
+    )
     rows = await service.binaries_for_target(target_id)
     return [
         {
@@ -458,13 +508,21 @@ async def list_binary_findings(
     "/by-target/{target_id}/findings", response_model=list[BinaryFindingOut]
 )
 async def list_binary_findings_for_target(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     finding_service: Annotated[
         BinaryFindingService, Depends(get_finding_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     target_id: uuid.UUID,
 ):
-    """Every binary finding for every binary linked to this target."""
+    """Every binary finding for every binary linked to this target.
+
+    Gated by the caller's project membership — cross-project reads
+    return 404 identical to a missing target.
+    """
+    await _require_target_in_scope(
+        session=session, current_user=current_user, target_id=target_id
+    )
     return [_finding_out(r) for r in await finding_service.for_target(target_id)]
 
 
