@@ -16,11 +16,7 @@ size the same and this module stays vendorable without a client lib.
 
 from __future__ import annotations
 
-import asyncio
-import json
 import os
-import shlex
-from datetime import datetime, timezone
 from pathlib import Path
 
 from shared.logging import get_logger
@@ -28,6 +24,7 @@ from shared.services.android_runtime.adapter import (
     AndroidFinding,
     AndroidRunResult,
 )
+from shared.services.android_runtime.container import RedroidContainer
 from shared.services.android_runtime.frida_scripts import (
     CATALOG as FRIDA_CATALOG,
     resolve_scripts,
@@ -41,6 +38,7 @@ _IMAGE = os.environ.get(
     "REDROID_IMAGE", "redroid/redroid:11.0.0_64only-latest"
 )
 _CONTAINER_BUDGET_SEC = int(os.environ.get("REDROID_BUDGET_SEC", "300"))
+_BOOT_TIMEOUT_SEC = float(os.environ.get("REDROID_BOOT_TIMEOUT_SEC", "180"))
 _ENABLED = os.environ.get("REDROID_ENABLED", "").strip() in {
     "1",
     "true",
@@ -78,37 +76,79 @@ class RedroidRuntime:
 
         scripts = resolve_scripts(frida_scripts or list(FRIDA_CATALOG.keys()))
         unknown = [n for n in frida_scripts if n not in FRIDA_CATALOG]
-        container = f"strix-redroid-{run_id[:8]}"
+
+        ctl = RedroidContainer(
+            image=_IMAGE,
+            container_name=f"strix-redroid-{run_id[:8]}",
+            boot_timeout_sec=_BOOT_TIMEOUT_SEC,
+        )
+        events: list[dict] = []
+        stderr = ""
+        findings: list[AndroidFinding] = []
+        exit_code = 0
 
         try:
-            # Start container (privileged for KVM, foreground=false so
-            # we can shell in with adb).
-            await self._docker_run(container)
+            await ctl.start()
+            events.extend(ctl.drain_events())
+            # Wait for the guest OS to finish booting before any adb
+            # install/exec — this was the race the stub had.
+            await ctl.wait_ready()
+            events.extend(ctl.drain_events())
             try:
-                await self._adb_install(container, apk_path)
-                findings = await self._run_scripts(
-                    container, scripts, test_plan
-                )
+                await self._adb_install(ctl, apk_path)
+                events.extend(ctl.drain_events())
+                findings = await self._run_scripts(ctl, scripts, test_plan)
+                events.extend(ctl.drain_events())
             finally:
-                await self._docker_rm(container)
+                # Capture a tail of docker logs before we tear down —
+                # operators need something to look at when a run fails
+                # mid-flight. Best-effort.
+                try:
+                    stderr = (await ctl.logs(tail=200))[-2000:]
+                except Exception:  # noqa: BLE001
+                    pass
+                await ctl.stop()
+                events.extend(ctl.drain_events())
         except Exception as exc:
             logger.exception("redroid: run failed")
+            events.extend(ctl.drain_events())
+            # Ensure stop is called even if start/wait_ready raised.
+            await ctl.stop()
+            events.extend(ctl.drain_events())
             return AndroidRunResult(
                 run_id=run_id,
                 binary_id=binary_id,
                 runtime=self.name,
                 exit_code=1,
-                findings=[],
-                stderr=f"redroid run failed: {exc}"[:2000],
+                findings=[
+                    AndroidFinding(
+                        title="[REDROID LIFECYCLE] run aborted",
+                        severity="info",
+                        category="meta.redroid_lifecycle",
+                        description=(
+                            f"redroid run failed: {exc}. See evidence.events"
+                            " for the phase that tripped."
+                        ),
+                        evidence={"events": events},
+                    )
+                ],
+                stderr=(f"redroid run failed: {exc}\n{stderr}")[:2000],
             )
 
+        if unknown:
+            stderr = (f"unknown scripts skipped: {unknown}\n{stderr}")[:2000]
+        # Tack a lifecycle breadcrumb onto the last finding so operators
+        # can see start/ready/stop even on a clean run without stirring
+        # the schema. (5c will write events to result_json directly.)
+        if findings:
+            findings[-1].evidence.setdefault("events", events)
         return AndroidRunResult(
             run_id=run_id,
             binary_id=binary_id,
             runtime=self.name,
-            exit_code=0,
+            exit_code=exit_code,
             findings=findings,
-            stderr=f"unknown scripts skipped: {unknown}" if unknown else "",
+            stderr=stderr,
         )
 
     def _disabled_result(
@@ -135,91 +175,43 @@ class RedroidRuntime:
             ],
         )
 
-    # --- subprocess helpers -------------------------------------------------
+    # --- helpers -------------------------------------------------
 
-    async def _docker_run(self, container: str) -> None:
-        argv = [
-            "docker", "run", "-d", "--rm",
-            "--privileged",
-            "--name", container,
-            _IMAGE,
-        ]
-        proc = await asyncio.create_subprocess_exec(
-            *argv,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, err = await asyncio.wait_for(
-            proc.communicate(), timeout=30
-        )
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"docker run failed ({proc.returncode}): {err.decode(errors='replace')[:400]}"
-            )
-
-    async def _adb_install(self, container: str, apk_path: Path) -> None:
-        # Copy the apk in, then install it.
+    async def _adb_install(
+        self, ctl: RedroidContainer, apk_path: Path
+    ) -> None:
         dest = f"/tmp/{apk_path.name}"
-        for argv in (
-            ["docker", "cp", str(apk_path), f"{container}:{dest}"],
-            ["docker", "exec", container, "adb", "wait-for-device"],
-            ["docker", "exec", container, "adb", "install", "-r", dest],
-        ):
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            _, err = await asyncio.wait_for(
-                proc.communicate(), timeout=120
-            )
-            if proc.returncode != 0:
-                raise RuntimeError(
-                    f"{' '.join(argv)} failed: "
-                    f"{err.decode(errors='replace')[:400]}"
-                )
+        await ctl.copy_in(apk_path, dest)
+        rc, _, err = await ctl.adb(["install", "-r", dest], timeout=120)
+        if rc != 0:
+            raise RuntimeError(f"adb install failed: {err[:400]}")
 
     async def _run_scripts(
         self,
-        container: str,
+        ctl: RedroidContainer,
         scripts: list,
         test_plan: str | None,
     ) -> list[AndroidFinding]:
-        # v1 shell-script-driven: write each script to a file inside
-        # the container, launch it with frida -U -f PKG -l SCRIPT -o OUT,
-        # then poll OUT for `send()` lines. v2 would use frida-py
-        # directly. For plumbing coverage, v1 proves the flow.
+        # 5a ships the lifecycle; 5b provisions frida-server and 5c
+        # replaces this body with a real `frida -U -l <script>` stream
+        # parser. Until then, emit one WIRED finding per script so the
+        # operator sees what *would* have run, with the real lifecycle
+        # events attached.
         findings: list[AndroidFinding] = []
         for s in scripts:
-            # Each script runs for a fixed slice of the overall budget.
             slice_sec = max(5, _CONTAINER_BUDGET_SEC // max(1, len(scripts)))
-            # TODO 42b-live: stream frida -U -l /tmp/<name>.js and
-            # parse send() JSON into findings here. Shipping as a
-            # structured TODO so operators see what's wired vs stubbed.
             findings.append(
                 AndroidFinding(
                     title=f"[WIRED] {s.name} would have run for {slice_sec}s",
                     severity="info",
                     category="meta.redroid_wired",
                     description=(
-                        f"redroid runtime is wired for {s.name}"
-                        f" ({s.category}). The frida-stream parser is"
-                        " stubbed in v1; findings arrive in 42b-live"
-                        " when a real APK + redroid image are both"
-                        " present on the worker."
+                        f"redroid is up, APK installed, container"
+                        f" {ctl.name!r} is ready. The frida-stream"
+                        f" parser for {s.name} ({s.category}) is"
+                        " scheduled for 5c."
                     ),
                     evidence={"category": s.category},
                 )
             )
         return findings
-
-    async def _docker_rm(self, container: str) -> None:
-        proc = await asyncio.create_subprocess_exec(
-            "docker", "rm", "-f", container,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            await asyncio.wait_for(proc.communicate(), timeout=15)
-        except asyncio.TimeoutError:
-            pass
