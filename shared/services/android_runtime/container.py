@@ -24,6 +24,7 @@ AndroidRun row. Keeps the controller agnostic of the DB session.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -33,6 +34,102 @@ from pathlib import Path
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# ---- host-support preflight ------------------------------------------------
+# redroid needs host-side Android kernel support — specifically, the `binder`
+# driver (Google out-of-tree module) + its /dev node or a binderfs mount.
+# Most managed VPS kernels ship without it, so wait_ready's 180s timeout
+# would be the only signal that redroid simply can't run here.  The
+# preflight distinguishes "host can't run redroid" from "guest booted slow"
+# BEFORE we even start the container.
+_BINDER_MODULE_PATH = Path("/proc/modules")
+_BINDER_FS_PATH = Path("/proc/filesystems")
+_BINDER_DEV_PATH = Path("/dev/binder")
+# Second device that newer host kernels expose when binder is built-in.
+_BINDER_FS_DEV = Path("/dev/binderfs")
+
+
+@dataclass
+class HostCheck:
+    """Structured answer to 'can this host run redroid at all'.
+
+    `ok` is the single boolean the caller gates on. `signals` is the
+    *reason* — one entry per probe, so operators can see which check
+    passed and which didn't.
+    """
+
+    ok: bool
+    signals: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    message: str = ""
+
+
+def host_check(
+    *,
+    skip_env_var: str = "REDROID_SKIP_PREFLIGHT",
+) -> HostCheck:
+    """Probe the host for Android/binder kernel support.
+
+    Returns HostCheck.ok=True when at least one positive signal is
+    found. Operators can bypass the check by setting
+    `REDROID_SKIP_PREFLIGHT=1` — useful for an exotic host where the
+    probe is wrong but the kernel actually has binder.
+    """
+    if os.environ.get(skip_env_var, "").strip() in {"1", "true", "TRUE", "yes"}:
+        return HostCheck(
+            ok=True,
+            signals=["preflight skipped via env"],
+            message="REDROID_SKIP_PREFLIGHT=1 — host check bypassed",
+        )
+
+    signals: list[str] = []
+    missing: list[str] = []
+
+    # /dev/binder is the clearest signal: character device exists → driver
+    # loaded. Works whether binder is a module or built-in.
+    if _BINDER_DEV_PATH.exists():
+        signals.append(f"found {_BINDER_DEV_PATH}")
+    elif _BINDER_FS_DEV.exists():
+        signals.append(f"found {_BINDER_FS_DEV}")
+    else:
+        missing.append("no /dev/binder or /dev/binderfs")
+
+    # Module list — reflects host kernel modules even from inside a
+    # non-pid-namespaced container, which is the usual worker shape.
+    try:
+        if _BINDER_MODULE_PATH.exists():
+            text = _BINDER_MODULE_PATH.read_text(errors="replace")
+            if any(
+                line.split(" ", 1)[0] in ("binder_linux", "binder")
+                for line in text.splitlines()
+            ):
+                signals.append("binder in /proc/modules")
+    except OSError:
+        pass  # non-fatal, we still have dev/filesystems checks
+
+    # Built-in binder shows up in /proc/filesystems.
+    try:
+        if _BINDER_FS_PATH.exists():
+            fs_text = _BINDER_FS_PATH.read_text(errors="replace")
+            if "\tbinder" in fs_text:
+                signals.append("binder in /proc/filesystems")
+    except OSError:
+        pass
+
+    ok = len(signals) > 0
+    if ok:
+        message = f"redroid can run here ({', '.join(signals)})"
+    else:
+        missing.append("no binder module, no binder filesystem")
+        message = (
+            "host kernel is missing binder support — redroid will not boot. "
+            "On a managed VPS this usually means the kernel wasn't built with "
+            "CONFIG_ANDROID_BINDER_IPC. Rebuild the kernel, use a bare-metal "
+            "host, or set REDROID_SKIP_PREFLIGHT=1 if you know the probe is "
+            "wrong for this host."
+        )
+    return HostCheck(ok=ok, signals=signals, missing=missing, message=message)
 
 
 @dataclass
@@ -65,6 +162,7 @@ class RedroidContainer:
         container_name: str | None = None,
         start_timeout_sec: float = 30.0,
         boot_timeout_sec: float = 180.0,
+        skip_host_check: bool = False,
     ) -> None:
         self._image = image
         self._name = (
@@ -73,6 +171,7 @@ class RedroidContainer:
         )
         self._start_timeout = start_timeout_sec
         self._boot_timeout = boot_timeout_sec
+        self._skip_host_check = skip_host_check
         self._status = ContainerStatus(name=self._name, state="unstarted")
         self._events: list[LifecycleEvent] = []
 
@@ -100,6 +199,17 @@ class RedroidContainer:
         return out
 
     async def start(self) -> None:
+        if not self._skip_host_check:
+            hc = host_check()
+            self._record(
+                "preflight",
+                ok=hc.ok,
+                detail=hc.message,
+            )
+            if not hc.ok:
+                self._status.state = "error"
+                self._status.last_error = hc.message
+                raise RuntimeError(hc.message)
         self._status.state = "starting"
         argv = [
             "docker", "run", "-d", "--rm",

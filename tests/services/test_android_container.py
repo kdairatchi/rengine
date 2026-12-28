@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from shared.services.android_runtime.container import RedroidContainer
+from shared.services.android_runtime.container import (
+    HostCheck,
+    RedroidContainer,
+    host_check,
+)
 
 
 class _FakeProc:
@@ -32,13 +37,15 @@ def _run_async(coro):
 
 class Start(unittest.TestCase):
     def test_ok(self):
-        ctl = RedroidContainer(image="redroid/redroid:test")
+        ctl = RedroidContainer(
+            image="redroid/redroid:test", skip_host_check=True
+        )
         with patch(
             "asyncio.create_subprocess_exec",
             new=AsyncMock(return_value=_FakeProc(rc=0)),
         ):
             _run_async(ctl.start())
-        self.assertEqual(ctl.status().state, "starting")  # wait_ready would flip to ready
+        self.assertEqual(ctl.status().state, "starting")
         self.assertIsNotNone(ctl.status().started_at)
         ev = ctl.drain_events()
         self.assertEqual(len(ev), 1)
@@ -46,7 +53,9 @@ class Start(unittest.TestCase):
         self.assertTrue(ev[0]["ok"])
 
     def test_failure(self):
-        ctl = RedroidContainer(image="redroid/redroid:test")
+        ctl = RedroidContainer(
+            image="redroid/redroid:test", skip_host_check=True
+        )
         with patch(
             "asyncio.create_subprocess_exec",
             new=AsyncMock(
@@ -59,11 +68,109 @@ class Start(unittest.TestCase):
         self.assertEqual(ctl.status().state, "error")
         self.assertEqual(ctl.drain_events()[0]["phase"], "start")
 
+    def test_preflight_blocks_when_binder_missing(self):
+        """A host without binder fails start() before docker run — this
+        distinguishes 'VPS can't run redroid' from 'Android booted slow'."""
+        ctl = RedroidContainer(image="redroid/redroid:test")
+        fake_hc = HostCheck(
+            ok=False,
+            missing=["no /dev/binder or /dev/binderfs"],
+            message="host kernel is missing binder support — redroid will not boot",
+        )
+        run_mock = AsyncMock()
+        with patch(
+            "shared.services.android_runtime.container.host_check",
+            return_value=fake_hc,
+        ), patch(
+            "asyncio.create_subprocess_exec", new=run_mock
+        ):
+            with self.assertRaises(RuntimeError) as cm:
+                _run_async(ctl.start())
+        self.assertIn("binder", str(cm.exception))
+        self.assertEqual(ctl.status().state, "error")
+        run_mock.assert_not_called()
+        ev = ctl.drain_events()
+        self.assertEqual(ev[0]["phase"], "preflight")
+        self.assertFalse(ev[0]["ok"])
+
+    def test_preflight_pass_records_event_then_starts(self):
+        ctl = RedroidContainer(image="redroid/redroid:test")
+        fake_hc = HostCheck(
+            ok=True,
+            signals=["found /dev/binder"],
+            message="redroid can run here (found /dev/binder)",
+        )
+        with patch(
+            "shared.services.android_runtime.container.host_check",
+            return_value=fake_hc,
+        ), patch(
+            "asyncio.create_subprocess_exec",
+            new=AsyncMock(return_value=_FakeProc(rc=0)),
+        ):
+            _run_async(ctl.start())
+        phases = [e["phase"] for e in ctl.drain_events()]
+        self.assertEqual(phases, ["preflight", "start"])
+
+
+class Preflight(unittest.TestCase):
+    def test_env_bypass(self):
+        """REDROID_SKIP_PREFLIGHT=1 yields an ok=True without probing
+        the host at all."""
+        import os as _os
+
+        with patch.dict(
+            _os.environ, {"REDROID_SKIP_PREFLIGHT": "1"}, clear=False
+        ):
+            got = host_check()
+        self.assertTrue(got.ok)
+        self.assertIn("preflight skipped", got.signals[0])
+
+    def test_dev_binder_present(self):
+        """/dev/binder present → ok=True with that signal."""
+        import os as _os
+
+        _os.environ.pop("REDROID_SKIP_PREFLIGHT", None)
+        existing = Path("/tmp")  # we assert its string appears in the signal
+        with patch(
+            "shared.services.android_runtime.container._BINDER_DEV_PATH",
+            existing,
+        ):
+            got = host_check()
+        self.assertTrue(got.ok)
+        self.assertTrue(any("/tmp" in s for s in got.signals))
+
+    def test_all_probes_miss(self):
+        """No /dev/binder, no module, no fs → ok=False with a helpful
+        operator-facing message."""
+        import os as _os
+
+        _os.environ.pop("REDROID_SKIP_PREFLIGHT", None)
+        no_such = Path("/tmp/absolutely_does_not_exist_" + uuid.uuid4().hex)
+        with patch(
+            "shared.services.android_runtime.container._BINDER_DEV_PATH",
+            no_such,
+        ), patch(
+            "shared.services.android_runtime.container._BINDER_FS_DEV",
+            no_such,
+        ), patch(
+            "shared.services.android_runtime.container._BINDER_MODULE_PATH",
+            no_such,
+        ), patch(
+            "shared.services.android_runtime.container._BINDER_FS_PATH",
+            no_such,
+        ):
+            got = host_check()
+        self.assertFalse(got.ok)
+        self.assertIn("CONFIG_ANDROID_BINDER_IPC", got.message)
+        self.assertIn("REDROID_SKIP_PREFLIGHT", got.message)
+
 
 class WaitReady(unittest.TestCase):
     def test_boots(self):
         ctl = RedroidContainer(
-            image="redroid/redroid:test", boot_timeout_sec=5
+            image="redroid/redroid:test",
+            boot_timeout_sec=5,
+            skip_host_check=True,
         )
         # First call: adb wait-for-device → rc 0.
         # Then two boot polls: "0", "1".
@@ -213,7 +320,9 @@ class CopyIn(unittest.TestCase):
 
 class EventsDraining(unittest.TestCase):
     def test_drain_clears(self):
-        ctl = RedroidContainer(image="redroid/redroid:test")
+        ctl = RedroidContainer(
+            image="redroid/redroid:test", skip_host_check=True
+        )
         with patch(
             "asyncio.create_subprocess_exec",
             new=AsyncMock(return_value=_FakeProc(rc=0)),
