@@ -3,7 +3,7 @@
 	--surface: #0f1114;
 	--border: #1f2328;
 	--text: #c9d1d9;
-	--muted: #7a8591;
+	--muted: #8b96a3;
 	--accent: #d7ff00;
 	--accent-dim: rgba(215, 255, 0, 0.14);
 	--danger: #ff6a5b;
@@ -18,23 +18,23 @@ body {
 	background: var(--bg);
 	color: var(--text);
 	font-family: ui-monospace, 'SF Mono', 'Menlo', monospace;
-	font-size: 12px;
-	width: 320px;
-	min-height: 240px;
+	font-size: 13px;
+	width: 340px;
+	min-height: 260px;
 }
 
 .popup-header {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 10px 12px;
+	padding: 12px 14px;
 	border-bottom: 1px solid var(--border);
 	background: var(--surface);
 }
 .popup-header h1 {
 	margin: 0;
 	flex: 1;
-	font-size: 12px;
+	font-size: 13px;
 	font-weight: 600;
 	letter-spacing: 0.08em;
 	color: var(--accent);
@@ -45,12 +45,11 @@ body {
 	height: 8px;
 	border-radius: 50%;
 	background: var(--accent);
-	box-shadow: 0 0 8px rgba(215, 255, 0, 0.5);
 }
 
 .state-chip {
-	font-size: 9px;
-	padding: 2px 6px;
+	font-size: 11px;
+	padding: 3px 7px;
 	border: 1px solid var(--border);
 	border-radius: 3px;
 	letter-spacing: 0.08em;
@@ -66,10 +65,10 @@ body {
 }
 
 .section {
-	padding: 12px;
+	padding: 14px;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 12px;
 }
 .section.hidden {
 	display: none;
@@ -78,10 +77,10 @@ body {
 label {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 5px;
 }
 label > span {
-	font-size: 9px;
+	font-size: 11px;
 	color: var(--muted);
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
@@ -91,10 +90,10 @@ input, select {
 	background: var(--surface);
 	border: 1px solid var(--border);
 	color: var(--text);
-	padding: 6px 8px;
+	padding: 7px 9px;
 	border-radius: 4px;
 	font-family: inherit;
-	font-size: 11px;
+	font-size: 13px;
 	outline: none;
 }
 input:focus, select:focus {
@@ -105,10 +104,10 @@ button {
 	background: transparent;
 	border: 1px solid var(--border);
 	color: var(--text);
-	padding: 6px 10px;
+	padding: 7px 11px;
 	border-radius: 4px;
 	font-family: inherit;
-	font-size: 11px;
+	font-size: 12px;
 	cursor: pointer;
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
@@ -132,7 +131,7 @@ button.danger:hover {
 
 .error-msg {
 	color: var(--danger);
-	font-size: 10px;
+	font-size: 12px;
 	margin: 0;
 }
 .error-msg.hidden {
@@ -143,16 +142,17 @@ button.danger:hover {
 	display: flex;
 	justify-content: space-between;
 	gap: 8px;
-	font-size: 10px;
+	font-size: 12px;
 }
 .kv .k {
+	font-size: 11px;
 	color: var(--muted);
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 }
 .kv .v {
 	color: var(--text);
-	max-width: 180px;
+	max-width: 200px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -162,25 +162,26 @@ button.danger:hover {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
 	gap: 6px;
-	margin: 6px 0;
+	margin: 4px 0;
 }
 .stat {
 	text-align: center;
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: 4px;
-	padding: 6px 4px;
+	padding: 8px 4px;
 }
 .stat .n {
-	font-size: 14px;
+	font-size: 16px;
 	font-weight: 600;
 	color: var(--accent);
 }
 .stat .l {
-	font-size: 8px;
+	font-size: 11px;
 	color: var(--muted);
 	text-transform: uppercase;
-	letter-spacing: 0.08em;
+	letter-spacing: 0.06em;
+	margin-top: 2px;
 }
 
 .actions {
