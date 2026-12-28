@@ -163,6 +163,7 @@ def to_row(
         "observed_at": finding.observed_at,
         "discovered_at": now,
         "created_at": now,
+        "binary_id": finding.binary_id,
         **bound,
     }
 
