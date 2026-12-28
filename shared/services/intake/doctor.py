@@ -213,8 +213,45 @@ async def _check_blob_store_writable(ctx: dict) -> IntakeCheckResult:
 
 @register_check("strix_binary_present", triggers=frozenset({"target.url"}))
 async def _check_strix_binary(ctx: dict) -> IntakeCheckResult:
-    """Is `strix` on PATH? Warn (not fail) when missing — the target
-    can still be scanned by other tools."""
+    """Ticket 44a: read Strix install state from the marketplace pack
+    instead of running `which` every intake. Operator choice
+    (installed / disabled / not opted-in) is now first-class state.
+
+    Falls back to the old PATH probe only when the marketplace table
+    isn't seeded yet (migration not applied) or when the session
+    accessor isn't wired — keeps the check honest during bootstrap."""
+    session = ctx.get("db_session")
+    if session is not None:
+        try:
+            from app.services.marketplace import MarketplaceService
+
+            state = await MarketplaceService(session).pack_state_by_slug("strix")
+            if state == "installed":
+                return IntakeCheckResult(
+                    name="strix_binary_present",
+                    status=IntakeCheckStatus.OK.value,
+                    detail="marketplace: strix installed",
+                )
+            if state == "disabled":
+                return IntakeCheckResult(
+                    name="strix_binary_present",
+                    status=IntakeCheckStatus.SKIPPED.value,
+                    detail="marketplace: strix pack disabled by operator",
+                )
+            if state is not None:
+                return IntakeCheckResult(
+                    name="strix_binary_present",
+                    status=IntakeCheckStatus.WARN.value,
+                    detail=(
+                        f"marketplace: strix pack state={state}; "
+                        "install via /marketplace to enable URL-target scans"
+                    ),
+                )
+            # state is None = catalog not seeded yet; fall through to probe
+        except Exception as exc:
+            # Marketplace query failed — fall through to probe, but note it
+            logger.info("marketplace lookup failed; falling through: %s", exc)
+
     import shutil
 
     if shutil.which("strix") is None:

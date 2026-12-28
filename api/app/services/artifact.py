@@ -213,7 +213,12 @@ class ArtifactService:
 
             kind = f"binary.{(binary.kind or 'unknown').lower()}"
             doctor = IntakeDoctor()
-            summary = await doctor.run(intake_kind=kind, context={})
+            # Ticket 44a: pass the session so checks can read the
+            # marketplace state instead of running `which` probes.
+            summary = await doctor.run(
+                intake_kind=kind,
+                context={"db_session": self.session},
+            )
             logger.info(
                 "intake doctor",
                 extra={

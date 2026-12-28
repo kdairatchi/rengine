@@ -1,0 +1,205 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { marketplaceApi, type Pack } from '$lib/api/marketplace';
+	import { pageTitle } from '$lib/utilities/page-title';
+	import Package from '@lucide/svelte/icons/package';
+	import Download from '@lucide/svelte/icons/download';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleX from '@lucide/svelte/icons/circle-x';
+	import PauseCircle from '@lucide/svelte/icons/pause-circle';
+	import Loader from '@lucide/svelte/icons/loader';
+
+	let packs = $state<Pack[]>([]);
+	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let kindFilter = $state<string | null>(null);
+	let stateFilter = $state<string | null>(null);
+
+	// Group packs by kind for the layout
+	let grouped = $derived.by(() => {
+		const by: Record<string, Pack[]> = {};
+		for (const p of packs) {
+			if (kindFilter && p.kind !== kindFilter) continue;
+			if (stateFilter && p.state !== stateFilter) continue;
+			(by[p.kind] ??= []).push(p);
+		}
+		return by;
+	});
+
+	const KIND_LABEL: Record<string, string> = {
+		docker_image: 'Docker Images',
+		binary: 'Binaries',
+		frida_script: 'Frida Scripts',
+		wordlist: 'Wordlists',
+		template: 'Templates',
+		apk_sample: 'APK Samples'
+	};
+
+	async function load() {
+		loading = true;
+		error = null;
+		try {
+			packs = await marketplaceApi.listPacks();
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(() => {
+		pageTitle.set('Marketplace');
+		void load();
+	});
+
+	function stateClass(state: string): string {
+		switch (state) {
+			case 'installed':
+				return 'bg-[color-mix(in_oklab,var(--accent)_18%,transparent)] text-[var(--accent-fg)] border-[var(--accent)]';
+			case 'available':
+				return 'bg-muted/40 text-muted-foreground border-border';
+			case 'installing':
+			case 'refreshing':
+				return 'bg-amber-500/15 text-amber-300 border-amber-500/40 animate-pulse';
+			case 'failed':
+				return 'bg-red-500/15 text-red-300 border-red-500/40';
+			case 'disabled':
+				return 'bg-muted/40 text-muted-foreground/60 border-border/60';
+			case 'outdated':
+				return 'bg-orange-500/15 text-orange-300 border-orange-500/40';
+			default:
+				return 'bg-muted text-muted-foreground border-border';
+		}
+	}
+
+	function StateIcon(state: string) {
+		switch (state) {
+			case 'installed':
+				return CircleCheck;
+			case 'failed':
+				return CircleX;
+			case 'disabled':
+				return PauseCircle;
+			case 'installing':
+			case 'refreshing':
+				return Loader;
+			default:
+				return Download;
+		}
+	}
+</script>
+
+<div class="flex h-full flex-col gap-6 p-6">
+	<header class="flex items-start justify-between gap-4">
+		<div>
+			<h1 class="text-2xl font-semibold tracking-tight">Marketplace</h1>
+			<p class="mt-1 text-sm text-muted-foreground">
+				Packs of tools, APKs, scripts, and wordlists. Install once; the doctor and scans read install state from here.
+			</p>
+		</div>
+		<button
+			class="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted"
+			onclick={load}
+			disabled={loading}
+			aria-label="Refresh"
+		>
+			<RefreshCw class="h-4 w-4 {loading ? 'animate-spin' : ''}" />
+			Refresh
+		</button>
+	</header>
+
+	<!-- Filter bar -->
+	<div class="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+		<span class="text-xs uppercase tracking-wider text-muted-foreground">Kind</span>
+		{#each ['docker_image', 'binary', 'frida_script', 'wordlist', 'template', 'apk_sample'] as k}
+			<button
+				class="rounded-md border px-2 py-1 text-xs font-mono transition
+					{kindFilter === k
+					? 'border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_15%,transparent)] text-[var(--accent-fg)]'
+					: 'border-border text-muted-foreground hover:text-foreground'}"
+				onclick={() => (kindFilter = kindFilter === k ? null : k)}
+			>
+				{KIND_LABEL[k]}
+			</button>
+		{/each}
+		<span class="ml-4 text-xs uppercase tracking-wider text-muted-foreground">State</span>
+		{#each ['installed', 'available', 'failed', 'disabled'] as s}
+			<button
+				class="rounded-md border px-2 py-1 text-xs font-mono transition
+					{stateFilter === s
+					? 'border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_15%,transparent)] text-[var(--accent-fg)]'
+					: 'border-border text-muted-foreground hover:text-foreground'}"
+				onclick={() => (stateFilter = stateFilter === s ? null : s)}
+			>
+				{s}
+			</button>
+		{/each}
+	</div>
+
+	{#if error}
+		<div class="rounded-md border border-red-500/40 bg-red-500/10 p-4 font-mono text-sm text-red-300">
+			{error}
+		</div>
+	{:else if loading}
+		<div class="text-sm text-muted-foreground">Loading packs…</div>
+	{:else if packs.length === 0}
+		<div class="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+			No packs seeded yet. Run alembic upgrade head.
+		</div>
+	{:else}
+		<div class="flex flex-col gap-8">
+			{#each Object.entries(grouped) as [kind, list]}
+				<section>
+					<h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+						{KIND_LABEL[kind] ?? kind} · <span class="font-mono">{list.length}</span>
+					</h2>
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{#each list as pack (pack.id)}
+							{@const Icon = StateIcon(pack.state)}
+							<article
+								class="group relative overflow-hidden rounded-lg border border-border bg-card p-4 transition hover:border-[var(--accent)]/60"
+							>
+								<div class="flex items-start justify-between gap-3">
+									<div class="flex items-center gap-2 min-w-0">
+										<Package class="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+										<h3 class="truncate font-mono text-sm font-medium">{pack.name}</h3>
+									</div>
+									<span
+										class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider {stateClass(
+											pack.state
+										)}"
+									>
+										<Icon class="h-3 w-3 {pack.state === 'installing' || pack.state === 'refreshing' ? 'animate-spin' : ''}" />
+										{pack.state}
+									</span>
+								</div>
+								<p class="mt-2 text-xs text-muted-foreground line-clamp-3">
+									{pack.description}
+								</p>
+								<div class="mt-3 flex items-center justify-between gap-2">
+									<div class="min-w-0 text-[10px] font-mono text-muted-foreground/70">
+										<span class="truncate block">{pack.slug}</span>
+									</div>
+									<button
+										class="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs opacity-50 cursor-not-allowed"
+										title="Install flow lands in ticket 44b"
+										disabled
+									>
+										<Download class="h-3 w-3" />
+										Install
+									</button>
+								</div>
+								{#if pack.last_error}
+									<p class="mt-2 border-t border-red-500/30 pt-2 font-mono text-[10px] text-red-400 line-clamp-2">
+										{pack.last_error}
+									</p>
+								{/if}
+							</article>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		</div>
+	{/if}
+</div>

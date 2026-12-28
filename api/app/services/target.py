@@ -631,7 +631,10 @@ class TargetService:
             kind = f"target.{(target.target_type or 'unknown').lower()}"
             summary = await IntakeDoctor().run(
                 intake_kind=kind,
-                context={"target_id": str(target.id)},
+                context={
+                    "target_id": str(target.id),
+                    "db_session": self.session,
+                },
             )
             logger.info(
                 "intake doctor (target) target_id=%s kind=%s summary=%s",
