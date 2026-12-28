@@ -44,6 +44,7 @@ from shared.models.binary_source import (
 )
 from shared.services.artifact_ingest.base import IngestFailure
 from shared.services.package_registry import (
+    PREVIEW_SCRATCH_ROOT,
     AllowlistViolation,
     InvalidPurl,
     KindMismatch,
@@ -70,12 +71,9 @@ _COORD_PROVIDER = {
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
 
-_PREVIEW_SCRATCH_ROOT = MEDIA_ROOT / "registry_scratch"
-
-
 def get_preview_service() -> PreviewService:
     return PreviewService(
-        store=ScratchStore(_PREVIEW_SCRATCH_ROOT),
+        store=ScratchStore(PREVIEW_SCRATCH_ROOT),
         fetcher=http_fetch,
         allowlist=allowlist_from_env(),
     )

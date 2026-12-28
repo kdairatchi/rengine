@@ -24,6 +24,7 @@ from shared.services.package_registry.purl import (
     parse_purl,
 )
 from shared.services.package_registry.preview import (
+    PREVIEW_SCRATCH_ROOT,
     AllowlistViolation,
     KindMismatch,
     PreviewService,
@@ -45,6 +46,7 @@ __all__ = [
     "InvalidPurl",
     "KindMismatch",
     "PackageCoord",
+    "PREVIEW_SCRATCH_ROOT",
     "PackageMetadata",
     "PlanKind",
     "PreviewService",

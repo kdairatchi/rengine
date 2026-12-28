@@ -147,6 +147,7 @@ celery_app.autodiscover_tasks(
         "app.tasks.issue_trackers",
         "app.tasks.tripwires",
         "app.tasks.investigate",
+        "app.tasks.artifact",
     ]
 )
 
@@ -175,12 +176,22 @@ ISSUE_STATUS_SECONDS = float(STATUS_REFRESH_SECONDS)
 # the task itself decides whether the interval is due
 BOUNTY_SYNC_TICK_SECONDS = 60 * 60
 MARKETPLACE_SCHEDULE_TICK_SECONDS = 60
+# Registry preview scratch blobs expire on the ScratchStore TTL (default
+# 1 h in shared/services/package_registry/scratch.py); the janitor has
+# to run fast enough that the leak between ticks stays small. Every
+# 10 min is well under the TTL and matches the stall-reap cadence.
+PREVIEW_SCRATCH_PURGE_SECONDS = 10 * 60.0
 
 celery_app.conf.beat_schedule = {
     "marketplace-schedule-tick": {
         "task": "app.tasks.marketplace.schedule_tick",
         "schedule": MARKETPLACE_SCHEDULE_TICK_SECONDS,
         "options": {"expires": MARKETPLACE_SCHEDULE_TICK_SECONDS},
+    },
+    "preview-scratch-purge": {
+        "task": "app.tasks.artifact.purge_preview_scratch",
+        "schedule": PREVIEW_SCRATCH_PURGE_SECONDS,
+        "options": {"expires": PREVIEW_SCRATCH_PURGE_SECONDS},
     },
     "issue-status-refresh": {
         "task": "app.tasks.issue_trackers.refresh",

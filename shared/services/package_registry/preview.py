@@ -35,7 +35,15 @@ from shared.services.package_registry.resolve import (
     host_of,
     resolve_coord,
 )
+from shared.definitions.retention import MEDIA_ROOT
 from shared.services.package_registry.scratch import ScratchStore, ScratchToken
+
+
+# On-disk home for registry preview scratch blobs. Shared by the API
+# route that writes them (api/app/api/v1/artifacts.py) and the celery
+# task that purges them (worker/app/tasks/artifact.py). One path, one
+# source of truth.
+PREVIEW_SCRATCH_ROOT = MEDIA_ROOT / "registry_scratch"
 
 
 class AllowlistViolation(ValueError):
