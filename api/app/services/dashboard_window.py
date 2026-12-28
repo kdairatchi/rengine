@@ -14,8 +14,10 @@ from shared.definitions.asset_query import COUNT_CAP
 from shared.definitions.dashboard import new_in_window, window_key, window_since
 from shared.definitions.surface import SURFACE_ORDER, SurfaceDimension
 from shared.definitions.vulnerabilities import coerce_severity
+from shared.models.binary import BinaryFinding, BinaryTargetLink
 from shared.models.dashboard import DashboardWindowCount, DashboardWindowCounts
 from shared.models.subdomain import Subdomain
+from shared.models.target import Target
 from shared.models.vulnerability import Vulnerability
 from shared.services.asset_query import QueryScope, lead_cache
 from shared.services.asset_query.errors import NO_JIT, STATEMENT_TIMEOUT
@@ -70,7 +72,8 @@ class DashboardWindowService:
         web, out.targets_with_new_web_assets = await self._targets(
             project_id, scopes[WEB], query, now
         )
-        out.findings = await self._findings(project_id, scopes[VULNS], query, now)
+        since = window_since(window, now)
+        out.findings = await self._findings(project_id, scopes[VULNS], query, now, since)
         found = {WEB: web, VULNS: sum(out.findings.values())}
         for key in SURFACE_ORDER:
             if key in found:
@@ -119,17 +122,44 @@ class DashboardWindowService:
         return min(total, COUNT_CAP), total > COUNT_CAP
 
     async def _findings(
-        self, project_id: UUID, scope: QueryScope, query: str, now: datetime
+        self,
+        project_id: UUID,
+        scope: QueryScope,
+        query: str,
+        now: datetime,
+        since: datetime,
     ) -> dict[str, int]:
-        if not scope:
-            return {}
-        rows = self._filtered(
-            project_id, VULNS, scope, query, now, columns=[Vulnerability.severity]
-        ).statement.subquery()
         out: dict[str, int] = {}
-        for severity, n in await self.session.execute(
-            select(rows.c.severity, func.count()).group_by(rows.c.severity)
-        ):
+        if scope:
+            rows = self._filtered(
+                project_id, VULNS, scope, query, now, columns=[Vulnerability.severity]
+            ).statement.subquery()
+            for severity, n in await self.session.execute(
+                select(rows.c.severity, func.count()).group_by(rows.c.severity)
+            ):
+                key = coerce_severity(severity)
+                out[key] = out.get(key, 0) + int(n)
+
+        # Ticket 37 — union artifact-scoped BinaryFinding rows into the
+        # same severity buckets. BinaryFinding has no scan_id, so scope-
+        # based filtering doesn't apply; we filter by project via join
+        # through binary_target_links → targets.project_id. The window
+        # (since) is the same one the vuln filter uses — "new this
+        # period" means first_seen within the window.
+        bf_rows = await self.session.execute(
+            select(BinaryFinding.severity, func.count())
+            .join(
+                BinaryTargetLink,
+                BinaryTargetLink.binary_id == BinaryFinding.binary_id,
+            )
+            .join(Target, Target.id == BinaryTargetLink.target_id)
+            .where(
+                Target.project_id == project_id,
+                BinaryFinding.first_seen >= since,
+            )
+            .group_by(BinaryFinding.severity)
+        )
+        for severity, n in bf_rows:
             key = coerce_severity(severity)
             out[key] = out.get(key, 0) + int(n)
         return out
