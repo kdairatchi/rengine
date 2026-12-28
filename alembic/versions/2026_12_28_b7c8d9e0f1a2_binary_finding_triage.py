@@ -1,6 +1,6 @@
 """binary_finding_triage table (ticket 38).
 
-Revision ID: a5b6c7d8e9f0
+Revision ID: b7c8d9e0f1a2
 Revises: f4a5b6c7d8e9
 Create Date: 2026-12-28
 """
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
-revision = "a5b6c7d8e9f0"
+revision = "b7c8d9e0f1a2"
 down_revision = "f4a5b6c7d8e9"
 branch_labels = None
 depends_on = None
