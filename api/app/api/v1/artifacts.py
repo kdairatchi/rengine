@@ -639,3 +639,82 @@ async def list_strix_scans(
 ):
     runs = await strix_service.list_recent(limit=limit)
     return [_run_out(r) for r in runs]
+
+
+# ---------- ticket 41: strix source-mode scans ----------
+
+from app.services.strix_source import StrixSourceService, SourceNotAvailable  # noqa: E402
+
+
+def get_strix_source_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> StrixSourceService:
+    return StrixSourceService(session)
+
+
+class StrixSourceScanIn(BaseModel):
+    source_index: int = Field(default=0, ge=0)
+    ai_connection_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    max_budget_usd: float = Field(default=3.0, ge=0.1, le=100.0)
+    max_turns: int = Field(default=80, ge=1, le=500)
+    instruction: str | None = Field(default=None, max_length=4000)
+
+
+class StrixSourceScanOut(BaseModel):
+    run: StrixScanOut
+    source_url: str
+    local_path: str
+    cloned: bool
+
+
+@router.post(
+    "/binary/{sha256}/strix-source-scan",
+    response_model=StrixSourceScanOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def queue_strix_source_scan(
+    _current_user: CurrentUser,
+    sha256: str,
+    body: StrixSourceScanIn,
+    artifact_service: Annotated[
+        ArtifactService, Depends(get_artifact_service)
+    ],
+    source_service: Annotated[
+        StrixSourceService, Depends(get_strix_source_service)
+    ],
+):
+    """Queue a Strix source-audit run on a binary's source_repo chip.
+
+    Resolves the Nth source_repo chip (by source_index), shallow-clones
+    it if remote (idempotent — reuses existing clones), and queues the
+    Strix invocation. The Celery worker invokes Strix against the local
+    path. Strix picks source-mode automatically for a filesystem target.
+    """
+    binary = await artifact_service.by_sha256(sha256)
+    if binary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
+        )
+    try:
+        run, resolved = await source_service.queue_scan(
+            binary.id,
+            source_index=body.source_index,
+            ai_connection_id=body.ai_connection_id,
+            project_id=body.project_id,
+            max_budget_usd=body.max_budget_usd,
+            max_turns=body.max_turns,
+            instruction=body.instruction,
+        )
+    except SourceNotAvailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+
+    dispatch_strix_run(str(run.id))
+    return StrixSourceScanOut(
+        run=_run_out(run),
+        source_url=resolved.source_url,
+        local_path=str(resolved.local_path),
+        cloned=resolved.cloned,
+    )
