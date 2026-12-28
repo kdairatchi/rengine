@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import os
 from enum import StrEnum
-from types import MappingProxyType
-from typing import Mapping
 
 # Ceiling on any single ingested blob (bytes). Overrideable via env.
 BINARY_MAX_BYTES: int = int(os.environ.get("BINARY_MAX_BYTES", 500 * 1024 * 1024))
@@ -53,11 +51,7 @@ KIND_AGNOSTIC_PROVIDERS: tuple[str, ...] = (
     "gitleaks_on_strings",
 )
 
-
-SCANNERS_BY_KIND: Mapping[ArtifactKind, tuple[str, ...]] = MappingProxyType(
-    {
-        ArtifactKind.NPM_PACKAGE: ("npm_audit", "retire_js", "osv_dev"),
-        ArtifactKind.PYPI_PACKAGE: ("pip_audit", "osv_dev"),
-        ArtifactKind.DOCKER_IMAGE: ("trivy", "grype", "syft"),
-    }
-)
+# Note: there is no per-kind scanner map here. Each VulnScanner
+# subclass declares its own `applicable(ctx)` against the artifact's
+# kind. The scanner registry (enum, labels, ARTIFACT_SCANNERS tuple)
+# lives on the stock surface in `shared.definitions.vulnerabilities`.

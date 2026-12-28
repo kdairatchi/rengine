@@ -10,9 +10,12 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from shared.definitions.artifacts import (
-    SCANNERS_BY_KIND,
-    ArtifactKind,
+from shared.definitions.artifacts import ArtifactKind
+from shared.definitions.vulnerabilities import (
+    ARTIFACT_SCANNERS,
+    ARTIFACT_SCANNER_LABELS,
+    SCANNER_LABELS,
+    Scanner,
 )
 from shared.services.artifact_ingest import (
     FileUploadIngestor,
@@ -178,35 +181,31 @@ class PackageDetect(unittest.TestCase):
         self.assertEqual(result.kind, ArtifactKind.PE)
 
 
-class ScannersMap(unittest.TestCase):
-    def test_launch_kinds_have_scanner_entries(self) -> None:
-        for kind in (
-            ArtifactKind.NPM_PACKAGE,
-            ArtifactKind.PYPI_PACKAGE,
-            ArtifactKind.DOCKER_IMAGE,
-        ):
-            self.assertIn(kind, SCANNERS_BY_KIND, f"missing: {kind}")
-            self.assertTrue(SCANNERS_BY_KIND[kind], f"empty tuple: {kind}")
+class ArtifactScannerSurface(unittest.TestCase):
+    """The stock Scanner enum carries every package-scanner value, and
+    ARTIFACT_SCANNERS/ARTIFACT_SCANNER_LABELS stay in sync with it. Each
+    scanner's per-kind applicability is decided in its own
+    VulnScanner.applicable() — there is no central kind→scanner map."""
 
-    def test_npm_has_expected_scanners(self) -> None:
-        scanners = SCANNERS_BY_KIND[ArtifactKind.NPM_PACKAGE]
-        self.assertIn("npm_audit", scanners)
-        self.assertIn("osv_dev", scanners)
+    def test_enum_has_package_scanners(self) -> None:
+        for value in ("npm_audit", "osv_dev", "pip_audit", "trivy",
+                      "grype", "syft", "retire_js"):
+            self.assertEqual(Scanner(value).value, value)
 
-    def test_pypi_has_expected_scanners(self) -> None:
-        self.assertIn("pip_audit", SCANNERS_BY_KIND[ArtifactKind.PYPI_PACKAGE])
+    def test_artifact_scanners_tuple_matches_enum(self) -> None:
+        self.assertEqual(
+            set(ARTIFACT_SCANNERS),
+            {Scanner.NPM_AUDIT.value, Scanner.OSV_DEV.value,
+             Scanner.PIP_AUDIT.value, Scanner.TRIVY.value,
+             Scanner.GRYPE.value, Scanner.SYFT.value,
+             Scanner.RETIRE_JS.value},
+        )
 
-    def test_docker_has_expected_scanners(self) -> None:
-        scanners = SCANNERS_BY_KIND[ArtifactKind.DOCKER_IMAGE]
-        self.assertIn("trivy", scanners)
-        self.assertIn("syft", scanners)
-
-    def test_unknown_not_in_map(self) -> None:
-        self.assertNotIn(ArtifactKind.UNKNOWN, SCANNERS_BY_KIND)
-
-    def test_map_is_frozen(self) -> None:
-        with self.assertRaises(TypeError):
-            SCANNERS_BY_KIND[ArtifactKind.NPM_PACKAGE] = ()  # type: ignore[index]
+    def test_every_artifact_scanner_has_a_label(self) -> None:
+        for name in ARTIFACT_SCANNERS:
+            self.assertIn(name, SCANNER_LABELS)
+            self.assertIn(name, ARTIFACT_SCANNER_LABELS)
+            self.assertTrue(ARTIFACT_SCANNER_LABELS[name])
 
 
 if __name__ == "__main__":

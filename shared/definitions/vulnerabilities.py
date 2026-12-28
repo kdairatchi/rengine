@@ -121,6 +121,13 @@ class Scanner(StrEnum):
     DALFOX = "dalfox"
     RENGINE = "rengine"
     MANUAL = "manual"
+    NPM_AUDIT = "npm_audit"
+    OSV_DEV = "osv_dev"
+    PIP_AUDIT = "pip_audit"
+    TRIVY = "trivy"
+    GRYPE = "grype"
+    SYFT = "syft"
+    RETIRE_JS = "retire_js"
 
 
 SCANNER_LABELS: dict[str, str] = {
@@ -128,6 +135,13 @@ SCANNER_LABELS: dict[str, str] = {
     Scanner.DALFOX.value: "Dalfox",
     Scanner.RENGINE.value: "reNgine",
     Scanner.MANUAL.value: "Manual testing",
+    Scanner.NPM_AUDIT.value: "npm audit",
+    Scanner.OSV_DEV.value: "OSV.dev",
+    Scanner.PIP_AUDIT.value: "pip-audit",
+    Scanner.TRIVY.value: "Trivy",
+    Scanner.GRYPE.value: "Grype",
+    Scanner.SYFT.value: "Syft",
+    Scanner.RETIRE_JS.value: "Retire.js",
 }
 
 DEFAULT_SCANNERS: list[str] = [Scanner.NUCLEI.value]
@@ -139,6 +153,20 @@ CENSUS_SCANNER_LABELS: dict[str, str] = {k: SCANNER_LABELS[k] for k in CENSUS_SC
 # scanners the dast stage can run
 DAST_SCANNERS: tuple[str, ...] = (Scanner.NUCLEI.value, Scanner.DALFOX.value)
 DAST_SCANNER_LABELS: dict[str, str] = {k: SCANNER_LABELS[k] for k in DAST_SCANNERS}
+
+# scanners the artifact_analysis stage can run against ingested package artifacts
+ARTIFACT_SCANNERS: tuple[str, ...] = (
+    Scanner.NPM_AUDIT.value,
+    Scanner.OSV_DEV.value,
+    Scanner.PIP_AUDIT.value,
+    Scanner.TRIVY.value,
+    Scanner.GRYPE.value,
+    Scanner.SYFT.value,
+    Scanner.RETIRE_JS.value,
+)
+ARTIFACT_SCANNER_LABELS: dict[str, str] = {
+    k: SCANNER_LABELS[k] for k in ARTIFACT_SCANNERS
+}
 
 
 class Protocol(StrEnum):

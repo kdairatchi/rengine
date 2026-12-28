@@ -1,0 +1,68 @@
+{
+  "_comment": "Machine-readable fork extension map. The parent workspace's hooks/fork_sidecar_guard.py reads this before every new file under a guarded_paths prefix. Human-readable companion: FORK_MAP.md. Verified 2026-12-28.",
+  "name": "rengine-fork",
+  "guarded_paths": [
+    "shared/definitions",
+    "shared/services",
+    "shared/models",
+    "stages",
+    "api/app/api",
+    "api/app/services",
+    "tools"
+  ],
+  "stock_patterns": {
+    "vuln_scanners": {
+      "base_class": "stages/vulnerability_scan/scanners/base.py::VulnScanner",
+      "registry": "shared/definitions/vulnerabilities.py::Scanner",
+      "labels": "shared/definitions/vulnerabilities.py::SCANNER_LABELS",
+      "tuples": ["CENSUS_SCANNERS", "DAST_SCANNERS", "ARTIFACT_SCANNERS"],
+      "auto_discovery": "shared.plugins.classes_in_modules",
+      "where_new_files_go": "stages/<stage>/scanners/<name>.py",
+      "finding_writer": "shared/services/vuln_inventory.py"
+    },
+    "url_providers": {
+      "base_class": "stages/url_discovery/providers/__init__.py",
+      "registry": "stages/url_discovery/providers/__init__.py::URL_PROVIDERS",
+      "where_new_files_go": "stages/url_discovery/providers/<name>.py"
+    },
+    "secret_sources": {
+      "base_class": "shared/services/secret_mining/corpora.py::Corpus",
+      "registry": "shared/services/secret_mining/corpora.py::CORPORA",
+      "where_new_files_go": "shared/services/secret_mining/corpora.py (append, not new file)"
+    },
+    "artifact_providers": {
+      "base_class": "shared/services/artifact_ingest/base.py::ArtifactProvider",
+      "registry": "stages/artifact_analysis/providers/__init__.py::ARTIFACT_PROVIDERS",
+      "where_new_files_go": "stages/artifact_analysis/providers/<name>.py"
+    },
+    "api_keys": {
+      "service": "shared/services/api_key/sync_api_key.py::SyncAPIKeyService",
+      "registry": "shared/enums/api_key.py::APIProvider",
+      "where_new_files_go": "extend APIProvider enum, do not add new service"
+    },
+    "wordlists_and_patterns": {
+      "service": "shared/services/wordlists.py",
+      "registry": "shared/models/wordlist.py::Wordlist",
+      "where_new_files_go": "extend Wordlist with `kind` column for operator-added gf/nuclei-tag collections"
+    },
+    "custom_nuclei_templates": {
+      "service": "shared/services/vuln_templates.py",
+      "registry": "shared/models/vuln_template.py::VulnTemplate",
+      "where_new_files_go": "upload via existing admin API; use origin='custom'"
+    },
+    "content_discovery": {
+      "pattern": "imperative — stage calls tools/<name>/client.py directly, no scanner ABC",
+      "reference": "tools/ffuf/client.py",
+      "where_new_files_go": "tools/<name>/client.py + call site in stages/content_discovery/stage.py"
+    },
+    "ip_enrichment": {
+      "pattern": "imperative — stage calls tool wrappers directly, same shape as content_discovery",
+      "where_new_files_go": "tools/<name>/client.py + call site in stages/ip_enrichment/stage.py"
+    },
+    "package_registry_ingest": {
+      "service": "shared/services/package_registry/",
+      "route": "api/app/api/v1/artifacts.py (POST /artifacts/preview + /commit)",
+      "where_new_files_go": "extend coord types in purl.py + resolve.py + allowlist.py; new package kinds in shared/definitions/artifacts.py::ArtifactKind"
+    }
+  }
+}
