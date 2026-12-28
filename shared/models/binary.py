@@ -16,6 +16,7 @@ from sqlmodel import Field as SQLField
 from sqlmodel import SQLModel
 
 from shared.definitions.artifacts import ArtifactKind
+from shared.models.fields import json_dict, json_list, text_column
 from shared.utils.datetime import utc_now
 
 if TYPE_CHECKING:
@@ -83,3 +84,42 @@ class BinaryTargetLink(SQLModel, table=True):
     )
     origin: str = SQLField(default="", max_length=MAX_ORIGIN_LENGTH)
     linked_at: datetime = SQLField(default_factory=utc_now)
+
+
+class BinaryFinding(SQLModel, table=True):
+    """Ticket 35 — artifact-scoped finding (no scan_id).
+
+    Fingerprint = sha256(capability_name|template_id|matched_at)[:16];
+    the unique on (binary_id, fingerprint) carries the operator rule
+    "one finding per (binary_sha256, capability, template, matched_at)"
+    across re-ingests of the same blob.
+
+    Collision semantics (service layer): replace evidence / severity /
+    cwe_ids / cve_ids / description, bump last_seen. New wins over old
+    because operators care about the current state, not the drift.
+    """
+
+    __tablename__ = "binary_findings"
+    __table_args__ = (
+        UniqueConstraint(
+            "binary_id", "fingerprint", name="uq_binfind_binary_fp"
+        ),
+        Index("ix_binary_findings_template", "template_id"),
+        Index("ix_binary_findings_severity", "severity"),
+    )
+
+    id: uuid.UUID = SQLField(default_factory=uuid.uuid4, primary_key=True)
+    binary_id: uuid.UUID = SQLField(
+        foreign_key="binaries.id", ondelete="CASCADE", index=True
+    )
+    capability_name: str = SQLField(max_length=120)
+    template_id: str = SQLField(max_length=200)
+    severity: str = SQLField(max_length=16)
+    matched_at: str = SQLField(max_length=2000)
+    fingerprint: str = SQLField(max_length=16)
+    cwe_ids: list = json_list()
+    cve_ids: list = json_list()
+    description: str | None = text_column()
+    evidence: dict = json_dict()
+    first_seen: datetime = SQLField(default_factory=utc_now)
+    last_seen: datetime = SQLField(default_factory=utc_now)

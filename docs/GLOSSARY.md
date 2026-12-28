@@ -13,6 +13,7 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 - **Binary** — the SQLModel row holding an artifact's metadata (kind, arch, sha256, size, has-debug-info, is-stripped, slices for universal binaries). The blob itself lives at `scan_media/binaries/<sha256>/blob` (see ADR-0003).
 - **BinarySource** — a link from a `Binary` to its upstream (source repo, release download, installer, APK store, mirror, vendor site). Zero-or-more per Binary; auto-detected from strings/manifest or operator-attached. Ticket 33.
 - **BinarySourceKind** — the discriminator on a `BinarySource`: `source_repo | release_binary | installer | apk_store | mirror | vendor_site`. `UI_CHIP_KINDS` lists them in display order; absent kinds render as greyed chips.
+- **BinaryFinding** — an artifact-scoped finding (ticket 35) emitted by `ArtifactProvider.run` at ingest time. Keyed on `(binary_id, fingerprint)` where `fingerprint = sha256(capability_name|template_id|matched_at)[:16]`. No `scan_id` — these are "found at upload", not "found during a scan"; a later scan that hits the same binary writes its own `Vulnerability` row and the two coexist.
 - **BinaryTargetLink** — many-to-many edge between `Binary` and `Target`. Re-ingesting the same bytes under a new target produces one new link, no new blob.
 
 ## C

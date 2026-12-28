@@ -18,6 +18,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.services.binary_finding import BinaryFindingService
 from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
 from shared.models.binary import Binary, BinaryTargetLink
@@ -167,12 +168,19 @@ class ArtifactService:
                 },
             )
 
-            # Persist auto-detected sources (chips populate immediately).
+            # Persist auto-detected sources (chips populate immediately)
+            # AND the ArtifactFindings (ticket 35). Both land under a
+            # single session.commit() — one DB round trip for the whole
+            # ingest-time enrichment pass.
             if result.detected_sources:
-                svc = BinarySourceService(self.session)
-                await svc.auto_detect_and_persist(
+                sources_svc = BinarySourceService(self.session)
+                await sources_svc.auto_detect_and_persist(
                     binary=binary, blob_path=blob.path
                 )
+            if result.findings:
+                findings_svc = BinaryFindingService(self.session)
+                await findings_svc.persist_from_analysis(binary, result)
+            if result.detected_sources or result.findings:
                 await self.session.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning(

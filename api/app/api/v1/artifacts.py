@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser
 from app.core.database import get_session
 from app.services.artifact import ArtifactService, IngestResult
+from app.services.binary_finding import BinaryFindingRead, BinaryFindingService
 from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
 from shared.definitions.retention import MEDIA_ROOT
@@ -52,6 +53,12 @@ def get_source_service(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> BinarySourceService:
     return BinarySourceService(session)
+
+
+def get_finding_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinaryFindingService:
+    return BinaryFindingService(session)
 
 
 class ArtifactIngestResponse(BaseModel):
@@ -329,3 +336,68 @@ async def list_binary_source_chips(
         )
         for c in chips
     ]
+
+
+# ---------- ticket 35: binary findings (artifact-scoped) ----------
+
+
+class BinaryFindingOut(BaseModel):
+    id: uuid.UUID
+    binary_id: uuid.UUID
+    sha256: str
+    capability_name: str
+    template_id: str
+    severity: str
+    matched_at: str
+    fingerprint: str
+    cwe_ids: list[str]
+    cve_ids: list[str]
+    description: str | None
+    evidence: dict
+    first_seen: str
+    last_seen: str
+
+
+def _finding_out(r: BinaryFindingRead) -> BinaryFindingOut:
+    return BinaryFindingOut(
+        id=r.id,
+        binary_id=r.binary_id,
+        sha256=r.sha256,
+        capability_name=r.capability_name,
+        template_id=r.template_id,
+        severity=r.severity,
+        matched_at=r.matched_at,
+        fingerprint=r.fingerprint,
+        cwe_ids=r.cwe_ids,
+        cve_ids=r.cve_ids,
+        description=r.description,
+        evidence=r.evidence,
+        first_seen=r.first_seen.isoformat(),
+        last_seen=r.last_seen.isoformat(),
+    )
+
+
+@router.get("/binary/{sha256}/findings", response_model=list[BinaryFindingOut])
+async def list_binary_findings(
+    _current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    sha256: str,
+):
+    """Ingest-time findings for one Binary (identified by sha256)."""
+    return [_finding_out(r) for r in await finding_service.for_binary(sha256)]
+
+
+@router.get(
+    "/by-target/{target_id}/findings", response_model=list[BinaryFindingOut]
+)
+async def list_binary_findings_for_target(
+    _current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    target_id: uuid.UUID,
+):
+    """Every binary finding for every binary linked to this target."""
+    return [_finding_out(r) for r in await finding_service.for_target(target_id)]
