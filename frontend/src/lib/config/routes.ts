@@ -39,6 +39,7 @@ export const routeLabels: Record<string, string> = {
 	reports: 'Reports',
 	arsenal: 'Arsenal',
 	marketplace: 'Marketplace',
+	playbooks: 'Playbooks',
 
 	// Automation
 	automation: SCAN_SETUP,
@@ -172,6 +173,7 @@ export const ROUTES = {
 	schedules: '/automation/schedules',
 	arsenal: (tab?: ArsenalTab) => (tab ? `/arsenal?tab=${tab}` : '/arsenal'),
 	marketplace: () => '/marketplace',
+	playbooks: () => '/playbooks',
 	callbackServer: () => `/arsenal?${PANEL_PARAM}=${CALLBACK_PANEL}`,
 	bountyHubSettings: () => `/bounty-hub?${PANEL_PARAM}=${BOUNTY_SETTINGS_PANEL}`,
 	bountyHub: (handle?: string, platform?: string) =>

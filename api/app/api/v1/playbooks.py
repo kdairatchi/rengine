@@ -258,7 +258,10 @@ async def run_playbook(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="playbook not found"
         )
-    # 45b will: dispatch_playbook_run(run.id) here.
+    # Ticket 45b: hand off to the worker runner
+    from shared.services.celery_dispatch import dispatch_playbook_run
+
+    dispatch_playbook_run(str(run.id))
     return _run_to_out(run)
 
 

@@ -543,3 +543,12 @@ def dispatch_pack_install(slug: str) -> None:
         args=[str(slug)],
         queue="investigate",
     )
+
+
+def dispatch_playbook_run(run_id: str) -> None:
+    """Ticket 45b — kick off a queued PlaybookRun."""
+    get_celery_client().send_task(
+        "app.tasks.playbook.run_playbook",
+        args=[str(run_id)],
+        queue="default",
+    )

@@ -7,6 +7,7 @@ import ZapIcon from '@lucide/svelte/icons/zap';
 import NewspaperIcon from '@lucide/svelte/icons/newspaper';
 import LayersIcon from '@lucide/svelte/icons/layers';
 import PackageIcon from '@lucide/svelte/icons/package';
+import PlayIcon from '@lucide/svelte/icons/play';
 import WorkflowIcon from '@lucide/svelte/icons/workflow';
 import NinjaIcon from '$lib/components/icons/ninja.svelte';
 import LibraryIcon from '@lucide/svelte/icons/library';
@@ -237,6 +238,7 @@ export function useSidebarNav() {
 			items: [
 				{ id: 'arsenal', title: routeLabels.arsenal, url: ROUTES.arsenal(), icon: LibraryIcon },
 				{ id: 'marketplace', title: routeLabels.marketplace, url: ROUTES.marketplace(), icon: PackageIcon },
+				{ id: 'playbooks', title: routeLabels.playbooks, url: ROUTES.playbooks(), icon: PlayIcon },
 				{
 					id: 'integrations',
 					title: routeLabels.integrations,
