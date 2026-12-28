@@ -13,7 +13,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
-from app.api.dependencies.auth import CurrentUser
+from app.api.deps import CurrentUser
 from app.services.target import last_intake_doctor_summary
 
 
