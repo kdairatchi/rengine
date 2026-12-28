@@ -215,6 +215,8 @@ class FridaStreamRunner:
         budget_sec: float = _DEFAULT_SCRIPT_BUDGET_SEC,
         mode: StreamMode = StreamMode.BATCH,
         live_queue: asyncio.Queue | None = None,
+        project_id: str | None = None,
+        run_id: str | None = None,
     ) -> None:
         self._ctl = container
         self._budget = budget_sec
@@ -227,6 +229,12 @@ class FridaStreamRunner:
             if live_queue is not None
             else (asyncio.Queue() if mode == StreamMode.LIVE else None)
         )
+        # When both are set, every live message is also published to
+        # the stock project:<project_id> SSE channel so any browser
+        # subscriber on that project sees the stream in real time.
+        # Publish is fire-and-forget: a dead Redis never fails the run.
+        self._project_id = project_id
+        self._run_id = run_id
 
     @property
     def mode(self) -> StreamMode:
@@ -399,6 +407,18 @@ class FridaStreamRunner:
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     continue
                 await self._live_queue.put(msg)
+                # SSE fan-out to project subscribers. Fire-and-forget;
+                # a Redis blip must not stall the tail loop.
+                if self._project_id and self._run_id:
+                    try:
+                        from shared.services.event_publisher import (
+                            publish_android_run_message_sync,
+                        )
+                        publish_android_run_message_sync(
+                            self._project_id, self._run_id, msg
+                        )
+                    except Exception:
+                        logger.debug("sse publish failed", exc_info=True)
 
         try:
             await asyncio.wait_for(_consume(), timeout=budget)

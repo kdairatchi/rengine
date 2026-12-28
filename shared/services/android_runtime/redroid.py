@@ -89,9 +89,23 @@ class RedroidRuntime:
                 (CLI "follow", SSE route, etc.) can consume in real
                 time. Final-batch findings still come back in the
                 result for the DB row.
+          project_id: str — when set, each live message is ALSO
+                broadcast on the stock project:<project_id> SSE
+                channel so browser subscribers see the stream.
+                Passing this implicitly flips the default mode to
+                LIVE unless the caller overrides.
         """
-        self._run_mode: StreamMode = _parse_mode(options.get("mode")) if options.get("mode") is not None else _DEFAULT_MODE
+        self._project_id = options.get("project_id")
+        explicit_mode = options.get("mode")
+        if explicit_mode is not None:
+            self._run_mode: StreamMode = _parse_mode(explicit_mode)
+        elif self._project_id:
+            # Having an SSE audience without LIVE would publish nothing.
+            self._run_mode = StreamMode.LIVE
+        else:
+            self._run_mode = _DEFAULT_MODE
         self._live_queue = options.get("live_queue")
+        self._run_id = run_id
         if not _ENABLED:
             return self._disabled_result(run_id, binary_id, apk_path)
 
@@ -283,6 +297,8 @@ class RedroidRuntime:
             budget_sec=slice_sec,
             mode=getattr(self, "_run_mode", _DEFAULT_MODE),
             live_queue=getattr(self, "_live_queue", None),
+            project_id=getattr(self, "_project_id", None),
+            run_id=getattr(self, "_run_id", None),
         )
 
         # Preflight python3+frida inside the container ONCE for the

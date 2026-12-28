@@ -108,6 +108,9 @@ def execute_run_sync(
     session.add(row)
     session.commit()
 
+    # project_id enables per-message SSE broadcast on the stock
+    # project:<uuid> channel. Without it the run still works — the
+    # runner just stays silent on the event bus.
     try:
         result = asyncio.run(
             adapter.run(
@@ -116,6 +119,7 @@ def execute_run_sync(
                 apk_path=Path(apk_path),
                 frida_scripts=list(row.frida_scripts or []),
                 test_plan=row.test_plan,
+                project_id=str(row.project_id) if row.project_id else None,
             )
         )
     except Exception as exc:
