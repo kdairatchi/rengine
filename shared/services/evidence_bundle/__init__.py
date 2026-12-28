@@ -15,6 +15,8 @@ from shared.services.evidence_bundle.service import (
     MetadataIn,
     STORAGE_SUBDIR,
     ScreenshotIn,
+    UnauthorizedTarget,
+    assert_target_access,
 )
 
 __all__ = [
@@ -24,4 +26,6 @@ __all__ = [
     "MetadataIn",
     "ScreenshotIn",
     "STORAGE_SUBDIR",
+    "UnauthorizedTarget",
+    "assert_target_access",
 ]

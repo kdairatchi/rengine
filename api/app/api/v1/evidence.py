@@ -58,8 +58,11 @@ from shared.services.evidence_bundle import (
     EvidenceBundleService,
     MetadataIn,
     ScreenshotIn,
+    UnauthorizedTarget,
+    assert_target_access,
 )
 from shared.services.evidence_bundle.service import validate_metadata_envelope
+from shared.services.project_access import member_projects
 
 
 router = APIRouter(prefix="/evidence", tags=["evidence"])
@@ -131,17 +134,29 @@ async def ingest_evidence_bundle(
         File(description="JSON object: account_label, run_id, note"),
     ] = None,
 ):
-    # 1. Target ownership / existence — cross-target attach attempts
-    # fail 404 here, not at the FK layer.
+    # 1. Target existence AND project-scoped authorization.
+    # assert_target_access lives in the service so it's unit-testable
+    # without FastAPI; cross-project attach + non-existent target
+    # both hit the same 404 shape — no existence oracle.
     target = await session.get(Target, target_id)
-    if target is None:
+    access = await member_projects(session, current_user)
+    try:
+        if target is None:
+            raise UnauthorizedTarget("target does not exist")
+        assert_target_access(
+            target_project_id=target.project_id, access=access
+        )
+    except UnauthorizedTarget:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
                 "reason": "target.not_found",
-                "detail": "target_id does not resolve to a target this instance owns",
+                "detail": (
+                    "target_id does not resolve to a target this user "
+                    "is authorized to attach evidence to"
+                ),
             },
-        )
+        ) from None
 
     # 2. Cap screenshot count BEFORE reading any body.
     shots = screenshot or []

@@ -94,6 +94,37 @@ class EvidenceBundleIngestError(Exception):
         self.detail = detail
 
 
+class UnauthorizedTarget(Exception):
+    """Current user is not authorized to attach evidence to this
+    target. The route maps this to a 404 that matches the shape of a
+    missing target — no existence oracle."""
+
+
+def assert_target_access(
+    *,
+    target_project_id: uuid.UUID | None,
+    access: frozenset[uuid.UUID] | None,
+) -> None:
+    """Project-scoped authz gate.
+
+    `access` follows shared.services.project_access conventions:
+      - None      → superuser / EVERY_PROJECT; all targets allowed
+      - empty set → no project membership; nothing allowed
+      - non-empty → must contain target_project_id
+
+    Pulled out of the route so this file (service-level, no FastAPI,
+    no DB) can unit-test the rule.
+    """
+    if target_project_id is None:
+        raise UnauthorizedTarget("target has no project_id")
+    if access is None:
+        return  # superuser
+    if target_project_id not in access:
+        raise UnauthorizedTarget(
+            "user is not a member of the target's project"
+        )
+
+
 REDACTION_NOTICE = (
     "Uploaded HAR captures are stored as-is. They commonly contain "
     "Authorization headers, session cookies, and CSRF tokens. Before "
