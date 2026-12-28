@@ -132,9 +132,10 @@ directly and call them from `run()`.
 
 ## Known sidecars (to remove)
 
-- `shared/definitions/artifacts.py::SCANNERS_BY_KIND` — parallel to
-  `Scanner` enum + CENSUS_SCANNERS. Dead map, zero readers. Scheduled
-  for removal in ticket **47-01d**.
+_None open._ The historical offender was
+`shared/definitions/artifacts.py::SCANNERS_BY_KIND`, a parallel to
+`Scanner` enum + `CENSUS_SCANNERS` with zero prod readers. Removed in
+47-01d (commit `d1dd384`).
 
 ## Overriding the guard
 

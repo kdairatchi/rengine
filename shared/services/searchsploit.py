@@ -26,8 +26,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 # inline because shared.utils.text pulls sqlalchemy at module load; the
-# behaviour is identical to shared.utils.text.strip_control
-_CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# regex matches shared.utils.text.strip_control's pattern verbatim —
+# strips all C0 control bytes except TAB (0x09), LF (0x0a) and CR (0x0d)
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def _strip_control(value: str) -> str:

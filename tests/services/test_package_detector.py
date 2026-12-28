@@ -200,6 +200,8 @@ class ArtifactScannerSurface(unittest.TestCase):
              Scanner.GRYPE.value, Scanner.SYFT.value,
              Scanner.RETIRE_JS.value},
         )
+        # set() hides duplicates; length-check pins the tuple exactly
+        self.assertEqual(len(ARTIFACT_SCANNERS), 7)
 
     def test_every_artifact_scanner_has_a_label(self) -> None:
         for name in ARTIFACT_SCANNERS:

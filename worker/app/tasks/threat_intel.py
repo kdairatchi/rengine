@@ -184,30 +184,25 @@ def enrich(scan_id: str, limit: int = 200) -> dict:
     """Fill the provider cache for one scan's CVEs, then re-rank on the richer data.
 
     Runs vulnx first (remote CVE metadata + PoC URLs), then searchsploit
-    (local exploit-db PoCs appended to the same rows) so a re-rank sees
-    both.
+    (local exploit-db PoCs appended to the same rows). searchsploit runs
+    every time — not gated on vulnx caching — so a re-enrich inside the
+    vulnx 14-day refresh window still picks up newly cloned exploit-db
+    entries.
     """
     with get_sync_session() as session:
         result = enrich_scan(session, scan_id, limit=limit)
-        edb = searchsploit.enrich_scan(session, scan_id) if result["cached"] else None
-        cached = result["cached"] + (edb.pocs_added if edb else 0)
+        edb = searchsploit.enrich_scan(session, scan_id)
+        cached = result["cached"] + edb.pocs_added
         ranked = evaluate_scan(session, scan_id) if cached else {}
+    searchsploit_stats = {
+        "cves_queried": edb.cves_queried,
+        "pocs_added": edb.pocs_added,
+        "failed": edb.failed,
+    }
     logger.info(
         "exploitation intel enrichment finished",
         scan_id=scan_id,
         vulnx=result,
-        searchsploit={
-            "queried": edb.cves_queried if edb else 0,
-            "pocs_added": edb.pocs_added if edb else 0,
-            "failed": edb.failed if edb else 0,
-        } if edb else None,
+        searchsploit=searchsploit_stats,
     )
-    return {
-        "enrich": result,
-        "searchsploit": {
-            "cves_queried": edb.cves_queried,
-            "pocs_added": edb.pocs_added,
-            "failed": edb.failed,
-        } if edb else None,
-        "ranked": ranked,
-    }
+    return {"enrich": result, "searchsploit": searchsploit_stats, "ranked": ranked}
