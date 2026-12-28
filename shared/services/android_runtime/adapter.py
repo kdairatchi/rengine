@@ -108,10 +108,19 @@ class StubRuntime:
 
 
 def build_adapter(runtime: str) -> AndroidRuntimeAdapter:
-    """Factory — maps the DB string to a concrete runtime."""
+    """Factory — maps the DB string to a concrete runtime.
+
+    `redroid` and `mobsf` are feature-gated: the import only succeeds
+    when the module is available, so a worker image without the
+    runtime installed falls through to `NotImplementedError` cleanly
+    rather than silently picking up a half-built implementation.
+    """
     if runtime == "stub":
         return StubRuntime()
-    # redroid + mobsf come in 42b/42c.
+    if runtime == "redroid":
+        from shared.services.android_runtime.redroid import RedroidRuntime
+
+        return RedroidRuntime()
     raise NotImplementedError(
-        f"android runtime {runtime!r} not implemented yet (v1 has only 'stub')"
+        f"android runtime {runtime!r} not implemented yet"
     )

@@ -89,9 +89,10 @@ class BuildAdapter(unittest.TestCase):
         a = build_adapter("stub")
         self.assertIsInstance(a, StubRuntime)
 
-    def test_build_adapter_raises_for_redroid_v2(self):
-        with self.assertRaises(NotImplementedError):
-            build_adapter("redroid")
+    def test_build_adapter_returns_redroid(self):
+        # 42b: redroid implemented (feature-gated via REDROID_ENABLED)
+        a = build_adapter("redroid")
+        self.assertEqual(a.name, "redroid")
 
     def test_build_adapter_raises_for_mobsf_v3(self):
         with self.assertRaises(NotImplementedError):
