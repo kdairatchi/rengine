@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from dataclasses import dataclass, field
 
 import httpx
@@ -54,12 +55,27 @@ MAX_CANDIDATES = 16
 
 
 @dataclass(slots=True)
+class LocalModel:
+    """One model as the server reported it. Fields are best-effort:
+    local servers vary (LM Studio returns OpenAI-shape with no size;
+    Ollama returns `size`, `details.parameter_size`, `context_length`;
+    llama.cpp mostly returns the id alone). Null means not reported."""
+
+    id: str
+    size_bytes: int | None = None   # Ollama: `size`
+    parameter_size: str | None = None  # Ollama: `details.parameter_size`
+    context_length: int | None = None  # Ollama/vLLM: `context_length`
+    loaded: bool | None = None  # LM Studio: `state == "loaded"`
+
+
+@dataclass(slots=True)
 class LocalEndpoint:
     """One responder."""
 
     base_url: str
     server_hint: str  # "LM Studio" / "Ollama" / "llama.cpp" / "Unknown"
-    models: list[str] = field(default_factory=list)
+    models: list[LocalModel] = field(default_factory=list)
+    latency_ms: int | None = None  # GET /models round-trip; populated on success
     error: str | None = None  # populated only for a probed-but-failed custom URL
 
 
@@ -102,37 +118,66 @@ def candidates_from_env(env: dict[str, str] | None = None) -> list[str]:
     return urls[:MAX_CANDIDATES]
 
 
+def _parse_models(body: dict) -> list[LocalModel]:
+    """Extract models from an OpenAI/Ollama-shape body.
+
+    OpenAI-shape: {"data": [{"id": "qwen"}]}.
+    LM Studio adds {"state": "loaded"|"not-loaded"} per row.
+    Ollama: {"models": [{"name": "codellama", "size": 123, "details": {
+        "parameter_size": "7B"}, "model_info": {"context_length": 8192}}]}.
+    """
+    raw = body.get("data") or body.get("models") or []
+    out: list[LocalModel] = []
+    for item in raw:
+        if isinstance(item, str):
+            out.append(LocalModel(id=item))
+            continue
+        if not isinstance(item, dict):
+            continue
+        mid = item.get("id") or item.get("name") or item.get("model")
+        if not mid:
+            continue
+        details = item.get("details") or {}
+        mi = item.get("model_info") or {}
+        state = item.get("state")
+        out.append(LocalModel(
+            id=str(mid),
+            size_bytes=item.get("size") if isinstance(item.get("size"), int) else None,
+            parameter_size=details.get("parameter_size")
+                or details.get("parameterSize"),
+            context_length=(
+                item.get("context_length")
+                or mi.get("context_length")
+                or mi.get("ctx_len")
+            ),
+            loaded=(state == "loaded") if isinstance(state, str) else None,
+        ))
+    return out[:50]  # cap — a huge list bloats the API payload
+
+
 async def _probe_one(
     client: httpx.AsyncClient, base_url: str
 ) -> LocalEndpoint | None:
     """Probe one endpoint. None when it did not respond successfully."""
+    start = time.monotonic()
     try:
         res = await client.get(f"{base_url}/models", timeout=PROBE_TIMEOUT_SEC)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout):
         return None
     except httpx.HTTPError:
         return None
+    latency_ms = int((time.monotonic() - start) * 1000)
     if res.status_code >= 400:
         return None
     try:
         body = res.json()
     except ValueError:
         return None
-    # OpenAI-shape: {"data": [{"id": "..."}]}
-    # Some servers return {"models": [...]} — accept both.
-    raw = body.get("data") or body.get("models") or []
-    models: list[str] = []
-    for item in raw:
-        if isinstance(item, dict):
-            mid = item.get("id") or item.get("name")
-            if mid:
-                models.append(str(mid))
-        elif isinstance(item, str):
-            models.append(item)
     return LocalEndpoint(
         base_url=base_url,
         server_hint=_server_hint(base_url, res.headers),
-        models=models[:50],  # cap: a huge list bloats the API payload
+        models=_parse_models(body),
+        latency_ms=latency_ms,
     )
 
 
@@ -159,6 +204,7 @@ async def probe_custom(base_url: str) -> LocalEndpoint:
     the reason instead of a silent "nothing found"."""
     base_url = base_url.rstrip("/")
     async with httpx.AsyncClient() as client:
+        start = time.monotonic()
         try:
             res = await client.get(
                 f"{base_url}/models", timeout=PROBE_TIMEOUT_SEC
@@ -178,6 +224,7 @@ async def probe_custom(base_url: str) -> LocalEndpoint:
                 base_url=base_url, server_hint="Unknown",
                 error=f"http error: {exc.__class__.__name__}",
             )
+        latency_ms = int((time.monotonic() - start) * 1000)
         if res.status_code >= 400:
             return LocalEndpoint(
                 base_url=base_url, server_hint="Unknown",
@@ -190,17 +237,105 @@ async def probe_custom(base_url: str) -> LocalEndpoint:
                 base_url=base_url, server_hint="Unknown",
                 error="server did not return JSON",
             )
-    raw = body.get("data") or body.get("models") or []
-    models: list[str] = []
-    for item in raw:
-        if isinstance(item, dict):
-            mid = item.get("id") or item.get("name")
-            if mid:
-                models.append(str(mid))
-        elif isinstance(item, str):
-            models.append(item)
     return LocalEndpoint(
         base_url=base_url,
         server_hint=_server_hint(base_url, res.headers),
-        models=models[:50],
+        models=_parse_models(body),
+        latency_ms=latency_ms,
+    )
+
+
+# ---------- Live test of a specific model ----------
+
+TEST_CHAT_TIMEOUT_SEC = 10.0
+TEST_PROMPT = "Say exactly: pong"
+
+
+@dataclass(slots=True)
+class LocalTestResult:
+    """Outcome of POSTing one chat/completions call."""
+
+    ok: bool
+    latency_ms: int
+    reply: str | None = None   # first assistant message content (truncated)
+    error: str | None = None
+
+
+async def test_model(base_url: str, model: str) -> LocalTestResult:
+    """Send a tiny chat completion to prove the model actually responds.
+
+    Not every /models entry is actually usable (LM Studio lists
+    downloaded-but-not-loaded models; some Ollama instances list
+    aliases). A quick POST catches those before the operator wires
+    the connection into their hunt.
+    """
+    base_url = base_url.rstrip("/")
+    start = time.monotonic()
+    async with httpx.AsyncClient(timeout=TEST_CHAT_TIMEOUT_SEC) as client:
+        try:
+            res = await client.post(
+                f"{base_url}/chat/completions",
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": TEST_PROMPT}],
+                    "max_tokens": 16,
+                    "stream": False,
+                    "temperature": 0,
+                },
+                headers={
+                    # Local servers accept any token, but some auth-aware
+                    # proxies in front of one require the header shape.
+                    "Authorization": "Bearer local",
+                    "Content-Type": "application/json",
+                },
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            return LocalTestResult(
+                ok=False,
+                latency_ms=int((time.monotonic() - start) * 1000),
+                error=f"no connection: {exc.__class__.__name__}",
+            )
+        except httpx.ReadTimeout:
+            return LocalTestResult(
+                ok=False,
+                latency_ms=int((time.monotonic() - start) * 1000),
+                error="read timeout — model may not be loaded",
+            )
+        except httpx.HTTPError as exc:
+            return LocalTestResult(
+                ok=False,
+                latency_ms=int((time.monotonic() - start) * 1000),
+                error=f"http error: {exc.__class__.__name__}",
+            )
+    latency_ms = int((time.monotonic() - start) * 1000)
+    if res.status_code >= 400:
+        detail = ""
+        try:
+            detail = res.json().get("error", {}).get("message", "") or ""
+        except (ValueError, AttributeError):
+            detail = res.text[:200]
+        return LocalTestResult(
+            ok=False, latency_ms=latency_ms,
+            error=f"HTTP {res.status_code}: {detail[:200]}" if detail
+                else f"HTTP {res.status_code}",
+        )
+    try:
+        body = res.json()
+    except ValueError:
+        return LocalTestResult(
+            ok=False, latency_ms=latency_ms,
+            error="chat/completions did not return JSON",
+        )
+    choices = body.get("choices") or []
+    if not choices:
+        return LocalTestResult(
+            ok=False, latency_ms=latency_ms,
+            error="no choices in response",
+        )
+    msg = choices[0].get("message") or {}
+    content = (msg.get("content") or "").strip()
+    return LocalTestResult(
+        ok=True,
+        latency_ms=latency_ms,
+        reply=content[:200] if content else None,
     )

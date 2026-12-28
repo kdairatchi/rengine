@@ -112,7 +112,9 @@ class Probe(unittest.TestCase):
             self.assertIsNotNone(result)
             self.assertEqual(result.base_url, "http://host:1234/v1")
             self.assertEqual(result.server_hint, "LM Studio")
-            self.assertEqual(result.models, ["qwen3-coder", "llama-3.1"])
+            self.assertEqual(
+                [m.id for m in result.models], ["qwen3-coder", "llama-3.1"]
+            )
 
         self._run(t())
 
@@ -126,7 +128,7 @@ class Probe(unittest.TestCase):
             client.get = AsyncMock(return_value=resp)
             result = await ld._probe_one(client, "http://host:11434/v1")
             self.assertIsNotNone(result)
-            self.assertEqual(result.models, ["codellama"])
+            self.assertEqual([m.id for m in result.models], ["codellama"])
 
         self._run(t())
 
@@ -176,6 +178,162 @@ class Probe(unittest.TestCase):
             client.get = AsyncMock(return_value=resp)
             result = await ld._probe_one(client, "http://host:1234/v1")
             self.assertIsNone(result)
+
+        self._run(t())
+
+
+class ParseModels(unittest.TestCase):
+    """Ticket 46 — model metadata parsing (the little stuff).
+
+    Local servers vary a lot in shape — these cover the three big
+    ones we care about plus the lowest-common-denominator string list.
+    """
+
+    def test_openai_shape_minimal(self):
+        out = ld._parse_models({"data": [{"id": "qwen3-coder"}]})
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0].id, "qwen3-coder")
+        self.assertIsNone(out[0].parameter_size)
+
+    def test_lmstudio_shape_with_loaded(self):
+        out = ld._parse_models({
+            "data": [
+                {"id": "qwen", "state": "loaded"},
+                {"id": "codellama", "state": "not-loaded"},
+            ]
+        })
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0].loaded, True)
+        self.assertEqual(out[1].loaded, False)
+
+    def test_ollama_shape_with_sizing(self):
+        out = ld._parse_models({
+            "models": [{
+                "name": "codellama:7b",
+                "size": 3800000000,
+                "details": {"parameter_size": "7B"},
+                "model_info": {"context_length": 16384},
+            }]
+        })
+        self.assertEqual(len(out), 1)
+        m = out[0]
+        self.assertEqual(m.id, "codellama:7b")
+        self.assertEqual(m.parameter_size, "7B")
+        self.assertEqual(m.size_bytes, 3800000000)
+        self.assertEqual(m.context_length, 16384)
+
+    def test_string_list_fallback(self):
+        out = ld._parse_models({"data": ["model-a", "model-b"]})
+        self.assertEqual([m.id for m in out], ["model-a", "model-b"])
+
+    def test_cap_at_50(self):
+        out = ld._parse_models({"data": [{"id": f"m{i}"} for i in range(100)]})
+        self.assertEqual(len(out), 50)
+
+    def test_bad_entries_skipped(self):
+        out = ld._parse_models({"data": [
+            {"id": "ok"}, 123, None, {"name": "x"}, {},
+        ]})
+        self.assertEqual([m.id for m in out], ["ok", "x"])
+
+
+class Latency(unittest.TestCase):
+
+    def _run(self, coro):
+        return asyncio.new_event_loop().run_until_complete(coro)
+
+    def test_latency_ms_populated_on_success(self):
+        async def t():
+            client = MagicMock()
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.headers = httpx.Headers()
+            resp.json = lambda: {"data": [{"id": "x"}]}
+            client.get = AsyncMock(return_value=resp)
+            result = await ld._probe_one(client, "http://host:1234/v1")
+            self.assertIsNotNone(result.latency_ms)
+            self.assertGreaterEqual(result.latency_ms, 0)
+
+        self._run(t())
+
+
+class TestModel(unittest.TestCase):
+    """Live chat/completions ping — catches the LM Studio
+    'listed but not loaded' trap."""
+
+    def _run(self, coro):
+        return asyncio.new_event_loop().run_until_complete(coro)
+
+    def test_success_populates_reply(self):
+        async def t():
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.json = lambda: {
+                    "choices": [{"message": {"content": "pong"}}]
+                }
+                mock_client.post = AsyncMock(return_value=resp)
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                r = await ld.test_model("http://x:1234/v1", "qwen")
+                self.assertTrue(r.ok)
+                self.assertEqual(r.reply, "pong")
+
+        self._run(t())
+
+    def test_404_populates_error_message_from_body(self):
+        async def t():
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                resp = MagicMock()
+                resp.status_code = 404
+                resp.json = lambda: {
+                    "error": {"message": "model not loaded"}
+                }
+                resp.text = ""
+                mock_client.post = AsyncMock(return_value=resp)
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                r = await ld.test_model("http://x:1234/v1", "ghost-model")
+                self.assertFalse(r.ok)
+                self.assertIn("404", r.error)
+                self.assertIn("model not loaded", r.error)
+
+        self._run(t())
+
+    def test_read_timeout_hints_at_not_loaded(self):
+        async def t():
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                mock_client.post = AsyncMock(
+                    side_effect=httpx.ReadTimeout("slow")
+                )
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                r = await ld.test_model("http://x:1234/v1", "big")
+                self.assertFalse(r.ok)
+                self.assertIn("not be loaded", r.error)
+
+        self._run(t())
+
+    def test_no_choices_is_failure(self):
+        async def t():
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.json = lambda: {"choices": []}
+                mock_client.post = AsyncMock(return_value=resp)
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                r = await ld.test_model("http://x:1234/v1", "quiet")
+                self.assertFalse(r.ok)
+                self.assertIn("no choices", r.error)
 
         self._run(t())
 

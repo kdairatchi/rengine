@@ -27,12 +27,35 @@ from shared.services.ai import local_discovery
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+class LocalModelOut(BaseModel):
+    """Ticket 46 — one model as the server reported it."""
+    id: str
+    size_bytes: int | None = None
+    parameter_size: str | None = None
+    context_length: int | None = None
+    loaded: bool | None = None
+
+
 class LocalEndpointOut(BaseModel):
     """Ticket 46 — one discovered local AI endpoint."""
     base_url: str
     server_hint: str
-    models: list[str]
+    models: list[LocalModelOut]
+    latency_ms: int | None = None
     error: str | None = None
+
+
+class LocalTestResultOut(BaseModel):
+    """Ticket 46 — outcome of a live chat/completions test."""
+    ok: bool
+    latency_ms: int
+    reply: str | None = None
+    error: str | None = None
+
+
+class LocalTestIn(BaseModel):
+    base_url: HttpUrl
+    model: str
 
 
 class LocalDiscoverOut(BaseModel):
@@ -50,6 +73,23 @@ class LocalProbeIn(BaseModel):
     base_url: HttpUrl
 
 
+def _endpoint_out(e: local_discovery.LocalEndpoint) -> LocalEndpointOut:
+    return LocalEndpointOut(
+        base_url=e.base_url,
+        server_hint=e.server_hint,
+        models=[
+            LocalModelOut(
+                id=m.id, size_bytes=m.size_bytes,
+                parameter_size=m.parameter_size,
+                context_length=m.context_length, loaded=m.loaded,
+            )
+            for m in e.models
+        ],
+        latency_ms=e.latency_ms,
+        error=e.error,
+    )
+
+
 @router.get("/local/discover", response_model=LocalDiscoverOut)
 async def discover_local(_current_user: CurrentUser):
     """Probe every LOCAL_AI_ENDPOINTS candidate; return responders.
@@ -62,13 +102,7 @@ async def discover_local(_current_user: CurrentUser):
     tried = local_discovery.candidates_from_env()
     found = await local_discovery.discover(tried)
     return LocalDiscoverOut(
-        endpoints=[
-            LocalEndpointOut(
-                base_url=e.base_url, server_hint=e.server_hint,
-                models=e.models, error=e.error,
-            )
-            for e in found
-        ],
+        endpoints=[_endpoint_out(e) for e in found],
         candidates_tried=tried,
     )
 
@@ -76,10 +110,28 @@ async def discover_local(_current_user: CurrentUser):
 @router.post("/local/probe", response_model=LocalEndpointOut)
 async def probe_local(_current_user: CurrentUser, body: LocalProbeIn):
     """Probe one operator-supplied URL (no env dependence)."""
-    result = await local_discovery.probe_custom(str(body.base_url))
-    return LocalEndpointOut(
-        base_url=result.base_url, server_hint=result.server_hint,
-        models=result.models, error=result.error,
+    return _endpoint_out(
+        await local_discovery.probe_custom(str(body.base_url))
+    )
+
+
+@router.post("/local/test-model", response_model=LocalTestResultOut)
+async def test_local_model(
+    _current_user: CurrentUser, body: LocalTestIn
+):
+    """Send a tiny chat completion to prove the model answers.
+
+    Catches the common "listed but not loaded" trap: LM Studio shows
+    every downloaded model on /models even when none is loaded; a
+    POST that returns 404 or hangs tells the operator to click Load
+    in LM Studio before wiring the connection.
+    """
+    result = await local_discovery.test_model(
+        str(body.base_url), body.model
+    )
+    return LocalTestResultOut(
+        ok=result.ok, latency_ms=result.latency_ms,
+        reply=result.reply, error=result.error,
     )
 
 

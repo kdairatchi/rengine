@@ -15,16 +15,32 @@ import type {
 	AiTestResult
 } from '$lib/types/ai';
 
+export interface LocalModel {
+	id: string;
+	size_bytes: number | null;
+	parameter_size: string | null;
+	context_length: number | null;
+	loaded: boolean | null;
+}
+
 export interface LocalEndpoint {
 	base_url: string;
 	server_hint: string;
-	models: string[];
+	models: LocalModel[];
+	latency_ms: number | null;
 	error: string | null;
 }
 
 export interface LocalDiscoverResult {
 	endpoints: LocalEndpoint[];
 	candidates_tried: string[];
+}
+
+export interface LocalTestResult {
+	ok: boolean;
+	latency_ms: number;
+	reply: string | null;
+	error: string | null;
 }
 
 export const aiApi = {
@@ -96,5 +112,9 @@ export const aiApi = {
 
 	probeLocal(base_url: string): Promise<LocalEndpoint> {
 		return api.post<LocalEndpoint>('/ai/local/probe', { base_url });
+	},
+
+	testLocalModel(base_url: string, model: string): Promise<LocalTestResult> {
+		return api.post<LocalTestResult>('/ai/local/test-model', { base_url, model });
 	}
 };
