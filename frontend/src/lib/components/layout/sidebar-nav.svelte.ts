@@ -15,6 +15,7 @@ import FileTextIcon from '@lucide/svelte/icons/file-text';
 import ScanEyeIcon from '@lucide/svelte/icons/scan-eye';
 import PlugIcon from '@lucide/svelte/icons/plug';
 import Settings2Icon from '@lucide/svelte/icons/settings-2';
+import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
 import type { NavChild, NavGroup, NavItem } from './nav-main.svelte';
 import { ASSET_DIMENSIONS, FINDINGS_ROOT, SURFACE } from '$lib/config/surface';
 import { FINDINGS_PATHS, ROUTES, routeLabels } from '$lib/config/routes';
@@ -194,6 +195,12 @@ export function useSidebarNav() {
 					]
 				},
 				{ id: 'tripwires', title: routeLabels.tripwires, url: ROUTES.tripwires(), icon: ZapIcon },
+				{
+					id: 'android-runs',
+					title: routeLabels['android-runs'],
+					url: ROUTES.androidRuns,
+					icon: SmartphoneIcon
+				},
 				{
 					id: 'reports',
 					title: routeLabels.reports,

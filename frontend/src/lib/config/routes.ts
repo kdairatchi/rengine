@@ -24,6 +24,8 @@ export const routeLabels: Record<string, string> = {
 	cve: 'CVEs',
 
 	targets: 'Targets',
+	'mobile-apps': 'Mobile apps',
+	'android-runs': 'Android runs',
 	scans: 'Scans',
 	compare: 'Compare runs',
 	connectors: 'Connectors',
@@ -125,6 +127,10 @@ export const ROUTES = {
 	target: (id: string, tab?: string) => (tab ? `/targets/${id}?tab=${tab}` : `/targets/${id}`),
 	scans: '/scans',
 	notes: '/notes',
+	// Lane 12: Android dynamic-analysis surface. Lives under mobile-apps/
+	// so a future iOS equivalent slots in alongside it.
+	androidRuns: '/mobile-apps/android-runs',
+	androidRun: (id: string) => `/mobile-apps/android-runs?run=${id}`,
 	tripwires: (query?: Record<string, string>) => {
 		const params = new URLSearchParams(query ?? {});
 		const suffix = params.toString();

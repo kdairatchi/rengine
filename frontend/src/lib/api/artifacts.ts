@@ -51,6 +51,45 @@ export interface BinarySourceChip {
 	confidence: string | null;
 }
 
+// Lane 9: GET /artifacts/android/capabilities — one row per cap with a
+// human-readable reason. UI uses this to grey out unsupported run modes
+// BEFORE the operator kicks one off.
+export type CapStatus = 'available' | 'unavailable';
+
+export interface AndroidCapability {
+	name: string;
+	status: CapStatus;
+	reason: string;
+}
+
+export interface AndroidCapabilityReport {
+	capabilities: AndroidCapability[];
+}
+
+// Lane 5c + 9: GET /artifacts/android/scans — one row per dynamic-analysis run.
+export interface AndroidScan {
+	id: string;
+	binary_id: string;
+	state: 'queued' | 'running' | 'succeeded' | 'failed';
+	runtime: string;
+	project_id: string | null;
+	frida_scripts: string[];
+	test_plan: string | null;
+	result_json: Record<string, unknown>;
+	stderr_tail: string | null;
+	exit_code: number | null;
+	created_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+}
+
+export interface QueueAndroidScanBody {
+	runtime?: string;
+	frida_scripts?: string[];
+	test_plan?: string | null;
+	project_id?: string | null;
+}
+
 export const artifactsApi = {
 	ingestUpload(target_id: string, file: File): Promise<ArtifactIngestResponse> {
 		const fd = new FormData();
@@ -101,5 +140,21 @@ export const artifactsApi = {
 			scratch_token,
 			target_id
 		});
+	},
+
+	androidCapabilities(): Promise<AndroidCapabilityReport> {
+		return api.get<AndroidCapabilityReport>('/artifacts/android/capabilities');
+	},
+
+	listAndroidScans(limit = 25): Promise<AndroidScan[]> {
+		return api.get<AndroidScan[]>(`/artifacts/android/scans?limit=${limit}`);
+	},
+
+	getAndroidScan(run_id: string): Promise<AndroidScan> {
+		return api.get<AndroidScan>(`/artifacts/android/scans/${run_id}`);
+	},
+
+	queueAndroidScan(sha256: string, body: QueueAndroidScanBody): Promise<AndroidScan> {
+		return api.post<AndroidScan>(`/artifacts/binary/${sha256}/android-scan`, body);
 	}
 };
