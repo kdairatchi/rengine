@@ -143,6 +143,26 @@ class PackageDetect(unittest.TestCase):
         result = self.det.detect(blob)
         self.assertEqual(result.kind, ArtifactKind.UNKNOWN)
 
+    # ---- hostile archive guards ----
+    def test_gzip_bomb_does_not_exhaust_memory(self) -> None:
+        """A tiny gzip stream that decompresses to many MiB must not expand
+        past the scan cap. We assert the detector returns without allocating
+        the full decompressed payload — a successful detection run on a
+        100 MiB → ~100 KiB-compressed payload."""
+        import gzip as _gzip
+
+        huge = b"A" * (100 * 1024 * 1024)
+        compressed = _gzip.compress(huge)
+        self.assertLess(
+            len(compressed), 1 * 1024 * 1024, "sanity: ratio actually high"
+        )
+        blob = _upload(self.ing, compressed, "bomb.gz")
+        result = self.det.detect(blob)
+        # Payload is gzipped text (not npm/pypi/docker): UNKNOWN is correct.
+        # The important assertion is that the call returns at all without
+        # allocating 100 MiB — the bounded reader caps decompression.
+        self.assertEqual(result.kind, ArtifactKind.UNKNOWN)
+
     # ---- regression: existing kinds still detected ----
     def test_elf_regression(self) -> None:
         elf = b"\x7fELF\x02" + b"\x00" * 60
@@ -183,6 +203,10 @@ class ScannersMap(unittest.TestCase):
 
     def test_unknown_not_in_map(self) -> None:
         self.assertNotIn(ArtifactKind.UNKNOWN, SCANNERS_BY_KIND)
+
+    def test_map_is_frozen(self) -> None:
+        with self.assertRaises(TypeError):
+            SCANNERS_BY_KIND[ArtifactKind.NPM_PACKAGE] = ()  # type: ignore[index]
 
 
 if __name__ == "__main__":

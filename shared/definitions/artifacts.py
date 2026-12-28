@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 from enum import StrEnum
+from types import MappingProxyType
+from typing import Mapping
 
 # Ceiling on any single ingested blob (bytes). Overrideable via env.
 BINARY_MAX_BYTES: int = int(os.environ.get("BINARY_MAX_BYTES", 500 * 1024 * 1024))
@@ -52,8 +54,10 @@ KIND_AGNOSTIC_PROVIDERS: tuple[str, ...] = (
 )
 
 
-SCANNERS_BY_KIND: dict[ArtifactKind, tuple[str, ...]] = {
-    ArtifactKind.NPM_PACKAGE: ("npm_audit", "retire_js", "osv_dev"),
-    ArtifactKind.PYPI_PACKAGE: ("pip_audit", "osv_dev"),
-    ArtifactKind.DOCKER_IMAGE: ("trivy", "grype", "syft"),
-}
+SCANNERS_BY_KIND: Mapping[ArtifactKind, tuple[str, ...]] = MappingProxyType(
+    {
+        ArtifactKind.NPM_PACKAGE: ("npm_audit", "retire_js", "osv_dev"),
+        ArtifactKind.PYPI_PACKAGE: ("pip_audit", "osv_dev"),
+        ArtifactKind.DOCKER_IMAGE: ("trivy", "grype", "syft"),
+    }
+)

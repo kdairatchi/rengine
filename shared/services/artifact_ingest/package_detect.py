@@ -11,9 +11,16 @@ Signatures:
     docker — tar (plain or OCI layout) with root `manifest.json` +
              `config.json`
 
-Anything unmatched falls through to `UNKNOWN`. Oversize tar/zip is capped
-by a byte read ceiling, not by trusting member sizes — a hostile archive
-cannot drive memory use past `_SCAN_HEADER_BYTES`.
+Anything unmatched falls through to `UNKNOWN`. Memory is bounded at every
+step:
+- reads at most `_SCAN_HEADER_BYTES` from the blob
+- decompresses gzip through a streaming reader capped at the same ceiling
+  (never `gzip.decompress()`, which would expand an adversarial stream
+  unbounded)
+- scans at most `_MAX_TAR_ENTRIES_SCANNED` tar members
+- scans at most `_MAX_ZIP_NAMES_SCANNED` zip entries
+
+A hostile archive therefore can't drive memory use past `_SCAN_HEADER_BYTES`.
 """
 
 from __future__ import annotations
@@ -32,31 +39,50 @@ _SCAN_HEADER_BYTES = 4 * 1024 * 1024
 _GZIP_MAGIC = b"\x1f\x8b"
 _ZIP_MAGIC = b"PK\x03\x04"
 _MAX_TAR_ENTRIES_SCANNED = 64
+# Wide enough that a benign package's manifest entry is reached while still
+# bounding scan cost on a zip with millions of entries.
+_MAX_ZIP_NAMES_SCANNED = 4096
 
 
 def _looks_like_tar(buf: bytes) -> bool:
     return len(buf) >= 265 and buf[257:262] == b"ustar"
 
 
-def _detect_wheel(zf: zipfile.ZipFile) -> bool:
-    for name in zf.namelist()[:256]:
-        if ".dist-info/METADATA" in name:
+def _bounded_gunzip(compressed: bytes) -> bytes | None:
+    """Decompress a gzip stream, capped at `_SCAN_HEADER_BYTES` bytes.
+
+    Returns the decompressed prefix or None if the stream is not valid
+    gzip. Streaming reader means an adversarial high-ratio gzip bomb
+    expands no further than the cap.
+    """
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as gz:
+            return gz.read(_SCAN_HEADER_BYTES)
+    except (OSError, EOFError, gzip.BadGzipFile):
+        return None
+
+
+def _scan_zip_for(zf: zipfile.ZipFile, predicate) -> bool:
+    for i, name in enumerate(zf.namelist()):
+        if i >= _MAX_ZIP_NAMES_SCANNED:
+            return False
+        if predicate(name):
             return True
     return False
 
 
-def _detect_apk_in_zip(zf: zipfile.ZipFile) -> bool:
-    for name in zf.namelist()[:256]:
-        if name == "AndroidManifest.xml" or name.endswith("/AndroidManifest.xml"):
-            return True
-    return False
+def _is_wheel_entry(name: str) -> bool:
+    return ".dist-info/METADATA" in name
+
+
+def _is_apk_entry(name: str) -> bool:
+    return name == "AndroidManifest.xml" or name.endswith("/AndroidManifest.xml")
 
 
 def _detect_from_tar_entries(
     tar_bytes: bytes,
-) -> tuple[ArtifactKind, str, tuple[str, ...]] | None:
-    """Return (kind, reason, matched_names) if the tar matches npm / pypi
-    sdist / docker. None if nothing matched."""
+) -> tuple[ArtifactKind, str] | None:
+    """Return (kind, reason) if the tar matches npm / pypi sdist / docker."""
     try:
         tf = tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:*")
     except (tarfile.TarError, EOFError, OSError):
@@ -74,13 +100,11 @@ def _detect_from_tar_entries(
                 return (
                     ArtifactKind.NPM_PACKAGE,
                     "tar entry: package/package.json",
-                    (name,),
                 )
             if name.endswith("/PKG-INFO") and name.count("/") == 1:
                 return (
                     ArtifactKind.PYPI_PACKAGE,
                     "tar entry: <root>/PKG-INFO (sdist)",
-                    (name,),
                 )
             if name == "manifest.json":
                 saw_manifest_json = True
@@ -90,7 +114,6 @@ def _detect_from_tar_entries(
                 return (
                     ArtifactKind.DOCKER_IMAGE,
                     "tar entries: manifest.json + config.json (docker image)",
-                    ("manifest.json", "config.json"),
                 )
     return None
 
@@ -121,13 +144,13 @@ class PackageAwareDetector:
             except zipfile.BadZipFile:
                 return magic_result
             with zf:
-                if _detect_wheel(zf):
+                if _scan_zip_for(zf, _is_wheel_entry):
                     return SubtypeResult(
                         kind=ArtifactKind.PYPI_PACKAGE,
                         confidence=0.95,
                         reasons=("zip entry: *.dist-info/METADATA (wheel)",),
                     )
-                if _detect_apk_in_zip(zf):
+                if _scan_zip_for(zf, _is_apk_entry):
                     return SubtypeResult(
                         kind=ArtifactKind.APK,
                         arch="apk",
@@ -136,15 +159,15 @@ class PackageAwareDetector:
                     )
             return magic_result
 
-        # Gzip path: npm tarball or pypi sdist live inside.
+        # Gzip path: npm tarball or pypi sdist live inside. Bounded reader,
+        # so an adversarial gzip stream can't expand past the cap.
         if header.startswith(_GZIP_MAGIC):
-            try:
-                decompressed = gzip.decompress(header)
-            except (OSError, EOFError, gzip.BadGzipFile):
+            decompressed = _bounded_gunzip(header)
+            if decompressed is None:
                 return magic_result
             hit = _detect_from_tar_entries(decompressed)
             if hit is not None:
-                kind, reason, _ = hit
+                kind, reason = hit
                 return SubtypeResult(kind=kind, confidence=0.9, reasons=(reason,))
             return magic_result
 
@@ -152,7 +175,7 @@ class PackageAwareDetector:
         if _looks_like_tar(header):
             hit = _detect_from_tar_entries(header)
             if hit is not None:
-                kind, reason, _ = hit
+                kind, reason = hit
                 return SubtypeResult(kind=kind, confidence=0.9, reasons=(reason,))
 
         return magic_result
