@@ -106,12 +106,19 @@ class BinaryFinding(SQLModel, table=True):
         ),
         Index("ix_binary_findings_template", "template_id"),
         Index("ix_binary_findings_severity", "severity"),
+        Index("ix_binary_findings_project", "project_id"),
     )
 
     id: uuid.UUID = SQLField(default_factory=uuid.uuid4, primary_key=True)
     binary_id: uuid.UUID = SQLField(
         foreign_key="binaries.id", ondelete="CASCADE", index=True
     )
+    # Ticket 36 — first-project-wins denorm. Lets the dashboard window
+    # count prune by project without joining through
+    # binary_target_links. Nullable: findings persisted BEFORE the
+    # column existed have no project; the LEFT JOIN path still works.
+    # Set at persist time from the binary's first BinaryTargetLink.
+    project_id: uuid.UUID | None = SQLField(default=None)
     capability_name: str = SQLField(max_length=120)
     template_id: str = SQLField(max_length=200)
     severity: str = SQLField(max_length=16)

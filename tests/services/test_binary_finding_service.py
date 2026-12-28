@@ -219,3 +219,61 @@ class BinaryFindingServicePersist(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SeverityCoercion(unittest.TestCase):
+    def test_coerce_normalizes_vocabulary(self):
+        """Ticket 36 — unknown or weird-cased severities fall back to
+        the 'unknown' bucket rather than landing raw in the DB."""
+        from shared.definitions.vulnerabilities import coerce_severity
+        self.assertEqual(coerce_severity("HIGH"), "high")
+        self.assertEqual(coerce_severity("Medium"), "medium")
+        self.assertEqual(coerce_severity("nonsense"), "unknown")
+        self.assertEqual(coerce_severity(""), "unknown")
+        self.assertEqual(coerce_severity(None), "unknown")
+
+
+class MetricsService(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.loop = asyncio.new_event_loop()
+
+    def tearDown(self) -> None:
+        self.loop.close()
+        self.tmp.cleanup()
+
+    def _run(self, c):
+        return self.loop.run_until_complete(c)
+
+    def test_metrics_reports_untriaged_and_oldest(self):
+        async def _t():
+            engine = await _make_engine()
+            async with _make_session(engine) as session:
+                # Seed one target + binary + 3 findings, triage one
+                from shared.models.binary import Binary, BinaryTargetLink
+                t = MinimalTarget(id=uuid.uuid4(), name="t")
+                session.add(t)
+                await session.flush()
+                b = Binary(sha256="d"*64, kind="elf", arch="elf64",
+                           original_filename="x", size_bytes=1,
+                           detector_confidence=0.9, detector_reasons=[])
+                session.add(b)
+                await session.flush()
+                session.add(BinaryTargetLink(binary_id=b.id, target_id=t.id,
+                                             origin="test"))
+                for i, sev in enumerate(["high", "medium", "low"]):
+                    session.add(BinaryFinding(
+                        binary_id=b.id, capability_name="x",
+                        template_id=f"t{i}", severity=sev,
+                        matched_at=f"m{i}", fingerprint=f"f{i}"*4,
+                        cwe_ids=[], cve_ids=[], description=None,
+                        evidence={},
+                    ))
+                await session.commit()
+                m = await BinaryFindingService(session).metrics()
+                self.assertEqual(m["total"], 3)
+                self.assertEqual(m["by_severity"],
+                                 {"high": 1, "medium": 1, "low": 1})
+                self.assertEqual(m["untriaged"], 3)
+                self.assertIsNotNone(m["oldest_first_seen"])
+        self._run(_t())

@@ -14,10 +14,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from shared.definitions.vulnerabilities import coerce_severity
 from shared.models.binary import Binary, BinaryFinding, BinaryTargetLink
 from shared.services.artifact_ingest.base import ArtifactFinding
 from shared.utils.datetime import utc_now
@@ -75,8 +77,17 @@ class BinaryFindingService:
         Returns the number of findings that were new (= inserted rows,
         excluding updates). Collision policy: new wins — evidence,
         severity, cwe/cve/description replaced; last_seen refreshed.
+
+        Ticket 36:
+        - severity is normalized via coerce_severity (lowercase, fallback
+          to "unknown" for anything outside the vocabulary — the raw
+          string never lands in the DB).
+        - project_id is denormalized from the binary's first link
+          (first-project-wins). The denorm feeds the dashboard window
+          count without a two-hop join.
         """
         now = utc_now()
+        project_id = await self._first_project_for_binary(binary.id)
         rows: list[dict] = []
         for run in result.runs:
             if run.error:
@@ -87,9 +98,10 @@ class BinaryFindingService:
                     {
                         "id": uuid.uuid4(),
                         "binary_id": binary.id,
+                        "project_id": project_id,
                         "capability_name": run.capability_name,
                         "template_id": f.template_id,
-                        "severity": f.severity,
+                        "severity": coerce_severity(f.severity),
                         "matched_at": f.matched_at,
                         "fingerprint": fp,
                         "cwe_ids": list(f.cwe_ids),
@@ -104,8 +116,9 @@ class BinaryFindingService:
             return 0
 
         stmt = pg_insert(BinaryFinding.__table__).values(rows)
-        # On collision: keep first_seen, replace everything else that
-        # might drift between provider versions, refresh last_seen.
+        # On collision: keep first_seen AND project_id (first-project
+        # wins), replace everything else that might drift between
+        # provider versions, refresh last_seen.
         stmt = stmt.on_conflict_do_update(
             constraint="uq_binfind_binary_fp",
             set_={
@@ -119,6 +132,32 @@ class BinaryFindingService:
         )
         await self.session.execute(stmt)
         return len(rows)
+
+    async def _first_project_for_binary(
+        self, binary_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        """First-project-wins — pick the project of the oldest link to
+        this binary. A binary added to a second project keeps its
+        original project_id (no cascade updates).
+
+        Target is imported lazily so test bootstraps that only stub the
+        binary models can still import this service module.
+        """
+        from shared.models.target import Target
+
+        row = (
+            await self.session.execute(
+                select(Target.project_id)
+                .join(
+                    BinaryTargetLink,
+                    BinaryTargetLink.target_id == Target.id,
+                )
+                .where(BinaryTargetLink.binary_id == binary_id)
+                .order_by(BinaryTargetLink.linked_at.asc())
+                .limit(1)
+            )
+        ).first()
+        return row[0] if row else None
 
     async def for_binary(self, sha256: str) -> list[BinaryFindingRead]:
         q = (
@@ -145,6 +184,59 @@ class BinaryFindingService:
         rows = (await self.session.execute(q)).all()
         triage = await self._triage_for_binaries({f.binary_id for (f, _) in rows})
         return [self._read(f, s, triage) for (f, s) in rows]
+
+    async def metrics(self, project_id: uuid.UUID | None = None) -> dict:
+        """Ticket 39 — small metrics panel for operators.
+
+        total rows, by-severity breakdown, by-triage-state breakdown,
+        oldest first_seen. No partitioning / reaper decisions until
+        operators report a problem — this is the measurement first.
+        """
+        from shared.models.binary import BinaryFindingTriage
+
+        where = []
+        if project_id is not None:
+            where.append(BinaryFinding.project_id == project_id)
+
+        total_q = select(func.count()).select_from(BinaryFinding)
+        if where:
+            total_q = total_q.where(*where)
+        total = (await self.session.execute(total_q)).scalar_one()
+
+        sev_q = select(BinaryFinding.severity, func.count()).group_by(
+            BinaryFinding.severity
+        )
+        if where:
+            sev_q = sev_q.where(*where)
+        by_severity = {s: int(n) for s, n in (await self.session.execute(sev_q))}
+
+        state_q = (
+            select(BinaryFindingTriage.state, func.count())
+            .join(
+                BinaryFinding,
+                (BinaryFinding.binary_id == BinaryFindingTriage.binary_id)
+                & (BinaryFinding.fingerprint == BinaryFindingTriage.fingerprint),
+            )
+            .group_by(BinaryFindingTriage.state)
+        )
+        if where:
+            state_q = state_q.where(*where)
+        by_triage_state = {
+            s: int(n) for s, n in (await self.session.execute(state_q))
+        }
+
+        oldest_q = select(func.min(BinaryFinding.first_seen))
+        if where:
+            oldest_q = oldest_q.where(*where)
+        oldest = (await self.session.execute(oldest_q)).scalar_one_or_none()
+
+        return {
+            "total": int(total),
+            "by_severity": by_severity,
+            "by_triage_state": by_triage_state,
+            "untriaged": int(total) - sum(by_triage_state.values()),
+            "oldest_first_seen": oldest.isoformat() if oldest else None,
+        }
 
     async def _triage_for_binaries(
         self, binary_ids: set[uuid.UUID]

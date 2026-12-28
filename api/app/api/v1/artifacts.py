@@ -498,3 +498,31 @@ async def set_binary_finding_triage(
         decided_at=tr.decided_at.isoformat(),
         updated_at=tr.updated_at.isoformat(),
     )
+
+
+# ---------- ticket 39: metrics panel ----------
+
+
+class BinaryFindingMetrics(BaseModel):
+    total: int
+    by_severity: dict[str, int]
+    by_triage_state: dict[str, int]
+    untriaged: int
+    oldest_first_seen: str | None
+
+
+@router.get("/metrics/binary-findings", response_model=BinaryFindingMetrics)
+async def binary_finding_metrics(
+    _current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    project_id: uuid.UUID | None = None,
+):
+    """Operator-facing counts before we commit to a retention policy.
+
+    Measurement first (ticket 39): decide reaper window + whether we
+    need partitioning only when real numbers say so. Project-scoped
+    when `project_id` is passed.
+    """
+    return BinaryFindingMetrics(**(await finding_service.metrics(project_id)))

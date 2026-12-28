@@ -15,14 +15,9 @@ from shared.definitions.dashboard import new_in_window, window_key, window_since
 from shared.definitions.surface import SURFACE_ORDER, SurfaceDimension
 from shared.definitions.vulnerabilities import coerce_severity
 from shared.definitions.vulnerabilities import SUPPRESSED_STATES
-from shared.models.binary import (
-    BinaryFinding,
-    BinaryFindingTriage,
-    BinaryTargetLink,
-)
+from shared.models.binary import BinaryFinding, BinaryFindingTriage
 from shared.models.dashboard import DashboardWindowCount, DashboardWindowCounts
 from shared.models.subdomain import Subdomain
-from shared.models.target import Target
 from shared.models.vulnerability import Vulnerability
 from shared.services.asset_query import QueryScope, lead_cache
 from shared.services.asset_query.errors import NO_JIT, STATEMENT_TIMEOUT
@@ -151,22 +146,20 @@ class DashboardWindowService:
         # through binary_target_links → targets.project_id. The window
         # (since) is the same one the vuln filter uses — "new this
         # period" means first_seen within the window.
-        # Ticket 38 — exclude suppressed triage states (false_positive,
-        # accepted) via LEFT JOIN. No triage row = treat as open.
+        # Ticket 36 — fast path uses the denormalized project_id column.
+        # The migration backfills every pre-36 row (first-project-wins)
+        # so no join through binary_target_links is needed at query
+        # time. Ticket 38 — exclude suppressed triage states via LEFT
+        # JOIN; no triage row = treat as open.
         bf_rows = await self.session.execute(
             select(BinaryFinding.severity, func.count())
-            .join(
-                BinaryTargetLink,
-                BinaryTargetLink.binary_id == BinaryFinding.binary_id,
-            )
-            .join(Target, Target.id == BinaryTargetLink.target_id)
             .outerjoin(
                 BinaryFindingTriage,
                 (BinaryFindingTriage.binary_id == BinaryFinding.binary_id)
                 & (BinaryFindingTriage.fingerprint == BinaryFinding.fingerprint),
             )
             .where(
-                Target.project_id == project_id,
+                BinaryFinding.project_id == project_id,
                 BinaryFinding.first_seen >= since,
                 (
                     BinaryFindingTriage.state.is_(None)
@@ -175,6 +168,10 @@ class DashboardWindowService:
             )
             .group_by(BinaryFinding.severity)
         )
+        for severity, n in bf_rows:
+            key = coerce_severity(severity)
+            out[key] = out.get(key, 0) + int(n)
+        return out
         for severity, n in bf_rows:
             key = coerce_severity(severity)
             out[key] = out.get(key, 0) + int(n)
