@@ -142,11 +142,61 @@ def execute_run_sync(
     row.finished_at = utc_now()
     session.add(row)
     session.commit()
+
+    bridged = 0
+    if row.state == AndroidRunState.SUCCEEDED.value:
+        # Route findings into BinaryFinding so they land on the
+        # Vulnerabilities view / dashboard / triage UI, the same
+        # as strix source-mode findings do. Failed runs skip the
+        # bridge — ADR-0004 bars fabricated findings.
+        bridged = _bridge_findings_to_binary(session, row)
+
     return {
         "run_id": str(run_id),
         "state": row.state,
         "findings": len(result.findings),
+        "bridged": bridged,
     }
+
+
+def _bridge_findings_to_binary(session: SyncSession, row) -> int:
+    """Write AndroidRun findings as BinaryFinding rows.
+
+    Uses the same upsert constraint + fingerprint shape BinaryFinding
+    ingest and strix source use, so re-running against the same APK
+    does not create duplicates. Returns the number of finding rows
+    written (= rows in the upsert, not just new inserts).
+    """
+    from shared.models.binary import BinaryFinding
+    from shared.services.android_runtime.bridge import (
+        android_findings_to_binary_rows,
+    )
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    rows = android_findings_to_binary_rows(
+        row.result_json,
+        binary_id=row.binary_id,
+        project_id=row.project_id,
+        runtime=row.runtime,
+    )
+    if not rows:
+        return 0
+
+    stmt = pg_insert(BinaryFinding.__table__).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_binfind_binary_fp",
+        set_={
+            "severity": stmt.excluded.severity,
+            "cwe_ids": stmt.excluded.cwe_ids,
+            "cve_ids": stmt.excluded.cve_ids,
+            "description": stmt.excluded.description,
+            "evidence": stmt.excluded.evidence,
+            "last_seen": stmt.excluded.last_seen,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+    return len(rows)
 
 
 def _apk_sha256_for(session: SyncSession, binary_id: uuid.UUID) -> str:
