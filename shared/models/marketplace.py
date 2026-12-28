@@ -37,6 +37,11 @@ class MarketplacePackKind(StrEnum):
     # DOCKER_IMAGE rows. refresh_cron / refresh_interval_sec drive the
     # cadence via the existing schedule_tick worker.
     TEMPLATE_SOURCE = "template_source"
+    # LLM-driven scanners (vulnhuntr, fabric, strix). Lifecycle is identical
+    # to DOCKER_IMAGE — a container that wraps a prompt-shaped invocation.
+    # The distinguishing property is credential_ref: the pack needs one of
+    # the operator's AiConnection rows to resolve an API key at run time.
+    AI_PROVIDER = "ai_provider"
 
 
 class MarketplacePackState(StrEnum):
@@ -109,3 +114,9 @@ class MarketplacePack(SQLModel, table=True):
     )
     health_message: str | None = SQLField(default=None, max_length=400)
     last_health_check_at: datetime | None = SQLField(default=None)
+    # Ticket 50-02 — AI providers resolve their API key through an existing
+    # AiConnection row (operator's saved OpenAI/Anthropic/LM Studio key).
+    # Nullable because non-AI packs don't need it. Foreign key wired via
+    # the alembic migration, not an ORM relationship — marketplace.py must
+    # not import from AI modules (keeps the dependency tree a DAG).
+    credential_ref: uuid.UUID | None = SQLField(default=None, index=True)

@@ -133,6 +133,132 @@ from app.services.marketplace import (  # noqa: E402
 )
 
 
+# ---------- ticket 50-00: create pack from arbitrary source ----------
+
+
+class CreatePackIn(BaseModel):
+    """Create a new marketplace pack. Three shapes share this input:
+
+    1. inline:   caller supplies slug/name/kind/install_recipe directly.
+    2. manifest: caller supplies manifest_url — API fetches JSON from it
+                 and populates the row.
+    3. promote:  caller supplies discover_image — API looks up the image
+                 via dockerhub.search, builds a manifest hint from the
+                 result, stores the row as AVAILABLE.
+    """
+
+    slug: str | None = None
+    name: str | None = None
+    kind: str | None = None
+    description: str | None = None
+    source_url: str | None = None
+    version: str | None = None
+    install_recipe: str | None = None
+    install_timeout_sec: int = 300
+    refresh_interval_sec: int | None = None
+    credential_ref: uuid.UUID | None = None
+    manifest_json: dict | None = None
+    manifest_url: str | None = None
+    discover_image: str | None = None
+    metadata: dict = {}
+
+
+@router.post(
+    "/packs",
+    response_model=PackDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_pack(
+    _current_user: CurrentUser,
+    body: CreatePackIn,
+    svc: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+):
+    """Add an arbitrary pack. Operator workflows:
+
+    - "I have a DockerHub image I want to install" → set discover_image,
+      API looks it up and fills the manifest hint.
+    - "I have a JSON manifest at URL X" → set manifest_url; API fetches
+      and validates.
+    - "I've composed the full manifest inline" → set manifest_json or
+      the flat fields directly.
+
+    Resulting row lands in state AVAILABLE. Call POST /install to pull.
+    """
+    try:
+        row = await svc.create_pack_from_input(
+            slug=body.slug,
+            name=body.name,
+            kind=body.kind,
+            description=body.description,
+            source_url=body.source_url,
+            version=body.version,
+            install_recipe=body.install_recipe,
+            install_timeout_sec=body.install_timeout_sec,
+            refresh_interval_sec=body.refresh_interval_sec,
+            credential_ref=body.credential_ref,
+            metadata=body.metadata,
+            manifest_json=body.manifest_json,
+            manifest_url=body.manifest_url,
+            discover_image=body.discover_image,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+    return PackDetailOut(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        kind=row.kind,
+        state=row.state,
+        description=row.description,
+        source_url=row.source_url,
+        version=row.version,
+        refresh_cron=row.refresh_cron,
+        installed_at=(
+            row.installed_at.isoformat() if row.installed_at else None
+        ),
+        last_refreshed_at=(
+            row.last_refreshed_at.isoformat()
+            if row.last_refreshed_at
+            else None
+        ),
+        last_error=row.last_error,
+        install_recipe=row.install_recipe,
+        install_timeout_sec=row.install_timeout_sec,
+        last_install_log=row.last_install_log,
+        metadata=row.metadata_json or {},
+    )
+
+
+class CredentialIn(BaseModel):
+    credential_ref: uuid.UUID | None
+
+
+@router.put("/packs/{slug}/credential", response_model=PackOut)
+async def set_credential(
+    _current_user: CurrentUser,
+    slug: str,
+    body: CredentialIn,
+    svc: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+):
+    """Assign (or clear) the AiConnection row this pack resolves at
+    run time. Only AI_PROVIDER packs use this; setting it on other
+    kinds is accepted but inert (so the UI can treat the field as a
+    universal editor without special-casing the kind)."""
+    try:
+        row = await svc.set_credential(slug, body.credential_ref)
+    except PackNotFound:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="pack not found"
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+    return _pack_out(row)
+
+
 class InstallOut(BaseModel):
     slug: str
     state: str

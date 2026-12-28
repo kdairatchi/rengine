@@ -730,7 +730,19 @@ async def rescan_binary(
         _container_providers = await load_container_providers(session)
     except Exception:  # noqa: BLE001
         _container_providers = []
-    providers = tuple(ARTIFACT_PROVIDERS) + tuple(_container_providers)
+    try:
+        from shared.services.artifact_ingest.ai_loader import (
+            load_ai_providers,
+        )
+
+        _ai_providers = await load_ai_providers(session)
+    except Exception:  # noqa: BLE001
+        _ai_providers = []
+    providers = (
+        tuple(ARTIFACT_PROVIDERS)
+        + tuple(_container_providers)
+        + tuple(_ai_providers)
+    )
     if body and body.providers:
         wanted = set(body.providers)
         unknown = wanted - {p.capability_name for p in providers}

@@ -1,0 +1,16 @@
+{
+  "slug": "ai.fabric.summarize",
+  "name": "Fabric · summarize",
+  "kind": "ai_provider",
+  "description": "Runs Fabric's 'summarize' pattern against a blob's text content. One finding per invocation with the pattern output. Needs an AI connection (OpenAI, Anthropic, Google, or OpenAI-compatible).",
+  "source_url": "https://github.com/danielmiessler/fabric",
+  "version": "latest",
+  "install_recipe": "docker pull kayvan/fabric:latest",
+  "install_timeout_sec": 300,
+  "metadata": {
+    "runner_type": "fabric",
+    "fabric_pattern": "summarize",
+    "fabric_image": "kayvan/fabric:latest",
+    "fabric_timeout_s": 180
+  }
+}

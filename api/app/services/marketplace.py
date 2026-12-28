@@ -366,6 +366,233 @@ class MarketplaceService:
         row = await self.get_by_slug(slug)
         return row.state if row else None
 
+    async def create_pack_from_input(
+        self,
+        *,
+        slug: str | None,
+        name: str | None,
+        kind: str | None,
+        description: str | None,
+        source_url: str | None,
+        version: str | None,
+        install_recipe: str | None,
+        install_timeout_sec: int,
+        refresh_interval_sec: int | None,
+        credential_ref: uuid.UUID | None,
+        metadata: dict,
+        manifest_json: dict | None,
+        manifest_url: str | None,
+        discover_image: str | None,
+    ) -> MarketplacePack:
+        """Ticket 50-00 — create an arbitrary pack from one of three
+        input shapes: inline, manifest-JSON (direct or via URL), or a
+        DockerHub discover promotion.
+
+        Validation order: at least one shape must be present; the
+        resulting (slug, kind, description) triple must be complete
+        after merge; slug must be unique. The row lands in state
+        AVAILABLE — nothing runs or pulls until the operator calls
+        POST /install.
+        """
+        import httpx
+
+        from shared.models.marketplace import MARKETPLACE_PACK_KINDS
+
+        merged: dict = {}
+
+        if manifest_url:
+            if manifest_json is not None or discover_image:
+                raise ValueError(
+                    "pass only one of manifest_url, manifest_json, "
+                    "discover_image"
+                )
+            try:
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(manifest_url)
+                    resp.raise_for_status()
+                    fetched = resp.json()
+            except Exception as exc:
+                raise ValueError(
+                    f"manifest_url fetch failed: {type(exc).__name__}: {exc}"
+                ) from exc
+            if not isinstance(fetched, dict):
+                raise ValueError("manifest_url did not return a JSON object")
+            merged.update(fetched)
+        elif manifest_json is not None:
+            if discover_image:
+                raise ValueError(
+                    "pass only one of manifest_url, manifest_json, "
+                    "discover_image"
+                )
+            merged.update(manifest_json)
+        elif discover_image:
+            from shared.services.marketplace.dockerhub import (
+                acquire_slot,
+                search,
+            )
+
+            ok, retry_after = await acquire_slot()
+            if not ok:
+                raise ValueError(
+                    f"dockerhub rate window full; retry in {retry_after}s"
+                )
+            candidates = await search(discover_image, limit=1)
+            if not candidates:
+                raise ValueError(
+                    f"dockerhub: no candidate matches '{discover_image}'"
+                )
+            top = candidates[0]
+            # Promote the discover result into a manifest-shaped dict.
+            # suggested_capability_name is the slug stem; the full
+            # install recipe comes from the suggested_manifest (which
+            # dockerhub.py pre-fills with a safe "docker pull" + run
+            # skeleton) or is rebuilt from the image name here.
+            hint = dict(top.suggested_manifest or {})
+            merged.update(
+                {
+                    "slug": top.suggested_capability_name or top.image.replace("/", ".").replace("_", "-"),
+                    "name": top.image,
+                    "kind": "docker_image",
+                    "description": (top.description or top.image)[:400],
+                    "source_url": f"https://hub.docker.com/r/{top.image}",
+                    "install_recipe": hint.get(
+                        "install_recipe", f"docker pull {top.image}"
+                    ),
+                    "metadata": {
+                        **hint,
+                        "discover_promoted_from": top.image,
+                        "discover_star_count": top.star_count,
+                        "discover_pull_count": top.pull_count,
+                        "discover_is_official": top.is_official,
+                    },
+                }
+            )
+
+        # Flat caller-supplied fields win over anything in the manifest
+        # merge — the caller may want to override the slug or
+        # install_recipe on top of a promoted discover result.
+        if slug is not None:
+            merged["slug"] = slug
+        if name is not None:
+            merged["name"] = name
+        if kind is not None:
+            merged["kind"] = kind
+        if description is not None:
+            merged["description"] = description
+        if source_url is not None:
+            merged["source_url"] = source_url
+        if version is not None:
+            merged["version"] = version
+        if install_recipe is not None:
+            merged["install_recipe"] = install_recipe
+        if metadata:
+            merged.setdefault("metadata", {}).update(metadata)
+
+        # Required fields check.
+        required = ("slug", "name", "kind", "description")
+        missing = [f for f in required if not merged.get(f)]
+        if missing:
+            raise ValueError(f"missing required fields: {missing}")
+
+        if merged["kind"] not in MARKETPLACE_PACK_KINDS:
+            raise ValueError(
+                f"kind must be one of {list(MARKETPLACE_PACK_KINDS)}, "
+                f"got {merged['kind']!r}"
+            )
+
+        # Slug uniqueness.
+        existing = await self.get_by_slug(merged["slug"])
+        if existing is not None:
+            raise ValueError(f"slug already in use: {merged['slug']}")
+
+        row = MarketplacePack(
+            slug=merged["slug"][:80],
+            name=merged["name"][:120],
+            kind=merged["kind"],
+            state=MarketplacePackState.AVAILABLE.value,
+            description=merged["description"][:400],
+            source_url=(merged.get("source_url") or None),
+            version=(merged.get("version") or None),
+            install_recipe=merged.get("install_recipe"),
+            install_timeout_sec=max(
+                30, min(int(install_timeout_sec), 7200)
+            ),
+            refresh_interval_sec=(
+                max(60, min(int(refresh_interval_sec), 30 * 24 * 3600))
+                if refresh_interval_sec
+                else None
+            ),
+            credential_ref=credential_ref,
+            metadata_json=(merged.get("metadata") or {}),
+        )
+        self.session.add(row)
+        self._record_event(
+            pack_slug=row.slug,
+            event_type="created",
+            from_state=None,
+            to_state=MarketplacePackState.AVAILABLE.value,
+            actor="create_pack",
+            message=(
+                "discover_promoted"
+                if discover_image
+                else "manifest_url"
+                if manifest_url
+                else "manifest_json"
+                if manifest_json is not None
+                else "inline"
+            ),
+        )
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
+
+    async def set_credential(
+        self, slug: str, credential_ref: uuid.UUID | None
+    ) -> MarketplacePack:
+        """Ticket 50-02 — assign or clear the AiConnection ref for this
+        pack. Validates that the referenced connection exists before
+        storing; a missing connection produces a typed error instead of
+        a late FK violation at install time."""
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+        if credential_ref is not None:
+            from shared.models.ai import AiConnection
+
+            found = (
+                await self.session.execute(
+                    select(AiConnection).where(
+                        AiConnection.id == credential_ref
+                    )
+                )
+            ).scalars().first()
+            if found is None:
+                raise ValueError(
+                    f"no AiConnection with id {credential_ref}"
+                )
+        prior = row.credential_ref
+        row.credential_ref = credential_ref
+        row.updated_at = utc_now()
+        self.session.add(row)
+        self._record_event(
+            pack_slug=slug,
+            event_type=(
+                "credential_assigned"
+                if credential_ref is not None
+                else "credential_cleared"
+            ),
+            from_state=row.state,
+            to_state=row.state,
+            message=(
+                f"ai_connection_id={credential_ref}"
+                if credential_ref is not None
+                else f"cleared (was {prior})"
+            ),
+        )
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
+
     async def fleet_health_summary(self) -> dict:
         """Aggregate counts for the dashboard header.
 
