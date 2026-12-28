@@ -191,5 +191,6 @@ class StrixSourceService:
             max_budget_usd=max_budget_usd,
             max_turns=max_turns,
             instruction=auto_instruction,
+            binary_id=binary_id,  # ticket 40c: enables findings bridge
         )
         return run, resolved

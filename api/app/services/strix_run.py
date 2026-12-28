@@ -60,6 +60,7 @@ class StrixRunService:
         max_budget_usd: float = 2.0,
         max_turns: int = 50,
         instruction: str | None = None,
+        binary_id: uuid.UUID | None = None,
     ) -> StrixRun:
         row = StrixRun(
             target=target,
@@ -69,6 +70,7 @@ class StrixRunService:
             max_turns=max_turns,
             instruction=instruction,
             state=StrixRunState.QUEUED.value,
+            binary_id=binary_id,
         )
         self.session.add(row)
         await self.session.commit()
@@ -190,11 +192,65 @@ def execute_run_sync(
     row.finished_at = utc_now()
     session.add(row)
     session.commit()
+
+    # Ticket 40c: bridge findings into BinaryFinding when the run is
+    # bound to a binary (source-mode via ticket 41). URL-mode runs have
+    # binary_id=None and stay in result_json.
+    bridged = 0
+    if (
+        terminal == StrixRunState.SUCCEEDED.value
+        and row.binary_id is not None
+        and row.result_json
+    ):
+        try:
+            bridged = _bridge_findings_to_binary(session, row)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "strix: bridge to BinaryFinding failed: %s", exc
+            )
+
     return {
         "run_id": str(run_id),
         "state": terminal,
         "findings": len(result.findings),
+        "bridged_to_binary_findings": bridged,
     }
+
+
+def _bridge_findings_to_binary(session: SyncSession, row: StrixRun) -> int:
+    """Write Strix findings as BinaryFinding rows.
+
+    Uses the same upsert constraint + fingerprint shape BinaryFinding
+    ingest uses, so re-running a Strix scan on the same source does not
+    create duplicates. Returns the number of finding rows written.
+    """
+    from shared.models.binary_finding import BinaryFinding
+    from shared.services.strix.bridge import strix_findings_to_binary_rows
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    rows = strix_findings_to_binary_rows(
+        row.result_json,
+        binary_id=row.binary_id,
+        project_id=row.project_id,
+    )
+    if not rows:
+        return 0
+
+    stmt = pg_insert(BinaryFinding.__table__).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_binfind_binary_fp",
+        set_={
+            "severity": stmt.excluded.severity,
+            "cwe_ids": stmt.excluded.cwe_ids,
+            "cve_ids": stmt.excluded.cve_ids,
+            "description": stmt.excluded.description,
+            "evidence": stmt.excluded.evidence,
+            "last_seen": stmt.excluded.last_seen,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+    return len(rows)
 
 
 def _serialize_result(result: StrixRunResult) -> dict:

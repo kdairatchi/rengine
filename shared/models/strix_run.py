@@ -54,6 +54,10 @@ class StrixRun(SQLModel, table=True):
     )
     ai_connection_id: uuid.UUID | None = SQLField(default=None)
     project_id: uuid.UUID | None = SQLField(default=None, index=True)
+    # ticket 40c: set by source-mode runs so findings can be bridged
+    # into BinaryFinding rows (triage + dashboard count come for free).
+    # NULL for URL-mode runs — their findings stay in result_json.
+    binary_id: uuid.UUID | None = SQLField(default=None, index=True)
     max_budget_usd: float = SQLField(default=2.0)
     max_turns: int = SQLField(default=50)
     instruction: str | None = text_column()
