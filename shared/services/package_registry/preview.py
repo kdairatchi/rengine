@@ -159,11 +159,27 @@ class PreviewService:
         if plan.kind == PlanKind.PYPI_JSON:
             return self._fetch_pypi(plan)
         if plan.kind == PlanKind.SKOPEO:
-            raise SkopeoRequired(
-                "docker preview needs the skopeo-backed fetch adapter, "
-                "wired in a follow-up ticket"
-            )
+            return self._fetch_skopeo(plan)
         raise ValueError(f"unknown plan kind: {plan.kind}")  # pragma: no cover
+
+    def _fetch_skopeo(self, plan: DownloadPlan) -> bytes:
+        """Delegate to tools.skopeo.client. The adapter's error surface
+        maps to the operator-facing exceptions callers already catch:
+        missing binary → SkopeoRequired (501), anything else → the
+        subprocess raised SkopeoError (bad coord, size cap, timeout)."""
+        from tools.skopeo.client import SkopeoError, SkopeoNotInstalled, copy_to_oci
+
+        try:
+            return copy_to_oci(plan.url, max_bytes=self._max_bytes)
+        except SkopeoNotInstalled as exc:
+            raise SkopeoRequired(str(exc)) from exc
+        except SkopeoError as exc:
+            # Let callers distinguish "skopeo not installed" from
+            # "skopeo ran but the image won't resolve". The latter is
+            # just a user-facing failure of the preview, same as a
+            # 404 on an npm tarball — surface it as KindMismatch-shape
+            # text through a generic ValueError.
+            raise ValueError(f"docker fetch failed: {exc}") from exc
 
     def _fetch_pypi(self, plan: DownloadPlan) -> bytes:
         """Two-hop: GET JSON index, pick wheel else sdist, re-check
