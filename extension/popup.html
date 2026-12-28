@@ -12,7 +12,7 @@
 			<span id="state-chip" class="state-chip">●</span>
 		</header>
 
-		<!-- UNPAIRED: pair form -->
+		<!-- UNPAIRED -->
 		<section id="pair-form" class="section hidden">
 			<label>
 				<span>Instance URL</span>
@@ -26,7 +26,7 @@
 			<p id="pair-error" class="error-msg hidden"></p>
 		</section>
 
-		<!-- TARGET SELECTOR -->
+		<!-- TARGET PICKER -->
 		<section id="target-pick" class="section hidden">
 			<label>
 				<span>Working on</span>
@@ -45,12 +45,35 @@
 				<span class="k">scope hosts</span>
 				<span class="v" id="scope-count">—</span>
 			</div>
+
+			<!-- Scope mode selector -->
+			<div class="mode-row">
+				<span class="k">scope mode</span>
+				<div class="mode-group" role="group" aria-label="Scope mode">
+					<button data-mode="strict" class="mode-btn">Strict</button>
+					<button data-mode="referer_one_hop" class="mode-btn">Referer</button>
+					<button data-mode="prompt" class="mode-btn">Tag-all</button>
+				</div>
+			</div>
+
+			<!-- Caido pass-through -->
+			<label class="caido-row">
+				<span>Caido endpoint (optional)</span>
+				<input
+					type="url"
+					id="caido-endpoint"
+					placeholder="http://127.0.0.1:8080/mirror"
+					autocomplete="off"
+				/>
+			</label>
+
 			<div class="stats">
 				<div class="stat"><div class="n" id="s-sent">0</div><div class="l">sent</div></div>
 				<div class="stat"><div class="n" id="s-captured">0</div><div class="l">captured</div></div>
 				<div class="stat"><div class="n" id="s-filtered">0</div><div class="l">filtered</div></div>
-				<div class="stat"><div class="n" id="s-failed">0</div><div class="l">failed</div></div>
+				<div class="stat"><div class="n" id="s-caido">0</div><div class="l">caido</div></div>
 			</div>
+
 			<div class="actions">
 				<button id="pause-btn">Pause</button>
 				<button id="unpair-btn" class="danger">Unpair</button>

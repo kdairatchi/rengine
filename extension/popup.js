@@ -1,10 +1,13 @@
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
 const show = (el) => el.classList.remove('hidden');
 const hide = (el) => el.classList.add('hidden');
 
 async function send(msg) {
 	return await chrome.runtime.sendMessage(msg);
 }
+
+let _caidoDebounceTimer = null;
 
 async function render() {
 	const s = await send({ type: 'get-state' });
@@ -39,8 +42,18 @@ async function render() {
 	$('#s-sent').textContent = s.stats.sent;
 	$('#s-captured').textContent = s.stats.captured;
 	$('#s-filtered').textContent = s.stats.filtered;
-	$('#s-failed').textContent = s.stats.failed;
+	$('#s-caido').textContent = s.stats.caido_mirrored;
 	$('#pause-btn').textContent = s.paused ? 'Resume' : 'Pause';
+
+	// Reflect scope mode
+	for (const btn of $$('.mode-btn')) {
+		btn.classList.toggle('active', btn.dataset.mode === s.scopeMode);
+	}
+	// Reflect caido endpoint (only update if the user isn't editing)
+	const caidoInput = $('#caido-endpoint');
+	if (document.activeElement !== caidoInput) {
+		caidoInput.value = s.caidoEndpoint || '';
+	}
 }
 
 async function loadTargets() {
@@ -69,13 +82,11 @@ $('#pair-btn').addEventListener('click', async () => {
 		show($('#pair-error'));
 		return;
 	}
-	// Try listing targets with these creds; if that succeeds, persist pair.
 	try {
 		const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/v1/connectors/targets`, {
 			headers: { Authorization: `Bearer ${token}` }
 		});
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		// Save without a target yet
 		await send({ type: 'pair', baseUrl, token, targetId: null, targetName: null });
 		await render();
 	} catch (err) {
@@ -88,9 +99,7 @@ $('#save-target-btn').addEventListener('click', async () => {
 	const sel = $('#target-select');
 	const id = sel.value;
 	const name = sel.options[sel.selectedIndex]?.text;
-	const s = await send({ type: 'get-state' });
-	await send({ type: 'pair', baseUrl: s.baseUrl, token: null, targetId: id, targetName: name });
-	// NOTE: token was already set on first pair; refresh re-reads it from storage via background
+	await send({ type: 'pair', targetId: id, targetName: name });
 	await render();
 });
 
@@ -103,6 +112,23 @@ $('#pause-btn').addEventListener('click', async () => {
 $('#unpair-btn').addEventListener('click', async () => {
 	await send({ type: 'unpair' });
 	await render();
+});
+
+// Scope-mode selector
+for (const btn of $$('.mode-btn')) {
+	btn.addEventListener('click', async () => {
+		await send({ type: 'set-scope-mode', mode: btn.dataset.mode });
+		await render();
+	});
+}
+
+// Caido endpoint — debounced save on input
+$('#caido-endpoint').addEventListener('input', (e) => {
+	const value = e.target.value.trim();
+	if (_caidoDebounceTimer) clearTimeout(_caidoDebounceTimer);
+	_caidoDebounceTimer = setTimeout(async () => {
+		await send({ type: 'set-caido-endpoint', endpoint: value || null });
+	}, 400);
 });
 
 render();

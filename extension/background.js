@@ -1,12 +1,16 @@
-// reNgine browser extension — service worker (MV3).
+// reNgine browser extension — service worker (MV3). v0.2.0 (ticket 32b).
 //
-// Responsibilities:
-//   * Pair with a reNgine instance via (baseUrl, token).
-//   * Pull target scope from /connectors/scope on pair.
-//   * Intercept webRequest events, scope-gate + dedup, stream to
-//     /connectors/ingest.
-//   * Expose state over runtime messages for the popup + content
-//     script.
+// New in v0.2:
+//   * Scope modes: strict | referer-one-hop | prompt-per-request.
+//   * Caido pass-through: mirror in-scope captures to the operator's
+//     own Caido endpoint alongside the reNgine ingest.
+//   * Response metadata capture: content-type + status via onCompleted.
+
+const SCOPE_MODES = {
+	STRICT: 'strict',             // only exact scope matches
+	REFERER_ONE_HOP: 'referer_one_hop', // follow one hop of same-origin navigation
+	PROMPT: 'prompt'              // operator decides per-request (not UI'd for v1 — streams all with a tag)
+};
 
 const DEFAULT_STATE = {
 	paired: false,
@@ -15,22 +19,24 @@ const DEFAULT_STATE = {
 	token: null,
 	targetId: null,
 	targetName: null,
-	scope: null, // {hosts: Set, patterns: [RegExp]}
-	stats: { captured: 0, sent: 0, failed: 0, filtered: 0 },
-	dedupCache: new Set() // sha256 keys (session-scoped)
+	scope: null,
+	scopeMode: SCOPE_MODES.STRICT,
+	caidoEndpoint: null,
+	stats: {
+		captured: 0, sent: 0, failed: 0,
+		filtered: 0, caido_mirrored: 0, caido_failed: 0
+	},
+	dedupCache: new Set(),
+	allowedRefererHosts: new Set() // populated in referer_one_hop mode
 };
 
-let state = { ...DEFAULT_STATE, dedupCache: new Set() };
+let state = { ...DEFAULT_STATE, dedupCache: new Set(), allowedRefererHosts: new Set() };
 
 // -------- Storage helpers --------
 async function loadPersisted() {
 	const got = await chrome.storage.local.get([
-		'baseUrl',
-		'token',
-		'targetId',
-		'targetName',
-		'paired',
-		'paused'
+		'baseUrl', 'token', 'targetId', 'targetName', 'paired', 'paused',
+		'scopeMode', 'caidoEndpoint'
 	]);
 	state = {
 		...state,
@@ -39,7 +45,9 @@ async function loadPersisted() {
 		targetId: got.targetId ?? null,
 		targetName: got.targetName ?? null,
 		paired: !!got.paired,
-		paused: !!got.paused
+		paused: !!got.paused,
+		scopeMode: got.scopeMode ?? SCOPE_MODES.STRICT,
+		caidoEndpoint: got.caidoEndpoint ?? null
 	};
 	if (state.paired && state.baseUrl && state.token && state.targetId) {
 		await refreshScope();
@@ -53,7 +61,9 @@ async function persist() {
 		targetId: state.targetId,
 		targetName: state.targetName,
 		paired: state.paired,
-		paused: state.paused
+		paused: state.paused,
+		scopeMode: state.scopeMode,
+		caidoEndpoint: state.caidoEndpoint
 	});
 }
 
@@ -71,45 +81,66 @@ async function refreshScope() {
 		const body = await res.json();
 		const hosts = new Set((body.hosts || []).map((h) => h.toLowerCase()));
 		const patterns = (body.patterns || []).map((p) => {
-			try {
-				return new RegExp(p);
-			} catch {
-				return null;
-			}
+			try { return new RegExp(p); } catch { return null; }
 		}).filter(Boolean);
 		state.scope = { hosts, patterns };
 		await setBadge(state.stats.sent);
 	} catch (err) {
 		console.warn('[rengine] scope refresh failed:', err);
-		// keep previous scope; a stale scope beats an open filter
 	}
 }
 
-// Refresh every 60s while paired
 chrome.alarms.create('scope-refresh', { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener((alarm) => {
 	if (alarm.name === 'scope-refresh' && state.paired) refreshScope();
 });
 
-// -------- Scope gate (client-side) --------
-function inScope(url) {
+// -------- Scope gate --------
+function hostMatches(host) {
 	if (!state.scope) return false;
-	let u;
-	try {
-		u = new URL(url);
-	} catch {
-		return false;
-	}
-	const host = u.hostname.toLowerCase();
 	if (state.scope.hosts.has(host)) return true;
-	// wildcard hosts: *.example.com
 	for (const h of state.scope.hosts) {
 		if (h.startsWith('*.') && host.endsWith(h.slice(1))) return true;
 	}
-	for (const p of state.scope.patterns) {
-		if (p.test(url)) return true;
-	}
 	return false;
+}
+
+function inScope(url, initiator) {
+	if (!state.scope) return { ok: false, reason: 'no-scope' };
+	let u;
+	try { u = new URL(url); } catch { return { ok: false, reason: 'bad-url' }; }
+	const host = u.hostname.toLowerCase();
+
+	if (hostMatches(host)) {
+		// Mark as a potential referer for one-hop mode
+		if (state.scopeMode === SCOPE_MODES.REFERER_ONE_HOP) {
+			state.allowedRefererHosts.add(host);
+		}
+		return { ok: true, tag: 'in-scope' };
+	}
+
+	for (const p of state.scope.patterns) {
+		if (p.test(url)) return { ok: true, tag: 'pattern-match' };
+	}
+
+	// referer_one_hop: allow if initiator host was itself in-scope
+	if (state.scopeMode === SCOPE_MODES.REFERER_ONE_HOP && initiator) {
+		try {
+			const iu = new URL(initiator);
+			if (state.allowedRefererHosts.has(iu.hostname.toLowerCase())) {
+				return { ok: true, tag: 'referer-one-hop' };
+			}
+		} catch {
+			// ignore
+		}
+	}
+
+	// prompt mode: for v1 we tag-and-stream rather than block
+	if (state.scopeMode === SCOPE_MODES.PROMPT) {
+		return { ok: true, tag: 'out-of-scope-prompt' };
+	}
+
+	return { ok: false, reason: 'out-of-scope' };
 }
 
 // -------- Dedup --------
@@ -147,18 +178,58 @@ async function sendOne(payload) {
 		state.stats.failed += 1;
 	}
 	await setBadge(state.stats.sent);
+
+	// Caido pass-through: fire-and-forget mirror to operator's endpoint
+	if (state.caidoEndpoint) {
+		try {
+			await fetch(state.caidoEndpoint, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload)
+			});
+			state.stats.caido_mirrored += 1;
+		} catch {
+			state.stats.caido_failed += 1;
+		}
+	}
 }
 
-// -------- Request interception --------
+// -------- Response metadata hook --------
+// Keyed by requestId so onCompleted can enrich the payload we built in
+// onBeforeRequest, before the ingest fires. We use a small bounded map.
+const _pending = new Map();
+const _MAX_PENDING = 2000;
+
+function _rememberRequest(requestId, payload) {
+	if (_pending.size > _MAX_PENDING) {
+		// crude eviction — drop the first 500 entries
+		let n = 0;
+		for (const k of _pending.keys()) {
+			_pending.delete(k);
+			if (++n > 500) break;
+		}
+	}
+	_pending.set(requestId, payload);
+}
+
+function _mimeOf(headers) {
+	if (!headers) return null;
+	for (const h of headers) {
+		if ((h.name || '').toLowerCase() === 'content-type') return h.value;
+	}
+	return null;
+}
+
 chrome.webRequest.onBeforeRequest.addListener(
 	async (details) => {
 		if (!state.paired || state.paused) return;
-		const { method, url, type, tabId } = details;
-		// Skip chrome internal + the reNgine instance itself
+		const { method, url, type, initiator, requestId } = details;
 		if (!url.startsWith('http')) return;
 		if (state.baseUrl && url.startsWith(state.baseUrl)) return;
+		if (state.caidoEndpoint && url.startsWith(state.caidoEndpoint)) return;
 
-		if (!inScope(url)) {
+		const scope = inScope(url, initiator);
+		if (!scope.ok) {
 			state.stats.filtered += 1;
 			return;
 		}
@@ -168,17 +239,38 @@ chrome.webRequest.onBeforeRequest.addListener(
 		if (state.dedupCache.has(key)) return;
 		state.dedupCache.add(key);
 
-		// Fire-and-forget ingest
-		sendOne({
+		const payload = {
 			url,
 			method,
 			source_tool: 'proxy',
 			resource_type: type,
 			captured_at: new Date().toISOString(),
-			target_id: state.targetId
-		});
+			target_id: state.targetId,
+			scope_tag: scope.tag
+		};
+		_rememberRequest(requestId, payload);
+
+		// Fire immediately; onCompleted will patch and re-send only
+		// when we care about mime/status — but to keep it simple for
+		// v1 we fire once here. 32c can switch to fire-on-complete.
+		sendOne(payload);
 	},
 	{ urls: ['<all_urls>'] }
+);
+
+chrome.webRequest.onCompleted.addListener(
+	(details) => {
+		if (!state.paired || state.paused) return;
+		const payload = _pending.get(details.requestId);
+		if (!payload) return;
+		payload.status_code = details.statusCode;
+		payload.content_type = _mimeOf(details.responseHeaders);
+		_pending.delete(details.requestId);
+		// v1 does not re-ingest; enriched payload is available if the
+		// background wants to hand it to the overlay later.
+	},
+	{ urls: ['<all_urls>'] },
+	['responseHeaders']
 );
 
 // -------- Badge --------
@@ -193,7 +285,7 @@ async function setBadge(count) {
 	});
 }
 
-// -------- Runtime messages (from popup + content) --------
+// -------- Runtime messages --------
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 	(async () => {
 		switch (msg?.type) {
@@ -204,15 +296,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 					baseUrl: state.baseUrl,
 					targetId: state.targetId,
 					targetName: state.targetName,
+					scopeMode: state.scopeMode,
+					caidoEndpoint: state.caidoEndpoint,
 					stats: state.stats,
 					scopeHostCount: state.scope?.hosts.size || 0
 				});
 				break;
 			case 'pair':
-				state.baseUrl = msg.baseUrl?.trim() || null;
-				state.token = msg.token?.trim() || null;
-				state.targetId = msg.targetId || null;
-				state.targetName = msg.targetName || null;
+				state.baseUrl = msg.baseUrl?.trim() || state.baseUrl;
+				state.token = msg.token?.trim() || state.token;
+				state.targetId = msg.targetId ?? state.targetId;
+				state.targetName = msg.targetName ?? state.targetName;
 				state.paired = !!(state.baseUrl && state.token && state.targetId);
 				state.paused = false;
 				await persist();
@@ -221,7 +315,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 				sendResponse({ ok: state.paired });
 				break;
 			case 'unpair':
-				state = { ...DEFAULT_STATE, dedupCache: new Set() };
+				state = {
+					...DEFAULT_STATE,
+					dedupCache: new Set(),
+					allowedRefererHosts: new Set()
+				};
 				await chrome.storage.local.clear();
 				await setBadge(0);
 				sendResponse({ ok: true });
@@ -230,6 +328,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 				state.paused = !!msg.paused;
 				await persist();
 				await setBadge(state.stats.sent);
+				sendResponse({ ok: true });
+				break;
+			case 'set-scope-mode':
+				if (Object.values(SCOPE_MODES).includes(msg.mode)) {
+					state.scopeMode = msg.mode;
+					state.allowedRefererHosts.clear();
+					await persist();
+					sendResponse({ ok: true });
+				} else {
+					sendResponse({ ok: false, error: 'unknown mode' });
+				}
+				break;
+			case 'set-caido-endpoint':
+				state.caidoEndpoint = msg.endpoint || null;
+				await persist();
 				sendResponse({ ok: true });
 				break;
 			case 'list-targets':
@@ -244,7 +357,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 				}
 				break;
 			case 'get-findings-for-url': {
-				// Called by content.js for the overlay
 				if (!state.paired) {
 					sendResponse({ ok: false, reason: 'not paired' });
 					break;
@@ -266,8 +378,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 				sendResponse({ ok: false, error: 'unknown message' });
 		}
 	})();
-	return true; // keep channel open for async sendResponse
+	return true;
 });
 
-// Startup
 loadPersisted().then(() => setBadge(state.stats.sent));
