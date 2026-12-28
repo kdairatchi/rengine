@@ -3,6 +3,8 @@
 	import { may } from '$lib/utilities/features';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleX from '@lucide/svelte/icons/circle-x';
+	import FileUp from '@lucide/svelte/icons/file-up';
+	import Link2Icon from '@lucide/svelte/icons/link-2';
 	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Input } from '$lib/components/ui/input';
@@ -10,6 +12,10 @@
 	import { Label } from '$lib/components/ui/label';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Tabs from '$lib/components/ui/tabs';
+	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import * as Select from '$lib/components/ui/select';
+	import Globe from '@lucide/svelte/icons/globe';
 	import UnsavedChangesDialog from '$lib/components/unsaved-changes-dialog.svelte';
 	import { DiscardGuard } from '$lib/utilities/discard-guard.svelte';
 	import LoadingButton from '$lib/components/loading-button.svelte';
@@ -24,6 +30,7 @@
 	import { projectsStore } from '$lib/stores/projects.svelte';
 	import { scansStore } from '$lib/stores/scans.svelte';
 	import { targetsApi } from '$lib/api/targets';
+	import { artifactsApi } from '$lib/api/artifacts';
 	import { TargetType, formatTargetType } from '$lib/types/target';
 	import { getTargetTypeIcon } from '$lib/config/icons';
 	import { ROUTES } from '$lib/config/routes';
@@ -300,6 +307,110 @@
 	let canSubmit = $derived(
 		!!validationResult?.valid && !isSubmitting && !isValidating && !scanPending
 	);
+
+	// ---- Artifact tab (ticket 34) ----
+	type ArtifactMode = 'upload' | 'url';
+	let activeTab = $state<'target' | 'artifact'>('target');
+	let artifactMode = $state<ArtifactMode>('upload');
+	let artifactFile = $state<File | null>(null);
+	let artifactUrl = $state('');
+	let artifactTargetId = $state<string>('');
+	let artifactUploading = $state(false);
+	let dragActive = $state(false);
+	const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+
+	let artifactTargetOptions = $derived(
+		(targetsStore.targets ?? []).map((t) => ({
+			value: t.id,
+			label: t.display_name || t.target_value
+		}))
+	);
+
+	let artifactTargetLabel = $derived(
+		artifactTargetOptions.find((o) => o.value === artifactTargetId)?.label ?? 'Select target'
+	);
+
+	let artifactError = $state<string | null>(null);
+
+	let artifactCanSubmit = $derived(
+		!artifactUploading &&
+			!!artifactTargetId &&
+			(artifactMode === 'upload'
+				? !!artifactFile && artifactFile.size <= MAX_UPLOAD_BYTES
+				: artifactUrl.trim().length > 0)
+	);
+
+	function humanBytes(n: number): string {
+		if (n < 1024) return `${n} B`;
+		if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+		if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+		return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+	}
+
+	function handleFileDrop(e: DragEvent) {
+		e.preventDefault();
+		dragActive = false;
+		const f = e.dataTransfer?.files?.[0];
+		if (f) selectArtifactFile(f);
+	}
+
+	function selectArtifactFile(f: File) {
+		artifactError = null;
+		if (f.size > MAX_UPLOAD_BYTES) {
+			artifactError = `File is larger than 500 MB (${humanBytes(f.size)}).`;
+			artifactFile = null;
+			return;
+		}
+		artifactFile = f;
+	}
+
+	function handleFilePick(e: Event) {
+		const f = (e.target as HTMLInputElement).files?.[0];
+		if (f) selectArtifactFile(f);
+	}
+
+	async function handleArtifactSubmit(e?: Event) {
+		e?.preventDefault();
+		if (!artifactCanSubmit) return;
+		artifactUploading = true;
+		artifactError = null;
+		try {
+			const result =
+				artifactMode === 'upload' && artifactFile
+					? await artifactsApi.ingestUpload(artifactTargetId, artifactFile)
+					: await artifactsApi.ingestUrl(artifactTargetId, artifactUrl.trim());
+			toast.success(`Binary ingested · sha256 ${result.sha256.slice(0, 10)}…`);
+			resetArtifactForm();
+			open = false;
+			// Jump to the target page so the operator can see the new artifact row
+			// + any auto-detected sources and ingest-time findings.
+			goto(ROUTES.target(artifactTargetId));
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Upload failed';
+			artifactError = msg;
+			toast.error(msg);
+		} finally {
+			artifactUploading = false;
+		}
+	}
+
+	function resetArtifactForm() {
+		artifactFile = null;
+		artifactUrl = '';
+		artifactError = null;
+		artifactMode = 'upload';
+	}
+
+	$effect(() => {
+		// On open, fetch the project's targets so the operator can attach
+		// an artifact to an existing DOMAIN/IP/URL target.
+		const projectSlug = projectsStore.activeProject?.slug;
+		if (open && projectSlug && activeTab === 'artifact') {
+			untrack(() => {
+				void targetsStore.fetchAll(projectSlug, 1, false);
+			});
+		}
+	});
 </script>
 
 <Dialog.Root bind:open={() => open, (next) => (next ? (open = true) : guard.close())}>
@@ -313,9 +424,28 @@
 	>
 		<Dialog.Header class="border-b px-6 py-4">
 			<Dialog.Title>Add target</Dialog.Title>
-			<Dialog.Description>Domain, IP address, CIDR range, URL or ASN.</Dialog.Description>
+			<Dialog.Description>
+				{activeTab === 'artifact'
+					? 'Upload or fetch an executable or Android APK.'
+					: 'Domain, IP address, CIDR range, URL or ASN.'}
+			</Dialog.Description>
 		</Dialog.Header>
 
+		<Tabs.Root value={activeTab} onValueChange={(v) => (activeTab = v as 'target' | 'artifact')}>
+			<div class="border-b px-6 pt-3">
+				<Tabs.List class="w-full">
+					<Tabs.Trigger value="target" class="flex-1 gap-2">
+						<Globe class="size-4" aria-hidden="true" />
+						Target
+					</Tabs.Trigger>
+					<Tabs.Trigger value="artifact" class="flex-1 gap-2">
+						<FileUp class="size-4" aria-hidden="true" />
+						Artifact
+					</Tabs.Trigger>
+				</Tabs.List>
+			</div>
+
+			<Tabs.Content value="target" class="mt-0">
 		<form
 			onsubmit={handleSubmit}
 			class="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]"
@@ -473,6 +603,148 @@
 				</LoadingButton>
 			</div>
 		</form>
+			</Tabs.Content>
+
+			<Tabs.Content value="artifact" class="mt-0">
+				<form
+					onsubmit={handleArtifactSubmit}
+					class="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
+				>
+					<ScrollArea class="min-h-0">
+						<div class="space-y-5 px-6 py-5">
+							<div class="space-y-3">
+								<Label>Attach to target</Label>
+								{#if artifactTargetOptions.length === 0}
+									<p class="text-sm text-muted-foreground">
+										Add a domain, IP, or URL target first — artifacts link to an existing target.
+									</p>
+								{:else}
+									<Select.Root
+										type="single"
+										value={artifactTargetId}
+										onValueChange={(v) => (artifactTargetId = v)}
+									>
+										<Select.Trigger>{artifactTargetLabel}</Select.Trigger>
+										<Select.Content>
+											{#each artifactTargetOptions as opt (opt.value)}
+												<Select.Item value={opt.value}>{opt.label}</Select.Item>
+											{/each}
+										</Select.Content>
+									</Select.Root>
+								{/if}
+							</div>
+
+							<div class="space-y-3">
+								<Label>Source</Label>
+								<RadioGroup.Root
+									value={artifactMode}
+									onValueChange={(v) => (artifactMode = v as ArtifactMode)}
+									class="grid grid-cols-2 gap-2"
+								>
+									<Label
+										class="flex cursor-pointer items-center gap-2 rounded-md border bg-card p-3 hover:bg-accent/40"
+									>
+										<RadioGroup.Item value="upload" />
+										<FileUp class="size-4" aria-hidden="true" />
+										<span class="text-sm">Upload file</span>
+									</Label>
+									<Label
+										class="flex cursor-pointer items-center gap-2 rounded-md border bg-card p-3 hover:bg-accent/40"
+									>
+										<RadioGroup.Item value="url" />
+										<Link2Icon class="size-4" aria-hidden="true" />
+										<span class="text-sm">Fetch URL</span>
+									</Label>
+								</RadioGroup.Root>
+							</div>
+
+							{#if artifactMode === 'upload'}
+								<div class="space-y-3">
+									<Label for="artifact-file">File</Label>
+									<label
+										for="artifact-file"
+										class="flex cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-8 text-center transition-colors {dragActive
+											? 'border-primary bg-accent/40'
+											: 'border-muted-foreground/30 hover:border-muted-foreground/60'}"
+										ondragenter={(e) => {
+											e.preventDefault();
+											dragActive = true;
+										}}
+										ondragover={(e) => e.preventDefault()}
+										ondragleave={() => (dragActive = false)}
+										ondrop={handleFileDrop}
+									>
+										<input
+											id="artifact-file"
+											type="file"
+											class="sr-only"
+											accept=".apk,.ipa,.exe,.dmg,application/octet-stream"
+											onchange={handleFilePick}
+										/>
+										{#if artifactFile}
+											<FileUp class="mb-2 size-6 text-muted-foreground" aria-hidden="true" />
+											<span class="text-sm font-medium">{artifactFile.name}</span>
+											<span class="mt-1 text-xs text-muted-foreground">
+												{humanBytes(artifactFile.size)}
+											</span>
+										{:else}
+											<FileUp class="mb-2 size-6 text-muted-foreground" aria-hidden="true" />
+											<span class="text-sm text-muted-foreground">
+												Drop a binary or APK, or click to pick one.
+											</span>
+											<span class="mt-1 text-2xs text-muted-foreground">
+												Max 500 MB · ELF, PE, Mach-O, APK
+											</span>
+										{/if}
+									</label>
+								</div>
+							{:else}
+								<div class="space-y-3">
+									<Label for="artifact-url">URL</Label>
+									<Input
+										id="artifact-url"
+										type="text"
+										placeholder="https://example.com/app-release.apk"
+										bind:value={artifactUrl}
+									/>
+									<p class="text-2xs text-muted-foreground">
+										Private IPs and metadata endpoints are rejected server-side.
+									</p>
+								</div>
+							{/if}
+
+							{#if artifactError}
+								<div role="alert" class="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+									{artifactError}
+								</div>
+							{/if}
+						</div>
+					</ScrollArea>
+
+					<div class="flex flex-wrap items-center justify-end gap-2 border-t bg-card px-6 py-4">
+						<Button
+							type="button"
+							variant="outline"
+							onclick={() => {
+								resetArtifactForm();
+								open = false;
+							}}
+							disabled={artifactUploading}
+						>
+							Cancel
+						</Button>
+						<LoadingButton
+							type="submit"
+							loading={artifactUploading}
+							loadingLabel="Uploading"
+							disabled={!artifactCanSubmit}
+						>
+							Ingest
+						</LoadingButton>
+					</div>
+				</form>
+			</Tabs.Content>
+		</Tabs.Root>
 	</Dialog.Content>
 </Dialog.Root>
 
