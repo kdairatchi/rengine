@@ -114,6 +114,9 @@ class PreviewService:
         detected_kind = self._detect(existing)
         expected_kind = _COORD_TO_KIND[coord.type]
         if detected_kind != expected_kind:
+            # Drop the mismatched blob so a retry of the same coord
+            # re-fetches instead of resurrecting the cached mismatch.
+            self._store.discard(existing.token)
             raise KindMismatch(
                 f"coord {coord.type} expected {expected_kind.value} "
                 f"but detected {detected_kind.value}"
@@ -185,8 +188,18 @@ class PreviewService:
         )
         return self._detector.detect(blob).kind
 
+    def claim_scratch(self, token: str) -> ScratchToken | None:
+        """Route-layer entry point: resolve a scratch token to its blob
+        path for promotion into an Artifact. Returns None for a malformed
+        / expired / unknown token. Keeps the store private."""
+        return self._store.get(token)
+
+    def purge_expired(self) -> int:
+        """Pass-through for the janitor hook."""
+        return self._store.purge_expired()
+
     @staticmethod
-    def _extract_metadata(coord_type: str, payload: bytes) -> PackageMetadata:  # noqa: D401
+    def _extract_metadata(coord_type: str, payload: bytes) -> PackageMetadata:
         if coord_type == "npm":
             return extract_npm_metadata(payload)
         if coord_type == "pypi":

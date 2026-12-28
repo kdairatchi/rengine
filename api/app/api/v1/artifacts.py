@@ -986,8 +986,12 @@ async def commit_preview(
     service: Annotated[ArtifactService, Depends(get_service)],
     preview_service: Annotated[PreviewService, Depends(get_preview_service)],
 ):
-    """Promote a scratched preview into a content-addressed Artifact row."""
-    token = preview_service._store.get(body.scratch_token)
+    """Promote a scratched preview into a content-addressed Artifact row.
+
+    Spec: a sha256 collision on the same target returns 409 with the
+    existing row in the body so the UI can de-dupe without a second call.
+    """
+    token = preview_service.claim_scratch(body.scratch_token)
     if token is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1003,4 +1007,14 @@ async def commit_preview(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"reason": exc.code.value, "detail": exc.detail},
         ) from exc
-    return await _to_response(result, service)
+    response = await _to_response(result, service)
+    if not result.was_new_blob and not result.was_new_link:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "reason": "artifact_exists",
+                "detail": "artifact already linked to this target",
+                "existing": response.model_dump(mode="json"),
+            },
+        )
+    return response

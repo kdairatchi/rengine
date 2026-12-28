@@ -109,6 +109,23 @@ class Scratch(unittest.TestCase):
         self.store.purge_expired()
         self.assertFalse(t.path.exists())
 
+    def test_get_rejects_path_traversal_token(self) -> None:
+        self.assertIsNone(self.store.get("../../etc/passwd"))
+        self.assertIsNone(self.store.get("foo/bar"))
+        self.assertIsNone(self.store.get(""))
+        self.assertIsNone(self.store.get("a" * 200))
+
+    def test_discard_removes_token_and_blob(self) -> None:
+        t = self.store.reserve("pkg:npm/lodash@4.17.21")
+        self.store.write(t, _npm_tarball())
+        self.store.discard(t.token)
+        self.assertFalse(t.path.exists())
+        self.assertIsNone(self.store.get(t.token))
+
+    def test_discard_ignores_malformed_token(self) -> None:
+        # Must not raise and must not touch the filesystem.
+        self.store.discard("../../etc/passwd")
+
 
 # ---------------- PreviewService ----------------
 
@@ -253,6 +270,32 @@ class Preview(unittest.TestCase):
         )
         with self.assertRaises(SkopeoRequired):
             svc.preview("pkg:docker/library/nginx@sha256:abc")
+
+    def test_kind_mismatch_discards_cached_blob(self) -> None:
+        """A retry of the same coord after a mismatch must re-fetch, not
+        resurrect the mismatched cache."""
+        url = "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"
+        svc = self._service({url: b"not-a-tarball"})
+        with self.assertRaises(KindMismatch):
+            svc.preview("pkg:npm/lodash@4.17.21")
+        # Second call should mint a NEW scratch token; cache was cleared.
+        svc._fetcher.payloads[url] = _npm_tarball()
+        preview = svc.preview("pkg:npm/lodash@4.17.21")
+        self.assertEqual(preview.kind, ArtifactKind.NPM_PACKAGE)
+        self.assertEqual(len(svc._fetcher.calls), 2, "retry must re-fetch")
+
+    def test_claim_scratch_round_trips(self) -> None:
+        url = "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"
+        svc = self._service({url: _npm_tarball()})
+        preview = svc.preview("pkg:npm/lodash@4.17.21")
+        token = svc.claim_scratch(preview.scratch_token)
+        self.assertIsNotNone(token)
+        self.assertEqual(token.token, preview.scratch_token)
+        self.assertTrue(token.path.exists())
+
+    def test_claim_scratch_rejects_bad_token(self) -> None:
+        svc = self._service({})
+        self.assertIsNone(svc.claim_scratch("../../etc/passwd"))
 
 
 if __name__ == "__main__":

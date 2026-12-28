@@ -10,8 +10,8 @@ read, not by a background thread.
 
 from __future__ import annotations
 
-import hashlib
 import json
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -19,6 +19,14 @@ from pathlib import Path
 from typing import Callable
 
 TOKEN_BYTES = 24
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{1,128}$")
+
+
+def _is_valid_token(token: str) -> bool:
+    """A scratch token is the url-safe base64 string minted by
+    `secrets.token_urlsafe`. Reject anything else — a hostile caller
+    can't drive the store to read a path outside `root`."""
+    return bool(_TOKEN_RE.match(token))
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +83,25 @@ class ScratchStore:
         token.path.write_bytes(payload)
 
     def get(self, token: str) -> ScratchToken | None:
-        """Return a live token, or None if expired / missing."""
+        """Return a live token, or None if expired / missing / malformed."""
+        if not _is_valid_token(token):
+            return None
+        return self._load(token)
+
+    def discard(self, token: str) -> None:
+        """Permanently remove a token + its blob. Used when a preview's
+        detected kind doesn't match the coord: we don't want a second
+        preview to resurrect the mismatched cache."""
+        if not _is_valid_token(token):
+            return
+        import shutil
+
+        blob_dir = self.root / token
+        if blob_dir.exists():
+            shutil.rmtree(blob_dir, ignore_errors=True)
+        (self.root / f"{token}.meta.json").unlink(missing_ok=True)
+
+    def _load(self, token: str) -> ScratchToken | None:
         meta_path = self.root / f"{token}.meta.json"
         if not meta_path.exists():
             return None
@@ -117,24 +143,20 @@ class ScratchStore:
         return removed
 
     def _find_live_by_coord(self, coord: str) -> ScratchToken | None:
-        coord_hash = hashlib.sha256(coord.encode()).hexdigest()
         # Linear scan over outstanding meta files is fine: TTL caps the
-        # live set at a few hundred entries. If that bound tightens, add
-        # a coord-indexed symlink alongside the meta file.
+        # live set at a few hundred entries.
         for meta_path in self.root.glob("*.meta.json"):
             try:
                 meta = json.loads(meta_path.read_text())
             except (OSError, json.JSONDecodeError):
                 continue
             if meta.get("coord") != coord:
-                # cheap pre-check short-circuits most entries
-                _ = coord_hash  # keep hash computed for future indexing
                 continue
             created_at = float(meta.get("created_at", 0))
             if self._now() - created_at > self.ttl_seconds:
                 continue
             token = str(meta.get("token") or "")
-            if not token:
+            if not _is_valid_token(token):
                 continue
             return ScratchToken(
                 token=token,
