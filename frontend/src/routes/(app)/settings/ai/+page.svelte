@@ -10,6 +10,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
 	import { Switch } from '$lib/components/ui/switch/index.js';
 	import EmptyState from '$lib/components/empty-state.svelte';
+	import AiLocalDiscovery from '$lib/components/settings/ai-local-discovery.svelte';
 	import AiProvidersPanel from '$lib/components/settings/ai-providers-panel.svelte';
 	import AiUsageSheet from '$lib/components/settings/ai-usage-sheet.svelte';
 	import SettingRow from '$lib/components/settings/setting-row.svelte';
@@ -109,6 +110,10 @@
 				onCheckedChange={setEnabled}
 			/>
 		</SettingRow>
+
+		<SettingSection id="ai-local" title="Local AI" class="border-t">
+			<AiLocalDiscovery />
+		</SettingSection>
 
 		<SettingSection id="ai-connection" title="Providers" class="border-t">
 			<AiProvidersPanel />

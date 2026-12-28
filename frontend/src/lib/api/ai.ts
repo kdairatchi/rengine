@@ -15,6 +15,18 @@ import type {
 	AiTestResult
 } from '$lib/types/ai';
 
+export interface LocalEndpoint {
+	base_url: string;
+	server_hint: string;
+	models: string[];
+	error: string | null;
+}
+
+export interface LocalDiscoverResult {
+	endpoints: LocalEndpoint[];
+	candidates_tried: string[];
+}
+
 export const aiApi = {
 	calls(limit: number, before?: string): Promise<AiCallPage> {
 		const query = new URLSearchParams({ limit: String(limit) });
@@ -76,5 +88,13 @@ export const aiApi = {
 
 	saveOnboarding(body: AiOnboarding): Promise<AiOnboardingRead> {
 		return api.put<AiOnboardingRead>('/onboarding/ai', body);
+	},
+
+	discoverLocal(): Promise<LocalDiscoverResult> {
+		return api.get<LocalDiscoverResult>('/ai/local/discover');
+	},
+
+	probeLocal(base_url: string): Promise<LocalEndpoint> {
+		return api.post<LocalEndpoint>('/ai/local/probe', { base_url });
 	}
 };
