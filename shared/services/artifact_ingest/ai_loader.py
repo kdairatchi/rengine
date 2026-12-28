@@ -101,9 +101,41 @@ def _construct_from_pack(row: MarketplacePack):
             timeout_s=int(meta.get("fabric_timeout_s", 180)),
         )
 
-    # Future: "vulnhuntr", "strix". For now, unknown runners are
-    # skipped with a log rather than raising, so a half-built pack
-    # doesn't knock out the whole fleet.
+    if runner_type == "vulnhuntr":
+        from stages.artifact_analysis.providers.vulnhuntr_runner import (
+            VulnhuntrRunnerProvider,
+        )
+
+        # Glob lists come in as JSON arrays of strings. None means
+        # "use defaults"; an empty list means "no filter". We pass
+        # tuple | None so the provider can distinguish both.
+        raw_inc = meta.get("vulnhuntr_include_globs")
+        raw_exc = meta.get("vulnhuntr_exclude_globs")
+        include = (
+            tuple(str(g) for g in raw_inc) if isinstance(raw_inc, list) else None
+        )
+        exclude = (
+            tuple(str(g) for g in raw_exc) if isinstance(raw_exc, list) else None
+        )
+        return VulnhuntrRunnerProvider(
+            slug=row.slug,
+            image=meta.get("vulnhuntr_image", "rengine-vulnhuntr:latest"),
+            credential_ref=row.credential_ref,
+            analyze=meta.get("vulnhuntr_analyze") or None,
+            timeout_s=int(meta.get("vulnhuntr_timeout_s", 1800)),
+            max_files=int(meta.get("vulnhuntr_max_files", 300)),
+            max_loc=int(meta.get("vulnhuntr_max_loc", 15000)),
+            strict_entry_points=bool(
+                meta.get("vulnhuntr_strict_entry_points", False)
+            ),
+            include_globs=include,
+            exclude_globs=exclude,
+        )
+
+    # strix is wired at /strix/runs and doesn't take a per-blob route;
+    # its marketplace row is left as a cosmetic entry if an operator
+    # creates one. Unknown runner types skip with a log so a half-built
+    # pack doesn't knock out the whole fleet.
     logger.info(
         "ai_loader: pack %s has unknown runner_type=%r; skipped",
         row.slug,

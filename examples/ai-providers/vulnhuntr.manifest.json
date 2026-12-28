@@ -1,0 +1,20 @@
+{
+  "slug": "ai.vulnhuntr",
+  "name": "Vulnhuntr · protectai/vulnhuntr",
+  "kind": "ai_provider",
+  "description": "Runs Vulnhuntr against uploaded Python source archives (npm/pypi/unknown kinds). One finding per detected vulnerability — LFI, RCE, SSRF, AFO, SQLI, XSS, IDOR — with the raw analysis, PoC, and confidence score on each. Needs an AI connection (anthropic, openai, or openai_compatible).",
+  "source_url": "https://github.com/protectai/vulnhuntr",
+  "version": "latest",
+  "install_recipe": "docker build -t rengine-vulnhuntr:latest https://github.com/protectai/vulnhuntr.git#main",
+  "install_timeout_sec": 900,
+  "metadata": {
+    "runner_type": "vulnhuntr",
+    "vulnhuntr_image": "rengine-vulnhuntr:latest",
+    "vulnhuntr_timeout_s": 1800,
+    "vulnhuntr_max_files": 300,
+    "vulnhuntr_max_loc": 15000,
+    "vulnhuntr_strict_entry_points": false,
+    "vulnhuntr_include_globs": null,
+    "vulnhuntr_exclude_globs": null
+  }
+}

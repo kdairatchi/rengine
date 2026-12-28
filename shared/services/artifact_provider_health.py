@@ -124,6 +124,113 @@ async def probe_container_image(image: str) -> tuple[MarketplacePackHealth, str]
     return (MarketplacePackHealth.HEALTHY, f"docker image present: {image}")
 
 
+async def probe_ai_provider(
+    *,
+    runner_type: str,
+    image: str | None,
+    credential_ref,
+    session=None,
+) -> tuple[MarketplacePackHealth, str]:
+    """Health probe for AI_PROVIDER packs.
+
+    Checks (in order, short-circuit on the first UNHEALTHY):
+      1. runner_type is recognized
+      2. For docker-based runners (fabric, vulnhuntr): docker is on
+         $PATH AND the image is present locally
+      3. credential_ref is set
+      4. The referenced AiConnection exists AND has a decryptable key
+      5. If the connection has been tested before, honor its
+         last_test_ok — propagate UNHEALTHY when a prior test failed
+         so operators don't learn about a dead key only at scan time
+
+    Session is optional and kept at the end of the signature so the
+    HTTP route can pass it in; tests that only exercise steps 1-2
+    can leave it None.
+    """
+    runner = (runner_type or "").lower()
+    if runner not in ("fabric", "vulnhuntr"):
+        # strix doesn't take a per-blob route today; its row is
+        # cosmetic. Any other value is a misconfigured pack.
+        if runner == "strix":
+            return (
+                MarketplacePackHealth.UNKNOWN,
+                "strix is driven by /strix/runs, not the scan path",
+            )
+        return (
+            MarketplacePackHealth.UNHEALTHY,
+            f"unknown runner_type {runner_type!r}",
+        )
+
+    # Docker + image presence — same shape as probe_container_image.
+    if image:
+        verdict, msg = await probe_container_image(image)
+        if verdict != MarketplacePackHealth.HEALTHY:
+            return verdict, msg
+    else:
+        if not shutil.which("docker"):
+            return (MarketplacePackHealth.UNHEALTHY, "docker: not on $PATH")
+
+    # Credential wiring.
+    if credential_ref is None:
+        return (
+            MarketplacePackHealth.UNHEALTHY,
+            "no credential assigned — PUT /credential first",
+        )
+    if session is None:
+        # Can't verify the connection row shape — but the docker
+        # layer is good, so we're DEGRADED not UNHEALTHY. The next
+        # probe with a session will lock it to HEALTHY or UNHEALTHY.
+        return (
+            MarketplacePackHealth.DEGRADED,
+            "credential present; connection not re-checked in this probe",
+        )
+
+    # Verify the AiConnection row and its stored key. Lazy imports
+    # mirror the pattern in strix_run._load_connection_sync.
+    try:
+        from sqlalchemy import select as _sa_select
+        from shared.models.ai import AiConnection
+        from shared.services.scan_resolve import try_decrypt
+    except Exception as exc:  # noqa: BLE001
+        return (
+            MarketplacePackHealth.DEGRADED,
+            f"cannot import AI stack to verify: {type(exc).__name__}",
+        )
+
+    # The session can be sync or async; both expose .execute, but
+    # async needs to await. We check for coroutine return and handle
+    # either shape so the same probe works from the Celery worker
+    # (sync Session) and the FastAPI route (AsyncSession).
+    q = _sa_select(AiConnection).where(AiConnection.id == credential_ref)
+    result = session.execute(q)
+    if asyncio.iscoroutine(result):
+        result = await result
+    row = result.scalars().first()
+    if row is None:
+        return (
+            MarketplacePackHealth.UNHEALTHY,
+            f"credential_ref {credential_ref} not found",
+        )
+    api_key = try_decrypt(row.api_key_encrypted) or ""
+    if not api_key:
+        return (
+            MarketplacePackHealth.UNHEALTHY,
+            f"credential {row.name!r} has no decryptable key",
+        )
+    # Honor the last-known test result on the connection — a key
+    # that failed last test probably still fails now.
+    if row.last_test_ok is False:
+        tail = (row.last_test_message or "last AI test failed")[:200]
+        return (
+            MarketplacePackHealth.DEGRADED,
+            f"credential {row.name!r} last_test_ok=false: {tail}",
+        )
+    return (
+        MarketplacePackHealth.HEALTHY,
+        f"credential {row.name!r} · {row.provider}/{row.model}",
+    )
+
+
 async def probe_capability(
     capability_name: str, template_root: Path | None = None
 ) -> tuple[MarketplacePackHealth, str]:

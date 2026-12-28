@@ -95,11 +95,109 @@ The pack maps your `AiConnection.provider` to Fabric's vendor name:
 LM Studio and Ollama sit behind `openai_compatible` with a `base_url`
 pointing at the local server.
 
-## Vulnhuntr
+## Vulnhuntr (runner)
 
-**Not yet packaged.** Vulnhuntr doesn't ship an official Docker image —
-the README gives a build command only. A follow-up ticket wraps that
-build step in `install_recipe` and parses the labeled-text output.
+Based on the official Dockerfile the Vulnhuntr repo ships
+(`FROM python:3.10-bookworm` with `ENTRYPOINT ["vulnhuntr"]`).
+No published Docker Hub image, so install builds from the git ref.
+
+### Install
+
+```bash
+curl -X POST http://your.rengine/api/v1/marketplace/packs \
+  -H "Content-Type: application/json" \
+  --data @vulnhuntr.manifest.json
+
+curl -X PUT http://your.rengine/api/v1/marketplace/packs/ai.vulnhuntr/credential \
+  --data '{"credential_ref": "<AiConnection.id>"}'
+
+# Builds rengine-vulnhuntr:latest from protectai/vulnhuntr@main — ~5 min
+curl -X POST http://your.rengine/api/v1/marketplace/packs/ai.vulnhuntr/install
+```
+
+### What it does
+
+- Accepts NPM_PACKAGE, PYPI_PACKAGE, and UNKNOWN blobs.
+- Extracts the tarball to a tempdir (tarfile `filter="data"` for safety,
+  entry count capped at `vulnhuntr_max_files`, default 2000).
+- `docker run --rm -i --read-only --memory 2g --cpus 2.0
+  -e <PROVIDER_KEY>=... -v <extracted>:/src:ro
+  rengine-vulnhuntr:latest -r /src -l <claude|gpt|ollama>`
+- Parses the labeled-text `print_readable` output from
+  `vulnhuntr.__main__`: one Response block per analysis becomes one
+  finding, tagged with the Response's `vulnerability_types` (LFI /
+  RCE / SSRF / AFO / SQLI / XSS / IDOR) and `confidence_score`.
+- Severity maps from confidence: 8+ → high, 5–7 → medium,
+  3–4 → low, 0–2 → info.
+- Fingerprint = `sha256(capability|blob|sorted(vuln_types)|analysis[:64])[:16]`
+  so re-running on the same blob doesn't dupe.
+- Exit 124 (our timeout) still parses whatever finished printing
+  before the kill — Vulnhuntr emits records incrementally, so a
+  timed-out run on a huge repo still yields partial findings.
+
+### Cost controls
+
+Vulnhuntr's own README warns:
+
+> This tool has the potential to rack up hefty bills as it tries to
+> fit as much code in the LLMs context window as possible.
+
+Three pre-invoke budgets enforce spend ceilings. All three are
+checked BEFORE any `docker run` or LLM call. A breach logs and
+returns zero findings; the pack moves on and the reason surfaces in
+the install log.
+
+| Knob                              | Default | What it caps                          |
+|-----------------------------------|---------|---------------------------------------|
+| `vulnhuntr_max_files`             | 300     | file count after extract              |
+| `vulnhuntr_max_loc`               | 15000   | non-blank Python LoC under /src       |
+| `vulnhuntr_strict_entry_points`   | false   | refuses full-repo runs without `-a`   |
+| `vulnhuntr_include_globs`         | `null`  | restrict scan to files matching ANY   |
+| `vulnhuntr_exclude_globs`         | `null`  | drop files matching ANY (defaults when `null`) |
+
+Raising either `max_files` or `max_loc` is explicit opt-in to more
+spend. Setting `vulnhuntr_strict_entry_points: true` + a specific
+`vulnhuntr_analyze` subpath follows the Vulnhuntr README's
+recommendation and gives the tightest cost control — "Give
+Vulnhuntr specific files that handle remote user input and scan
+them individually."
+
+### File filtering (include / exclude globs)
+
+The include and exclude lists are applied BEFORE the LoC count and
+BEFORE any LLM call. Files that fail the filter are deleted from
+the extracted tree so Vulnhuntr's own walker never sees them.
+
+`vulnhuntr_exclude_globs: null` uses safe defaults that skip
+tests, `.venv`/`venv`, `node_modules`, `__pycache__`, `.git`,
+`build`/`dist`, `*.egg-info`, `migrations`, `alembic/versions`,
+`vendor`, `third_party`, and generated protobuf stubs. Pass
+`[]` to opt out of defaults and scan everything.
+
+Glob syntax matches Python's `Path.match`:
+
+| Glob                      | Matches                                       |
+|---------------------------|-----------------------------------------------|
+| `**/tests/**`             | any `tests/` folder nested under any parent   |
+| `tests/**`                | top-level `tests/`                            |
+| `**/test_*.py`            | pytest-style test files anywhere              |
+| `app/api/**/*.py`         | the `app/api/` subtree only                   |
+| `**/handlers/*.py`        | `handlers/` directly containing .py files     |
+
+Focus a scan on just auth + handler files:
+
+```json
+"vulnhuntr_include_globs": ["**/auth/**/*.py", "**/handlers/**/*.py"],
+"vulnhuntr_exclude_globs": ["**/test_*.py", "**/migrations/**"]
+```
+
+### Provider mapping
+
+| AiConnection.provider | Vulnhuntr flag | Env var          |
+|-----------------------|---------------|-------------------|
+| `anthropic`           | `claude`      | `ANTHROPIC_API_KEY` |
+| `openai`              | `gpt`         | `OPENAI_API_KEY`  |
+| `openai_compatible`   | `gpt`         | `OPENAI_API_KEY`  |
 
 ## Strix
 

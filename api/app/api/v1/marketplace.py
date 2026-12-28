@@ -395,6 +395,7 @@ async def probe_pack_health(
         ContainerManifestError,
     )
     from shared.services.artifact_provider_health import (
+        probe_ai_provider,
         probe_capability,
         probe_container_image,
     )
@@ -416,6 +417,14 @@ async def probe_pack_health(
             status_verdict, message = await probe_container_image(
                 manifest.image
             )
+    elif row.kind == MarketplacePackKind.AI_PROVIDER.value:
+        meta = row.metadata_json or {}
+        status_verdict, message = await probe_ai_provider(
+            runner_type=meta.get("runner_type", ""),
+            image=meta.get("fabric_image") or meta.get("vulnhuntr_image"),
+            credential_ref=row.credential_ref,
+            session=svc.session,
+        )
     else:
         return HealthOut(
             slug=slug,
