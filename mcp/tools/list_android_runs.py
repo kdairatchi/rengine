@@ -32,7 +32,7 @@ class Input(ToolInput):
     )
     runtime: str | None = Field(
         default=None,
-        description="Runtime slot filter (stub | redroid | mobsf).",
+        description="Runtime slot filter (redroid is the only implemented value).",
     )
     limit: int = Field(default=25, ge=1, le=MAX_RUNS)
 

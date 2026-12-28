@@ -20,14 +20,19 @@
 	import { sseStore } from '$lib/stores/sse.svelte';
 	import { projectsStore } from '$lib/stores/projects.svelte';
 	import * as Card from '$lib/components/ui/card';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
+	import { Textarea } from '$lib/components/ui/textarea';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Radio from '@lucide/svelte/icons/radio';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import XCircle from '@lucide/svelte/icons/x-circle';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { pageTitle } from '$lib/utilities/page-title';
 
 	const RUN_PARAM = 'run';
@@ -42,6 +47,58 @@
 	let selectedRunId = $state<string | null>(null);
 	let liveMessages = $state<Array<{ ts: number; msg: Record<string, unknown> }>>([]);
 	let liveUnsubscribe: (() => void) | null = null;
+
+	// Queue-run dialog state. The POST route takes a sha256; the
+	// operator pastes it from a binary page. Runtime list reflects
+	// what's actually implemented today — add new values here when
+	// their adapter lands (ADR-0004).
+	const RUNTIMES = ['redroid', 'mobsf'] as const;
+	type RuntimeChoice = (typeof RUNTIMES)[number];
+	let queueOpen = $state(false);
+	let queueSha256 = $state('');
+	let queueRuntime = $state<RuntimeChoice>('redroid');
+	let queueFridaScriptsText = $state('');
+	let queueTestPlan = $state('');
+	let queueSubmitting = $state(false);
+	let queueError = $state<string | null>(null);
+	const SHA256_RE = /^[a-f0-9]{64}$/i;
+	const queueValid = $derived(
+		SHA256_RE.test(queueSha256.trim()) && !queueSubmitting,
+	);
+
+	function openQueueDialog(): void {
+		queueSha256 = '';
+		queueRuntime = 'redroid';
+		queueFridaScriptsText = '';
+		queueTestPlan = '';
+		queueError = null;
+		queueSubmitting = false;
+		queueOpen = true;
+	}
+
+	async function submitQueueDialog(): Promise<void> {
+		if (!queueValid) return;
+		queueSubmitting = true;
+		queueError = null;
+		const scripts = queueFridaScriptsText
+			.split(/[\n,]/)
+			.map((s) => s.trim())
+			.filter(Boolean);
+		try {
+			await artifactsApi.queueAndroidScan(queueSha256.trim().toLowerCase(), {
+				runtime: queueRuntime,
+				frida_scripts: scripts,
+				test_plan: queueTestPlan.trim() || null,
+				project_id: projectsStore.activeProject?.id ?? null,
+			});
+			queueOpen = false;
+			await loadRuns();
+		} catch (e) {
+			queueError = e instanceof Error ? e.message : String(e);
+		} finally {
+			queueSubmitting = false;
+		}
+	}
 
 	const title = $derived(pageTitle('Android runs'));
 	$effect(() => {
@@ -141,7 +198,98 @@
 <PageHeader
 	title="Android runs"
 	description="Dynamic-analysis runs (redroid + Frida) and the worker capabilities behind them."
+	actions={queueActions}
 />
+
+{#snippet queueActions()}
+	<Button size="sm" onclick={openQueueDialog}>
+		<Plus class="size-4" />
+		New run
+	</Button>
+{/snippet}
+
+<Dialog.Root bind:open={queueOpen}>
+	<Dialog.Content size="sm">
+		<Dialog.Header>
+			<Dialog.Title>Queue an Android dynamic-analysis run</Dialog.Title>
+			<Dialog.Description>
+				Paste the binary's sha256 from its Artifacts page. The run executes
+				on a worker with the chosen runtime configured; if it is not, the
+				row lands as <code class="font-mono">failed</code> with the reason in
+				<code class="font-mono">stderr</code>.
+			</Dialog.Description>
+		</Dialog.Header>
+		<form
+			class="space-y-4"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void submitQueueDialog();
+			}}
+		>
+			<div class="space-y-1.5">
+				<Label for="queue-sha256">APK sha256</Label>
+				<Input
+					id="queue-sha256"
+					class="font-mono"
+					placeholder="64 lowercase hex chars"
+					bind:value={queueSha256}
+					autocomplete="off"
+					spellcheck={false}
+				/>
+			</div>
+			<div class="space-y-1.5">
+				<Label for="queue-runtime">Runtime</Label>
+				<select
+					id="queue-runtime"
+					class="flex h-9 w-full rounded-md border bg-background px-3 py-1 text-sm shadow-xs"
+					bind:value={queueRuntime}
+				>
+					{#each RUNTIMES as rt (rt)}
+						<option value={rt}>{rt}</option>
+					{/each}
+				</select>
+			</div>
+			<div class="space-y-1.5">
+				<Label for="queue-scripts">Frida scripts (redroid only)</Label>
+				<Input
+					id="queue-scripts"
+					placeholder="intercept_crypto.js, trace_ipc.js"
+					bind:value={queueFridaScriptsText}
+					autocomplete="off"
+					spellcheck={false}
+				/>
+				<p class="text-xs text-muted-foreground">
+					Comma or newline separated. Ignored for mobsf.
+				</p>
+			</div>
+			<div class="space-y-1.5">
+				<Label for="queue-plan">Test plan</Label>
+				<Textarea
+					id="queue-plan"
+					rows={3}
+					placeholder="e.g. exercise login + deep link"
+					bind:value={queueTestPlan}
+				/>
+			</div>
+			{#if queueError}
+				<p class="text-sm text-destructive">{queueError}</p>
+			{/if}
+			<Dialog.Footer>
+				<Button
+					type="button"
+					variant="outline"
+					onclick={() => (queueOpen = false)}
+					disabled={queueSubmitting}
+				>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={!queueValid}>
+					{queueSubmitting ? 'Queueing…' : 'Queue run'}
+				</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
 <section class="space-y-4 p-4">
 	<!-- Capability panel -->

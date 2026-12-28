@@ -3,10 +3,11 @@
 One row per Android dynamic-analysis invocation. Mirrors StrixRun's
 lifecycle (queued → running → succeeded|failed) so the UI reads both
 the same way. Runtime slot is pluggable: `redroid` (real container +
-Frida scripts, implemented) or `mobsf` (reserved for a future
-adapter). A worker without the runtime installed raises
-NotImplementedError at adapter build time — the service never
-fabricates results.
+Frida scripts) and `mobsf` (real MobSF REST API client). Both
+adapters are gated — redroid behind REDROID_ENABLED, mobsf behind
+MOBSF_URL + MOBSF_API_KEY. A worker without the runtime configured
+raises NotImplementedError at adapter build time; nothing in this
+pipeline emits synthetic findings (ADR-0004).
 """
 
 from __future__ import annotations
@@ -33,7 +34,9 @@ class AndroidRunState(StrEnum):
 class AndroidRuntime(StrEnum):
     # Only runtimes that run real analysis are listed. Add a new value
     # ONLY when the adapter under shared/services/android_runtime/ is
-    # implemented and returns observations from the actual device.
+    # implemented and returns observations from the actual device or
+    # a real third-party service. No reserved placeholder values —
+    # see ADR-0004.
     REDROID = "redroid"
     MOBSF = "mobsf"
 

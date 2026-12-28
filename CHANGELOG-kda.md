@@ -139,6 +139,26 @@ be rebased independently.
   stderr line naming the missing env var, and zero findings reach
   the DB. Plumbing verification uses integration tests against a
   real fixture APK on a redroid-capable worker. See ADR-0004.
+- **MobSF adapter — real, durable, gated.** `MobSFRuntime` is a
+  real `httpx` client against the MobSF REST API (upload → scan →
+  parse report). Gated by `MOBSF_URL` + `MOBSF_API_KEY`; without
+  them, `build_adapter("mobsf")` raises `NotImplementedError` at
+  factory time — identical policy to redroid. Report parser pulls
+  findings from `code_analysis`, `manifest_analysis`, `permissions`,
+  `certificate_analysis`, `network_security`, and `binary_analysis`
+  sections and normalizes MobSF's severity strings to the fork's
+  five-value set. 11 unit tests via `httpx.MockTransport` cover
+  happy path, auth failure, transport failure, missing APK, severity
+  normalization, and tolerance of missing sections across MobSF
+  releases.
+- **Queue-run dialog on /mobile-apps/android-runs.** PageHeader
+  gains a "New run" button opening a modal that takes an APK
+  sha256, runtime (redroid|mobsf), optional comma- or
+  newline-separated Frida scripts, and an optional test plan. Posts
+  to `/artifacts/binary/{sha256}/android-scan` and refreshes the
+  table on success. sha256 format validated client-side; server
+  returns 404 for a missing binary and the dialog surfaces it in
+  place.
 - **`docs/GLOSSARY.md`** — new entries for `AndroidRun`,
   `AndroidRuntime`, `CapabilityReport`, `EvidenceBundle`,
   `FridaProvisioner`, `FridaStreamRunner`, `StreamMode`.

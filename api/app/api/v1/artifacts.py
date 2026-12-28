@@ -824,10 +824,10 @@ async def queue_android_scan(
 ):
     """Queue an Android dynamic-analysis run against an APK.
 
-    Runtime slots: 'redroid' (real container + Frida scripts; default)
-    and 'mobsf' (reserved for a future adapter). A worker without the
-    runtime installed raises NotImplementedError at adapter build time
-    — the service never fabricates results.
+    Runtime slots: 'redroid' (real container + Frida scripts; the
+    only one implemented today). A worker without the runtime
+    installed raises NotImplementedError at adapter build time — the
+    service never fabricates results.
     """
     binary = await artifact_service.by_sha256(sha256)
     if binary is None:

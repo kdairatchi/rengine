@@ -152,6 +152,10 @@ or project_id from the client.
   `shared/models/android_run.py`, `api/app/api/v1/artifacts.py`,
   `shared/services/playbook/steps.py`. No path remains that emits
   a canned finding.
+- MobSF adapter: `shared/services/android_runtime/mobsf.py`. Real
+  HTTP client against the MobSF REST API, gated by `MOBSF_URL` +
+  `MOBSF_API_KEY`. Without them, `build_adapter("mobsf")` raises
+  at factory time — identical policy to redroid.
 - Lane 5a (lifecycle): `RedroidContainer` + `HostCheck` + preflight.
 - Lane 5b (provisioning): `FridaProvisioner` implements the ladder.
 - Lane 5c (stream): `FridaStreamRunner` default is BATCH.

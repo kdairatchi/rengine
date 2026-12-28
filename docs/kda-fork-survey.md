@@ -15,8 +15,8 @@ Dated 2026-12-28. Facts verified against the tree at commit
 |---|---|---|---|
 | `StubRuntime` | (removed) | **Deleted** — ADR-0004 §1 | Emitted labeled fake findings so plumbing could be proven without redroid. Policy change: no path in the fork emits fabricated findings. `build_adapter("stub")` now raises `NotImplementedError`. Plumbing verification uses the integration tests against a real fixture APK on a redroid-capable worker. |
 | `RedroidRuntime._disabled_result` | (removed) | **Deleted** — ADR-0004 §1 | Returned a `[REDROID DISABLED]` placeholder finding when `REDROID_ENABLED` was unset. Now the runtime exits `EX_CONFIG (78)` with empty findings and a clear stderr line — no row reaches the DB. |
-| `MobSFRuntime` | referenced in `AndroidRuntime` enum + `build_adapter` docstring | **Missing** — enum value exists, no implementation | Placeholder for ticket 42c. `build_adapter("mobsf")` raises `NotImplementedError` cleanly. |
-| `JiraIssueTracker.create / update` | `shared/services/issue_trackers/jira.py:51, 54` | **Partial** — bare `raise NotImplementedError` | Pre-existing upstream gap. Not touched this session. |
+| `MobSFRuntime` | `shared/services/android_runtime/mobsf.py` | **Implemented** — real HTTP client against the MobSF REST API | Gated by `MOBSF_URL` + `MOBSF_API_KEY`. Without them, `build_adapter("mobsf")` raises `NotImplementedError` at factory time. Upload + static scan + report parsing covered; dynamic analysis stays on redroid (that's redroid's whole point). 11 unit tests via `httpx.MockTransport`. |
+| `_Jira._body / _search` | `shared/services/issue_trackers/jira.py:51, 54` | **Not a stub** — abstract Template-Method methods | Both are overridden in `JiraCloud` (lines 176, 191) and `JiraDataCenter` (lines 210, 227). An earlier survey flagged these as gaps; that reading was wrong. |
 | `RedroidRuntime._run_scripts` WIRED placeholder | *previously* `redroid.py:196` | **Removed** — lane 5c replaced it | Was the "would have run for N seconds" fake-finding. Now runs real Frida. |
 
 ---

@@ -71,6 +71,18 @@ def build_adapter(runtime: str) -> AndroidRuntimeAdapter:
         from shared.services.android_runtime.redroid import RedroidRuntime
 
         return RedroidRuntime()
+    if runtime == "mobsf":
+        from shared.services.android_runtime.mobsf import (
+            MobSFRuntime,
+            enabled as _mobsf_enabled,
+        )
+
+        if not _mobsf_enabled():
+            raise NotImplementedError(
+                "mobsf runtime is gated behind MOBSF_URL + MOBSF_API_KEY; "
+                "set both on the worker to enable it."
+            )
+        return MobSFRuntime()
     raise NotImplementedError(
         f"android runtime {runtime!r} is not available on this worker"
     )
