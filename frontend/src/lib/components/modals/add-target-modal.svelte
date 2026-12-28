@@ -30,7 +30,7 @@
 	import { projectsStore } from '$lib/stores/projects.svelte';
 	import { scansStore } from '$lib/stores/scans.svelte';
 	import { targetsApi } from '$lib/api/targets';
-	import { artifactsApi } from '$lib/api/artifacts';
+	import { artifactsApi, type RegistryPreview } from '$lib/api/artifacts';
 	import { TargetType, formatTargetType } from '$lib/types/target';
 	import { getTargetTypeIcon } from '$lib/config/icons';
 	import { ROUTES } from '$lib/config/routes';
@@ -308,12 +308,15 @@
 		!!validationResult?.valid && !isSubmitting && !isValidating && !scanPending
 	);
 
-	// ---- Artifact tab (ticket 34) ----
-	type ArtifactMode = 'upload' | 'url';
+	// ---- Artifact tab (ticket 34 + 47-02b registry) ----
+	type ArtifactMode = 'upload' | 'url' | 'registry';
 	let activeTab = $state<'target' | 'artifact'>('target');
 	let artifactMode = $state<ArtifactMode>('upload');
 	let artifactFile = $state<File | null>(null);
 	let artifactUrl = $state('');
+	let artifactCoord = $state('');
+	let artifactPreview = $state<RegistryPreview | null>(null);
+	let artifactPreviewPending = $state(false);
 	let artifactTargetId = $state<string>('');
 	let artifactUploading = $state(false);
 	let dragActive = $state(false);
@@ -337,7 +340,16 @@
 			!!artifactTargetId &&
 			(artifactMode === 'upload'
 				? !!artifactFile && artifactFile.size <= MAX_UPLOAD_BYTES
-				: artifactUrl.trim().length > 0)
+				: artifactMode === 'url'
+					? artifactUrl.trim().length > 0
+					: // registry: commit needs a resolved preview + target
+						!!artifactPreview && !!artifactPreview.scratch_token)
+	);
+
+	let artifactPreviewCanRun = $derived(
+		!artifactPreviewPending &&
+			!artifactUploading &&
+			artifactCoord.trim().length > 0
 	);
 
 	function humanBytes(n: number): string {
@@ -375,10 +387,18 @@
 		artifactUploading = true;
 		artifactError = null;
 		try {
-			const result =
-				artifactMode === 'upload' && artifactFile
-					? await artifactsApi.ingestUpload(artifactTargetId, artifactFile)
-					: await artifactsApi.ingestUrl(artifactTargetId, artifactUrl.trim());
+			let result;
+			if (artifactMode === 'upload' && artifactFile) {
+				result = await artifactsApi.ingestUpload(artifactTargetId, artifactFile);
+			} else if (artifactMode === 'url') {
+				result = await artifactsApi.ingestUrl(artifactTargetId, artifactUrl.trim());
+			} else {
+				// registry: commit the preview we already resolved
+				result = await artifactsApi.commitRegistry(
+					artifactPreview!.scratch_token,
+					artifactTargetId
+				);
+			}
 			toast.success(`Binary ingested · sha256 ${result.sha256.slice(0, 10)}…`);
 			resetArtifactForm();
 			open = false;
@@ -394,9 +414,27 @@
 		}
 	}
 
+	async function handleRegistryPreview() {
+		if (!artifactPreviewCanRun) return;
+		artifactPreviewPending = true;
+		artifactError = null;
+		artifactPreview = null;
+		try {
+			artifactPreview = await artifactsApi.previewRegistry(artifactCoord.trim());
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Preview failed';
+			artifactError = msg;
+			toast.error(msg);
+		} finally {
+			artifactPreviewPending = false;
+		}
+	}
+
 	function resetArtifactForm() {
 		artifactFile = null;
 		artifactUrl = '';
+		artifactCoord = '';
+		artifactPreview = null;
 		artifactError = null;
 		artifactMode = 'upload';
 	}
@@ -639,7 +677,7 @@
 								<RadioGroup.Root
 									value={artifactMode}
 									onValueChange={(v) => (artifactMode = v as ArtifactMode)}
-									class="grid grid-cols-2 gap-2"
+									class="grid grid-cols-3 gap-2"
 								>
 									<Label
 										class="flex cursor-pointer items-center gap-2 rounded-md border bg-card p-3 hover:bg-accent/40"
@@ -654,6 +692,13 @@
 										<RadioGroup.Item value="url" />
 										<Link2Icon class="size-4" aria-hidden="true" />
 										<span class="text-sm">Fetch URL</span>
+									</Label>
+									<Label
+										class="flex cursor-pointer items-center gap-2 rounded-md border bg-card p-3 hover:bg-accent/40"
+									>
+										<RadioGroup.Item value="registry" />
+										<Link2Icon class="size-4" aria-hidden="true" />
+										<span class="text-sm">Registry</span>
 									</Label>
 								</RadioGroup.Root>
 							</div>
@@ -698,7 +743,7 @@
 										{/if}
 									</label>
 								</div>
-							{:else}
+							{:else if artifactMode === 'url'}
 								<div class="space-y-3">
 									<Label for="artifact-url">URL</Label>
 									<Input
@@ -710,6 +755,64 @@
 									<p class="text-2xs text-muted-foreground">
 										Private IPs and metadata endpoints are rejected server-side.
 									</p>
+								</div>
+							{:else}
+								<div class="space-y-3">
+									<Label for="artifact-coord">Package coord (PURL)</Label>
+									<div class="flex gap-2">
+										<Input
+											id="artifact-coord"
+											type="text"
+											placeholder="npm:lodash@4.17.21 · pypi:django@4.2.0 · docker:nginx@1.25"
+											bind:value={artifactCoord}
+											disabled={artifactPreviewPending || artifactUploading}
+										/>
+										<Button
+											type="button"
+											variant="outline"
+											onclick={handleRegistryPreview}
+											disabled={!artifactPreviewCanRun}
+										>
+											{artifactPreviewPending ? 'Resolving…' : 'Preview'}
+										</Button>
+									</div>
+									<p class="text-2xs text-muted-foreground">
+										Resolves against the allowed registries (npm, PyPI, Docker Hub).
+										Commit lands the content-addressed blob only after you review the metadata.
+									</p>
+
+									{#if artifactPreview}
+										<div class="rounded-md border bg-card p-3 text-sm">
+											<div class="mb-2 flex items-center justify-between">
+												<span class="font-medium">{artifactPreview.coord}</span>
+												<span class="text-2xs text-muted-foreground">
+													{humanBytes(artifactPreview.size_bytes)}
+												</span>
+											</div>
+											<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs text-muted-foreground">
+												<dt>sha256</dt>
+												<dd class="truncate font-mono text-foreground">
+													{artifactPreview.sha256}
+												</dd>
+												<dt>kind</dt>
+												<dd class="text-foreground">{artifactPreview.kind}</dd>
+												<dt>version</dt>
+												<dd class="text-foreground">{artifactPreview.declared_version || '—'}</dd>
+												{#if artifactPreview.license}
+													<dt>license</dt>
+													<dd class="text-foreground">{artifactPreview.license}</dd>
+												{/if}
+												<dt>resolved</dt>
+												<dd class="truncate text-foreground">{artifactPreview.resolved_url}</dd>
+												{#if artifactPreview.dependencies.length > 0}
+													<dt>deps</dt>
+													<dd class="text-foreground">
+														{artifactPreview.dependencies.length} declared
+													</dd>
+												{/if}
+											</dl>
+										</div>
+									{/if}
 								</div>
 							{/if}
 
