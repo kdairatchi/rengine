@@ -246,6 +246,50 @@ async def ingest_url(
     return await _to_response(result, service)
 
 
+async def _require_binary_in_scope(
+    *,
+    session: AsyncSession,
+    current_user,
+    sha256: str,
+    artifact_service: ArtifactService,
+):
+    """Resolve a sha256 to a Binary the caller is authorized to read.
+
+    A binary is in scope when the caller is a member of ANY project
+    that has a target linked to it. The 404 shape matches
+    _require_target_in_scope so neither route is an existence
+    oracle. Returns the Binary row to the caller.
+    """
+    binary = await artifact_service.by_sha256(sha256)
+    access = await _member_projects(session, current_user)
+    if binary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "binary.not_found",
+                "detail": (
+                    "sha256 does not resolve to a binary this user "
+                    "is authorized to read"
+                ),
+            },
+        )
+    if access is None:
+        return binary  # superuser
+    project_ids = await artifact_service.project_ids_for_binary(binary.id)
+    if not (project_ids & access):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "binary.not_found",
+                "detail": (
+                    "sha256 does not resolve to a binary this user "
+                    "is authorized to read"
+                ),
+            },
+        )
+    return binary
+
+
 async def _require_target_in_scope(
     *,
     session: AsyncSession,
@@ -364,9 +408,10 @@ async def _get_binary_by_sha(
     status_code=status.HTTP_201_CREATED,
 )
 async def attach_binary_source(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     artifact_service: Annotated[ArtifactService, Depends(get_service)],
     source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
     sha256: str,
     body: BinarySourceAttachRequest,
 ):
@@ -374,20 +419,23 @@ async def attach_binary_source(
 
     Rows added via this route are marked `operator_verified` so they
     win over auto-detected rows of the same kind in the UI-chip view.
+    Gated by the caller's membership of at least one project with a
+    target linked to this binary.
     """
-    binary_id = await _get_binary_by_sha(artifact_service, sha256)
-    if binary_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"reason": "binary.not_found", "sha256": sha256},
-        )
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    binary_id = binary.id
     row = await source_service.attach(
         binary_id=binary_id,
         kind=body.kind,
         provider=body.provider,
         url=body.url,
         confidence=BinarySourceConfidence.OPERATOR_VERIFIED,
-        added_by=_current_user.email if hasattr(_current_user, "email") else None,
+        added_by=current_user.email if hasattr(current_user, "email") else None,
     )
     await source_service.session.commit()
     return BinarySourceOut(
@@ -405,23 +453,25 @@ async def attach_binary_source(
     response_model=list[BinarySourceChipOut],
 )
 async def list_binary_source_chips(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     artifact_service: Annotated[ArtifactService, Depends(get_service)],
     source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
     sha256: str,
 ):
     """UI chip view: one chip per `UI_CHIP_KINDS`, each absent-aware.
 
     Absent kinds return `present=False` + `url=None` so the UI knows
     to render a greyed-out chip titled "no source URL recorded".
+    Gated by project membership (see `_require_binary_in_scope`).
     """
-    binary_id = await _get_binary_by_sha(artifact_service, sha256)
-    if binary_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"reason": "binary.not_found", "sha256": sha256},
-        )
-    chips = await source_service.ui_chips(binary_id)
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    chips = await source_service.ui_chips(binary.id)
     return [
         BinarySourceChipOut(
             kind=c.kind,
@@ -498,13 +548,25 @@ class TriageOut(BaseModel):
 
 @router.get("/binary/{sha256}/findings", response_model=list[BinaryFindingOut])
 async def list_binary_findings(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     finding_service: Annotated[
         BinaryFindingService, Depends(get_finding_service)
     ],
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
     sha256: str,
 ):
-    """Ingest-time findings for one Binary (identified by sha256)."""
+    """Ingest-time findings for one Binary (identified by sha256).
+
+    Gated by project membership — a caller must be a member of at
+    least one project with a target linked to this binary.
+    """
+    await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
     return [_finding_out(r) for r in await finding_service.for_binary(sha256)]
 
 
@@ -545,6 +607,8 @@ async def set_binary_finding_triage(
     triage_service: Annotated[
         BinaryFindingTriageService, Depends(get_triage_service)
     ],
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
     sha256: str,
     fingerprint: str,
     body: TriageIn,
@@ -553,11 +617,16 @@ async def set_binary_finding_triage(
 
     Keyed on (binary_id, fingerprint) — the decision follows the blob,
     not any particular target link. Reuses the Vulnerability state
-    vocabulary (open | confirmed | false_positive | accepted).
+    vocabulary (open | confirmed | false_positive | accepted). Gated
+    by project membership on any linked target.
     """
+    await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
     # Resolve sha256 → binary_id by looking up any finding on that binary.
-    # (ArtifactService would be the cleaner source but is heavier to
-    # wire; a single row is enough.)
     reads = await finding_service.for_binary(sha256)
     if not reads:
         raise HTTPException(
@@ -607,12 +676,18 @@ class BinaryFindingMetrics(BaseModel):
 
 @router.get("/metrics/binary-findings", response_model=BinaryFindingMetrics)
 async def binary_finding_metrics(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     finding_service: Annotated[
         BinaryFindingService, Depends(get_finding_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     project_id: uuid.UUID | None = None,
 ):
+    # When project_id is set the caller must be a member, same gate
+    # as the Strix queue body: cross-project returns 404 same shape
+    # as a missing project (no existence oracle).
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=project_id, access=access)
     """Operator-facing counts before we commit to a retention policy.
 
     Measurement first (ticket 39): decide reaper window + whether we
@@ -805,15 +880,17 @@ async def queue_strix_source_scan(
     path. Strix picks source-mode automatically for a filesystem target.
 
     When `project_id` is set, the caller must be a member of it —
-    same gate as the URL-mode queue route.
+    same gate as the URL-mode queue route. The binary itself is
+    also gated by membership on any of its linked targets.
     """
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
     access = await _member_projects(session, current_user)
     _assert_project_in_scope(project_id=body.project_id, access=access)
-    binary = await artifact_service.by_sha256(sha256)
-    if binary is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
-        )
     try:
         run, resolved = await source_service.queue_scan(
             binary.id,
@@ -900,13 +977,14 @@ def _android_out(r) -> AndroidScanOut:
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def queue_android_scan(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     sha256: str,
     body: AndroidScanIn,
     artifact_service: Annotated[ArtifactService, Depends(get_artifact_service)],
     android_service: Annotated[
         AndroidRunService, Depends(get_android_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ):
     """Queue an Android dynamic-analysis run against an APK.
 
@@ -914,12 +992,18 @@ async def queue_android_scan(
     only one implemented today). A worker without the runtime
     installed raises NotImplementedError at adapter build time — the
     service never fabricates results.
+
+    Gated by project membership on any linked target; an explicit
+    body.project_id must also pass the membership check.
     """
-    binary = await artifact_service.by_sha256(sha256)
-    if binary is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
-        )
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=body.project_id, access=access)
     if (binary.kind or "").lower() != "apk":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -967,14 +1051,21 @@ async def android_capabilities(_current_user: CurrentUser):
     response_model=AndroidScanOut,
 )
 async def get_android_scan(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     run_id: uuid.UUID,
     android_service: Annotated[
         AndroidRunService, Depends(get_android_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ):
+    """Fetch one android run; gated by project membership — same shape
+    as the Strix get route. Returns 404 when the run belongs to a
+    project the caller is not a member of."""
     run = await android_service.get(run_id)
-    if run is None:
+    access = await _member_projects(session, current_user)
+    if run is None or not _run_visible_to(
+        run_project_id=run.project_id, access=access
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="android run not found"
         )
@@ -986,14 +1077,24 @@ async def get_android_scan(
     response_model=list[AndroidScanOut],
 )
 async def list_android_scans(
-    _current_user: CurrentUser,
+    current_user: CurrentUser,
     android_service: Annotated[
         AndroidRunService, Depends(get_android_run_service)
     ],
+    session: Annotated[AsyncSession, Depends(get_session)],
     limit: int = 25,
 ):
+    """Recent android runs the caller can see; rows outside the
+    caller's project membership are filtered out before serialization.
+    """
+    access = await _member_projects(session, current_user)
     runs = await android_service.list_recent(limit=limit)
-    return [_android_out(r) for r in runs]
+    visible = [
+        r
+        for r in runs
+        if _run_visible_to(run_project_id=r.project_id, access=access)
+    ]
+    return [_android_out(r) for r in visible]
 
 
 # ---------- ticket 47-02: package registry preview-first ingest ----------

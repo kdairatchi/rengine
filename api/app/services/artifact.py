@@ -22,6 +22,7 @@ from app.services.binary_finding import BinaryFindingService
 from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
 from shared.models.binary import Binary, BinaryTargetLink
+from shared.models.target import Target
 from shared.services.artifact_ingest import (
     FileUploadIngestor,
     LocalPathIngestor,
@@ -317,3 +318,24 @@ class ArtifactService:
             )
         )
         return [row for row in result.scalars().all()]
+
+    async def project_ids_for_binary(
+        self, binary_id: uuid.UUID
+    ) -> frozenset[uuid.UUID]:
+        """Every project that has at least one target linked to this
+        binary. Used by sha256-keyed routes to enforce the caller's
+        project access: a reader must be a member of at least one of
+        these projects to see the binary at all.
+
+        An unlinked binary returns an empty set — no reader is
+        authorized, which is correct: a binary with no target link
+        belongs to no project.
+        """
+        result = await self.session.execute(
+            select(Target.project_id)
+            .join(BinaryTargetLink, BinaryTargetLink.target_id == Target.id)
+            .where(BinaryTargetLink.binary_id == binary_id)
+            .where(Target.project_id.is_not(None))
+            .distinct()
+        )
+        return frozenset(result.scalars().all())
