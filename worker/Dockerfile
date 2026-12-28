@@ -152,8 +152,13 @@ RUN set -eux; \
 # rea — real binary-analysis CLI, the rea_release_exposure provider depends
 # on `rea` being on $PATH. A bumped ARG REA_VERSION is all a refresh takes.
 ARG REA_VERSION=7.2.0
+# Tolerate missing versions on npm — same philosophy as zword below:
+# provider that needs `rea` logs "not installed" and skips. The
+# worker's core jobs (strix, android, marketplace install) don't
+# depend on rea.
 RUN npm install -g --omit=dev "rea-agents@${REA_VERSION}" \
-    && rea --version
+    && rea --version \
+    || echo "rea-agents install skipped; rea_release_exposure provider will log 'not installed'"
 
 # zword — standalone PE/Mach-O/.NET parser. No npm/apt channel yet; operator
 # drops the binary at ZWORD_URL during the build. Absent → provider that
