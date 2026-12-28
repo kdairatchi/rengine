@@ -117,6 +117,12 @@ VULNS = SurfaceDimension.VULNERABILITIES.value
 _TABLES = scan_deltas.TABLES
 _FAILED = ScanStatus.FAILED.value
 
+# SURFACE_ORDER includes artifact-centric dimensions (BINARY/APK) which are
+# upload-driven, not scan-indexed. Scan-backed overview iterations must use
+# _SCAN_ORDER to avoid KeyError against counts/firsts/retired dicts that are
+# built from _TABLES. Artifact counts come from the artifacts router.
+_SCAN_ORDER: tuple[str, ...] = tuple(k for k in SURFACE_ORDER if k in _TABLES)
+
 Counts = dict[str, dict[UUID, tuple[int, datetime]]]
 Covered = dict[str, dict[UUID, list[UUID]]]
 
@@ -306,7 +312,7 @@ class DashboardOverviewService:
         retired = await self._retired(covered, scans, series_cutoff)
         out.retired_in_window = {
             key: sum(retired[key].get(s.id, 0) for s in in_window)
-            for key in SURFACE_ORDER
+            for key in _SCAN_ORDER
         }
         out.daily = self._daily(
             scans,
@@ -510,6 +516,12 @@ class DashboardOverviewService:
         out: Covered = {key: {} for key in SURFACE_ORDER}
         for tid, runs in runs_by_target.items():
             for key, names in by_dimension.items():
+                # Artifact-centric dimensions (BINARY/APK) aren't tracked by
+                # Scan-indexed `counts` — their coverage is BinaryTargetLink,
+                # not scan runs. Skipping keeps out[key][tid] as [] which is
+                # the honest "no scan-based coverage" result.
+                if key not in counts:
+                    continue
                 out[key][tid] = [
                     r.id
                     for r in runs
@@ -592,7 +604,7 @@ class DashboardOverviewService:
                     for sid in latest_cover[key].values()
                 ),
             )
-            for key in SURFACE_ORDER
+            for key in _SCAN_ORDER
         ]
 
     async def _risk(
@@ -977,7 +989,7 @@ class DashboardOverviewService:
                 last_status=last.status,
                 last_at=_started(last),
             )
-            for key in SURFACE_ORDER:
+            for key in _SCAN_ORDER:
                 total = sum(
                     firsts[key].get(s.id, 0) for s in runs if s.id in baselines[key]
                 )
@@ -1061,7 +1073,7 @@ class DashboardOverviewService:
             if s.status == _FAILED:
                 day.failed += 1
             day.outcomes[s.status] = day.outcomes.get(s.status, 0) + 1
-            for dim in SURFACE_ORDER:
+            for dim in _SCAN_ORDER:
                 if s.id in baselines[dim]:
                     day.new[dim] += firsts[dim].get(s.id, 0)
                 day.retired[dim] += retired[dim].get(s.id, 0)

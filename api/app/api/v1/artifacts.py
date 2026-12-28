@@ -1,0 +1,1136 @@
+"""POST /artifacts/ingest — three ingest modes:
+
+1. multipart file upload: `file=@local.bin`
+2. local-path (operator passes an absolute path reNgine can read)
+3. URL (one-shot download with optional per-request headers)
+
+All three return the same `ArtifactIngestResponse` shape. Idempotent: posting
+the same bytes under the same target returns the existing Binary + Link.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import CurrentUser
+from app.core.database import get_session
+from app.services.artifact import ArtifactService, IngestResult
+from shared.models.target import Target as _Target
+from shared.services.evidence_bundle.service import (
+    UnauthorizedTarget as _UnauthorizedTarget,
+    assert_target_access as _assert_target_access,
+)
+from shared.services.project_access import member_projects as _member_projects
+from app.services.binary_finding import BinaryFindingRead, BinaryFindingService
+from app.services.binary_finding_triage import (
+    BinaryFindingTriageService,
+    InvalidTriageState,
+)
+from app.services.binary_source_service import BinarySourceService
+from shared.definitions.artifacts import ArtifactKind
+from shared.definitions.retention import MEDIA_ROOT
+from shared.models.binary_source import (
+    BinarySourceConfidence,
+    BinarySourceKind,
+    BinarySourceProvider,
+)
+from shared.services.artifact_ingest.base import IngestFailure
+from shared.services.package_registry import (
+    PREVIEW_SCRATCH_ROOT,
+    AllowlistViolation,
+    InvalidPurl,
+    KindMismatch,
+    PreviewService,
+    PypiIndexError,
+    RegistryPreview,
+    ScratchStore,
+    SkopeoRequired,
+    UnsupportedCoordType,
+    allowlist_from_env,
+)
+from shared.services.package_registry.http_fetch import FetchFailed, http_fetch
+from shared.services.package_registry.purl import parse_purl
+from shared.services.package_registry.resolve import resolve_coord
+
+# 47-05: map PURL coord-type to the BinarySource provider we tag the
+# ingested blob with. Keep this in lockstep with BinarySourceProvider.
+_COORD_PROVIDER = {
+    "npm": BinarySourceProvider.NPMJS,
+    "pypi": BinarySourceProvider.PYPI,
+    "docker": BinarySourceProvider.DOCKERHUB,
+}
+
+router = APIRouter(prefix="/artifacts", tags=["artifacts"])
+
+
+def get_preview_service() -> PreviewService:
+    return PreviewService(
+        store=ScratchStore(PREVIEW_SCRATCH_ROOT),
+        fetcher=http_fetch,
+        allowlist=allowlist_from_env(),
+    )
+
+
+def get_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ArtifactService:
+    return ArtifactService(session, MEDIA_ROOT)
+
+
+def get_source_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinarySourceService:
+    return BinarySourceService(session)
+
+
+def get_finding_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinaryFindingService:
+    return BinaryFindingService(session)
+
+
+def get_triage_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinaryFindingTriageService:
+    return BinaryFindingTriageService(session)
+
+
+class ArtifactIngestResponse(BaseModel):
+    binary_id: uuid.UUID
+    link_id: uuid.UUID
+    sha256: str
+    kind: ArtifactKind
+    arch: str
+    size_bytes: int
+    was_new_blob: bool
+    was_new_link: bool
+    link_count: int = Field(
+        description="How many targets this blob is linked to right now (dedup signal)."
+    )
+
+
+class LocalPathIngestRequest(BaseModel):
+    target_id: uuid.UUID
+    local_path: str = Field(min_length=1, max_length=4096)
+
+
+class URLIngestRequest(BaseModel):
+    target_id: uuid.UUID
+    url: str = Field(min_length=1, max_length=4096)
+    headers: dict[str, str] | None = None
+
+
+async def _to_response(
+    result: IngestResult,
+    service: ArtifactService,
+) -> ArtifactIngestResponse:
+    link_count = len(await service.targets_for_binary(result.binary.id))
+    return ArtifactIngestResponse(
+        binary_id=result.binary.id,
+        link_id=result.link.id,
+        sha256=result.binary.sha256,
+        kind=ArtifactKind(result.binary.kind),
+        arch=result.binary.arch,
+        size_bytes=result.binary.size_bytes,
+        was_new_blob=result.was_new_blob,
+        was_new_link=result.was_new_link,
+        link_count=link_count,
+    )
+
+
+@router.post(
+    "/ingest/upload",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_upload(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    file: Annotated[UploadFile, File()],
+    target_id: Annotated[uuid.UUID, Form()],
+):
+    """Stream a multipart upload into content-addressed storage."""
+    try:
+        result = await service.ingest_upload(
+            file.file,
+            target_id,
+            file.filename or "upload",
+        )
+    except IngestFailure as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if exc.code.value == "binary.oversize"
+            else status.HTTP_400_BAD_REQUEST,
+            detail={"reason": exc.code.value, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+@router.post(
+    "/ingest/path",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_local_path(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    body: LocalPathIngestRequest,
+):
+    """Ingest a binary already on reNgine's local filesystem."""
+    try:
+        result = await service.ingest_local_path(
+            Path(body.local_path), body.target_id
+        )
+    except IngestFailure as exc:
+        code = exc.code.value
+        http_status = (
+            status.HTTP_404_NOT_FOUND
+            if code == "binary.path_not_found"
+            else status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if code == "binary.oversize"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": code, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+@router.post(
+    "/ingest/url",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_url(
+    _current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    body: URLIngestRequest,
+):
+    """One-shot download via URL; headers (if given) are not persisted."""
+    try:
+        result = await service.ingest_url(
+            body.url, body.target_id, body.headers
+        )
+    except IngestFailure as exc:
+        code = exc.code.value
+        http_status = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if code == "binary.oversize"
+            else status.HTTP_502_BAD_GATEWAY
+            if code == "binary.fetch_failed"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": code, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
+
+
+async def _require_target_in_scope(
+    *,
+    session: AsyncSession,
+    current_user,
+    target_id: uuid.UUID,
+) -> _Target:
+    """Resolve target_id or raise 404.
+
+    Mirrors the evidence-ingest route's authz gate so a caller can
+    not see binaries or binary findings for a target they are not a
+    member of the project of. 404 (not 403) for both "wrong project"
+    and "no such target" to avoid an existence oracle — same shape
+    as ADR-0004 §4 and api/app/api/v1/evidence.py.
+    """
+    target = await session.get(_Target, target_id)
+    access = await _member_projects(session, current_user)
+    try:
+        if target is None:
+            raise _UnauthorizedTarget("target does not exist")
+        _assert_target_access(
+            target_project_id=target.project_id, access=access
+        )
+    except _UnauthorizedTarget:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "target.not_found",
+                "detail": (
+                    "target_id does not resolve to a target this "
+                    "user is authorized to read artifacts for"
+                ),
+            },
+        ) from None
+    return target
+
+
+@router.get(
+    "/by-target/{target_id}",
+    response_model=list[dict],
+)
+async def list_binaries_for_target(
+    current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    target_id: uuid.UUID,
+):
+    """All binaries linked to this target.
+
+    Gated by the caller's project membership — cross-project reads
+    return 404 identical to a missing target.
+    """
+    await _require_target_in_scope(
+        session=session, current_user=current_user, target_id=target_id
+    )
+    rows = await service.binaries_for_target(target_id)
+    return [
+        {
+            "id": str(b.id),
+            "sha256": b.sha256,
+            "kind": b.kind,
+            "arch": b.arch,
+            "original_filename": b.original_filename,
+            "size_bytes": b.size_bytes,
+            "first_seen": b.first_seen.isoformat(),
+            "last_seen": b.last_seen.isoformat(),
+        }
+        for b in rows
+    ]
+
+
+# ---------- ticket 33: binary source + release links ----------
+
+
+class BinarySourceAttachRequest(BaseModel):
+    kind: BinarySourceKind
+    provider: BinarySourceProvider
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class BinarySourceOut(BaseModel):
+    kind: str
+    provider: str
+    url: str
+    confidence: str
+    added_by: str | None
+    added_at: str
+
+
+class BinarySourceChipOut(BaseModel):
+    kind: str
+    present: bool
+    url: str | None
+    provider: str | None
+    confidence: str | None
+
+
+async def _get_binary_by_sha(
+    service: ArtifactService, sha256: str
+) -> uuid.UUID | None:
+    """Resolve a sha256 to binary_id without exposing the Binary row shape."""
+    from shared.models.binary import Binary as _Binary  # noqa: PLC0415
+
+    row = (
+        await service.session.execute(
+            __import__("sqlalchemy", fromlist=["select"])
+            .select(_Binary)
+            .where(_Binary.sha256 == sha256)
+        )
+    ).scalar_one_or_none()
+    return row.id if row else None
+
+
+@router.post(
+    "/binary/{sha256}/sources",
+    response_model=BinarySourceOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def attach_binary_source(
+    _current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    sha256: str,
+    body: BinarySourceAttachRequest,
+):
+    """Operator attaches a source/release link to a Binary.
+
+    Rows added via this route are marked `operator_verified` so they
+    win over auto-detected rows of the same kind in the UI-chip view.
+    """
+    binary_id = await _get_binary_by_sha(artifact_service, sha256)
+    if binary_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "binary.not_found", "sha256": sha256},
+        )
+    row = await source_service.attach(
+        binary_id=binary_id,
+        kind=body.kind,
+        provider=body.provider,
+        url=body.url,
+        confidence=BinarySourceConfidence.OPERATOR_VERIFIED,
+        added_by=_current_user.email if hasattr(_current_user, "email") else None,
+    )
+    await source_service.session.commit()
+    return BinarySourceOut(
+        kind=row.kind,
+        provider=row.provider,
+        url=row.url,
+        confidence=row.confidence,
+        added_by=row.added_by,
+        added_at=row.added_at.isoformat(),
+    )
+
+
+@router.get(
+    "/binary/{sha256}/sources",
+    response_model=list[BinarySourceChipOut],
+)
+async def list_binary_source_chips(
+    _current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+    sha256: str,
+):
+    """UI chip view: one chip per `UI_CHIP_KINDS`, each absent-aware.
+
+    Absent kinds return `present=False` + `url=None` so the UI knows
+    to render a greyed-out chip titled "no source URL recorded".
+    """
+    binary_id = await _get_binary_by_sha(artifact_service, sha256)
+    if binary_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "binary.not_found", "sha256": sha256},
+        )
+    chips = await source_service.ui_chips(binary_id)
+    return [
+        BinarySourceChipOut(
+            kind=c.kind,
+            present=c.present,
+            url=c.url,
+            provider=c.provider,
+            confidence=c.confidence,
+        )
+        for c in chips
+    ]
+
+
+# ---------- ticket 35: binary findings (artifact-scoped) ----------
+
+
+class BinaryFindingOut(BaseModel):
+    id: uuid.UUID
+    binary_id: uuid.UUID
+    sha256: str
+    capability_name: str
+    template_id: str
+    severity: str
+    matched_at: str
+    fingerprint: str
+    cwe_ids: list[str]
+    cve_ids: list[str]
+    description: str | None
+    evidence: dict
+    first_seen: str
+    last_seen: str
+    # Ticket 38 — nested triage, null when the operator hasn't decided
+    triage_state: str | None = None
+    triage_notes: str | None = None
+    triage_updated_at: str | None = None
+
+
+def _finding_out(r: BinaryFindingRead) -> BinaryFindingOut:
+    return BinaryFindingOut(
+        id=r.id,
+        binary_id=r.binary_id,
+        sha256=r.sha256,
+        capability_name=r.capability_name,
+        template_id=r.template_id,
+        severity=r.severity,
+        matched_at=r.matched_at,
+        fingerprint=r.fingerprint,
+        cwe_ids=r.cwe_ids,
+        cve_ids=r.cve_ids,
+        description=r.description,
+        evidence=r.evidence,
+        first_seen=r.first_seen.isoformat(),
+        last_seen=r.last_seen.isoformat(),
+        triage_state=r.triage_state,
+        triage_notes=r.triage_notes,
+        triage_updated_at=(
+            r.triage_updated_at.isoformat() if r.triage_updated_at else None
+        ),
+    )
+
+
+class TriageIn(BaseModel):
+    state: str = Field(..., description="open|confirmed|false_positive|accepted")
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class TriageOut(BaseModel):
+    binary_id: uuid.UUID
+    fingerprint: str
+    state: str
+    notes: str | None
+    decided_at: str
+    updated_at: str
+
+
+@router.get("/binary/{sha256}/findings", response_model=list[BinaryFindingOut])
+async def list_binary_findings(
+    _current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    sha256: str,
+):
+    """Ingest-time findings for one Binary (identified by sha256)."""
+    return [_finding_out(r) for r in await finding_service.for_binary(sha256)]
+
+
+@router.get(
+    "/by-target/{target_id}/findings", response_model=list[BinaryFindingOut]
+)
+async def list_binary_findings_for_target(
+    current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    target_id: uuid.UUID,
+):
+    """Every binary finding for every binary linked to this target.
+
+    Gated by the caller's project membership — cross-project reads
+    return 404 identical to a missing target.
+    """
+    await _require_target_in_scope(
+        session=session, current_user=current_user, target_id=target_id
+    )
+    return [_finding_out(r) for r in await finding_service.for_target(target_id)]
+
+
+# ---------- ticket 38: binary finding triage ----------
+
+
+@router.post(
+    "/binary/{sha256}/findings/{fingerprint}/triage",
+    response_model=TriageOut,
+)
+async def set_binary_finding_triage(
+    current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    triage_service: Annotated[
+        BinaryFindingTriageService, Depends(get_triage_service)
+    ],
+    sha256: str,
+    fingerprint: str,
+    body: TriageIn,
+):
+    """Set/replace the triage state for one finding on this binary.
+
+    Keyed on (binary_id, fingerprint) — the decision follows the blob,
+    not any particular target link. Reuses the Vulnerability state
+    vocabulary (open | confirmed | false_positive | accepted).
+    """
+    # Resolve sha256 → binary_id by looking up any finding on that binary.
+    # (ArtifactService would be the cleaner source but is heavier to
+    # wire; a single row is enough.)
+    reads = await finding_service.for_binary(sha256)
+    if not reads:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="no binary with that sha256 (or no findings on it)",
+        )
+    binary_id = reads[0].binary_id
+    # Guard: the fingerprint must correspond to an actual finding on
+    # this binary — otherwise we'd persist orphan triage rows.
+    if not any(r.fingerprint == fingerprint for r in reads):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="no finding with that fingerprint on this binary",
+        )
+    try:
+        tr = await triage_service.set_triage(
+            binary_id=binary_id,
+            fingerprint=fingerprint,
+            state=body.state,
+            notes=body.notes,
+            decided_by=current_user.id,
+        )
+    except InvalidTriageState as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        )
+    return TriageOut(
+        binary_id=binary_id,
+        fingerprint=fingerprint,
+        state=tr.state,
+        notes=tr.notes,
+        decided_at=tr.decided_at.isoformat(),
+        updated_at=tr.updated_at.isoformat(),
+    )
+
+
+# ---------- ticket 39: metrics panel ----------
+
+
+class BinaryFindingMetrics(BaseModel):
+    total: int
+    by_severity: dict[str, int]
+    by_triage_state: dict[str, int]
+    untriaged: int
+    oldest_first_seen: str | None
+
+
+@router.get("/metrics/binary-findings", response_model=BinaryFindingMetrics)
+async def binary_finding_metrics(
+    _current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    project_id: uuid.UUID | None = None,
+):
+    """Operator-facing counts before we commit to a retention policy.
+
+    Measurement first (ticket 39): decide reaper window + whether we
+    need partitioning only when real numbers say so. Project-scoped
+    when `project_id` is passed.
+    """
+    return BinaryFindingMetrics(**(await finding_service.metrics(project_id)))
+
+
+# ---------- ticket 40b: strix web scans ----------
+
+from app.services.strix_run import StrixRunService  # noqa: E402
+from shared.services.celery_dispatch import dispatch_strix_run  # noqa: E402
+
+
+def get_strix_run_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> StrixRunService:
+    return StrixRunService(session)
+
+
+class StrixScanIn(BaseModel):
+    target: str = Field(..., max_length=2000, description="URL, repo, or path")
+    ai_connection_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    max_budget_usd: float = Field(default=2.0, ge=0.1, le=100.0)
+    max_turns: int = Field(default=50, ge=1, le=500)
+    instruction: str | None = Field(default=None, max_length=4000)
+
+
+class StrixScanOut(BaseModel):
+    id: uuid.UUID
+    target: str
+    state: str
+    ai_connection_id: uuid.UUID | None
+    project_id: uuid.UUID | None
+    max_budget_usd: float
+    max_turns: int
+    instruction: str | None
+    result_json: dict
+    stderr_tail: str | None
+    exit_code: int | None
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+
+
+def _run_out(r) -> StrixScanOut:
+    return StrixScanOut(
+        id=r.id,
+        target=r.target,
+        state=r.state,
+        ai_connection_id=r.ai_connection_id,
+        project_id=r.project_id,
+        max_budget_usd=r.max_budget_usd,
+        max_turns=r.max_turns,
+        instruction=r.instruction,
+        result_json=r.result_json or {},
+        stderr_tail=r.stderr_tail,
+        exit_code=r.exit_code,
+        created_at=r.created_at.isoformat(),
+        started_at=r.started_at.isoformat() if r.started_at else None,
+        finished_at=r.finished_at.isoformat() if r.finished_at else None,
+    )
+
+
+@router.post("/strix/scans", response_model=StrixScanOut, status_code=status.HTTP_202_ACCEPTED)
+async def queue_strix_scan(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    body: StrixScanIn,
+):
+    """Queue a Strix invocation against a target.
+
+    Uses the fork's existing AiConnection (either the one named by
+    `ai_connection_id` or the newest) — one connection, one key, one
+    ledger. The invocation runs in the Celery worker; poll
+    `GET /strix/scans/{id}` for state transitions (queued → running
+    → succeeded|failed|budget_exhausted).
+    """
+    run = await strix_service.queue(
+        target=body.target,
+        ai_connection_id=body.ai_connection_id,
+        project_id=body.project_id,
+        max_budget_usd=body.max_budget_usd,
+        max_turns=body.max_turns,
+        instruction=body.instruction,
+    )
+    dispatch_strix_run(str(run.id))
+    return _run_out(run)
+
+
+@router.get("/strix/scans/{run_id}", response_model=StrixScanOut)
+async def get_strix_scan(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    run_id: uuid.UUID,
+):
+    run = await strix_service.get(run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="strix run not found"
+        )
+    return _run_out(run)
+
+
+@router.get("/strix/scans", response_model=list[StrixScanOut])
+async def list_strix_scans(
+    _current_user: CurrentUser,
+    strix_service: Annotated[
+        StrixRunService, Depends(get_strix_run_service)
+    ],
+    limit: int = 25,
+):
+    runs = await strix_service.list_recent(limit=limit)
+    return [_run_out(r) for r in runs]
+
+
+# ---------- ticket 41: strix source-mode scans ----------
+
+from app.services.strix_source import StrixSourceService, SourceNotAvailable  # noqa: E402
+
+
+def get_strix_source_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> StrixSourceService:
+    return StrixSourceService(session)
+
+
+class StrixSourceScanIn(BaseModel):
+    source_index: int = Field(default=0, ge=0)
+    ai_connection_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    max_budget_usd: float = Field(default=3.0, ge=0.1, le=100.0)
+    max_turns: int = Field(default=80, ge=1, le=500)
+    instruction: str | None = Field(default=None, max_length=4000)
+
+
+class StrixSourceScanOut(BaseModel):
+    run: StrixScanOut
+    source_url: str
+    local_path: str
+    cloned: bool
+
+
+@router.post(
+    "/binary/{sha256}/strix-source-scan",
+    response_model=StrixSourceScanOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def queue_strix_source_scan(
+    _current_user: CurrentUser,
+    sha256: str,
+    body: StrixSourceScanIn,
+    artifact_service: Annotated[
+        ArtifactService, Depends(get_artifact_service)
+    ],
+    source_service: Annotated[
+        StrixSourceService, Depends(get_strix_source_service)
+    ],
+):
+    """Queue a Strix source-audit run on a binary's source_repo chip.
+
+    Resolves the Nth source_repo chip (by source_index), shallow-clones
+    it if remote (idempotent — reuses existing clones), and queues the
+    Strix invocation. The Celery worker invokes Strix against the local
+    path. Strix picks source-mode automatically for a filesystem target.
+    """
+    binary = await artifact_service.by_sha256(sha256)
+    if binary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
+        )
+    try:
+        run, resolved = await source_service.queue_scan(
+            binary.id,
+            source_index=body.source_index,
+            ai_connection_id=body.ai_connection_id,
+            project_id=body.project_id,
+            max_budget_usd=body.max_budget_usd,
+            max_turns=body.max_turns,
+            instruction=body.instruction,
+        )
+    except SourceNotAvailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+
+    dispatch_strix_run(str(run.id))
+    return StrixSourceScanOut(
+        run=_run_out(run),
+        source_url=resolved.source_url,
+        local_path=str(resolved.local_path),
+        cloned=resolved.cloned,
+    )
+
+
+# ---------- ticket 42: android runtime scans ----------
+
+from app.services.android_run import AndroidRunService  # noqa: E402
+from shared.services.android_runtime.capabilities import (  # noqa: E402
+    probe as probe_android_capabilities,
+)
+from shared.services.celery_dispatch import dispatch_android_run  # noqa: E402
+
+
+def get_android_run_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AndroidRunService:
+    return AndroidRunService(session)
+
+
+class AndroidScanIn(BaseModel):
+    runtime: str = Field(default="redroid", max_length=20)
+    frida_scripts: list[str] = Field(default_factory=list)
+    test_plan: str | None = Field(default=None, max_length=8000)
+    project_id: uuid.UUID | None = None
+
+
+class AndroidScanOut(BaseModel):
+    id: uuid.UUID
+    binary_id: uuid.UUID
+    state: str
+    runtime: str
+    project_id: uuid.UUID | None
+    frida_scripts: list[str]
+    test_plan: str | None
+    result_json: dict
+    stderr_tail: str | None
+    exit_code: int | None
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+
+
+def _android_out(r) -> AndroidScanOut:
+    return AndroidScanOut(
+        id=r.id,
+        binary_id=r.binary_id,
+        state=r.state,
+        runtime=r.runtime,
+        project_id=r.project_id,
+        frida_scripts=list(r.frida_scripts or []),
+        test_plan=r.test_plan,
+        result_json=r.result_json or {},
+        stderr_tail=r.stderr_tail,
+        exit_code=r.exit_code,
+        created_at=r.created_at.isoformat(),
+        started_at=r.started_at.isoformat() if r.started_at else None,
+        finished_at=r.finished_at.isoformat() if r.finished_at else None,
+    )
+
+
+@router.post(
+    "/binary/{sha256}/android-scan",
+    response_model=AndroidScanOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def queue_android_scan(
+    _current_user: CurrentUser,
+    sha256: str,
+    body: AndroidScanIn,
+    artifact_service: Annotated[ArtifactService, Depends(get_artifact_service)],
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+):
+    """Queue an Android dynamic-analysis run against an APK.
+
+    Runtime slots: 'redroid' (real container + Frida scripts; the
+    only one implemented today). A worker without the runtime
+    installed raises NotImplementedError at adapter build time — the
+    service never fabricates results.
+    """
+    binary = await artifact_service.by_sha256(sha256)
+    if binary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
+        )
+    if (binary.kind or "").lower() != "apk":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"binary kind is {binary.kind!r}, android-scan requires 'apk'",
+        )
+
+    try:
+        run = await android_service.queue(
+            binary_id=binary.id,
+            runtime=body.runtime,
+            frida_scripts=body.frida_scripts,
+            test_plan=body.test_plan,
+            project_id=body.project_id,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+
+    dispatch_android_run(str(run.id))
+    return _android_out(run)
+
+
+@router.get(
+    "/android/capabilities",
+)
+async def android_capabilities(_current_user: CurrentUser):
+    """What this worker can actually do for Android runs.
+
+    Returns a list of {name, status, reason} rows. The UI uses this
+    to grey out unsupported modes BEFORE an operator kicks off a run
+    that would fail mid-way. Cheap to call — probes are env + file
+    checks only; nothing starts redroid or touches the network.
+
+    Current cap names: host.binder, docker.cli, frida.client,
+    frida.server.binary, frida.server.download, logcat.capture,
+    mode.batch, mode.live. New caps may be added without changing
+    the response shape.
+    """
+    return probe_android_capabilities().as_dict()
+
+
+@router.get(
+    "/android/scans/{run_id}",
+    response_model=AndroidScanOut,
+)
+async def get_android_scan(
+    _current_user: CurrentUser,
+    run_id: uuid.UUID,
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+):
+    run = await android_service.get(run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="android run not found"
+        )
+    return _android_out(run)
+
+
+@router.get(
+    "/android/scans",
+    response_model=list[AndroidScanOut],
+)
+async def list_android_scans(
+    _current_user: CurrentUser,
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+    limit: int = 25,
+):
+    runs = await android_service.list_recent(limit=limit)
+    return [_android_out(r) for r in runs]
+
+
+# ---------- ticket 47-02: package registry preview-first ingest ----------
+
+
+class PreviewRequest(BaseModel):
+    coord: str = Field(min_length=1, max_length=2048)
+
+
+class PreviewResponse(BaseModel):
+    coord: str
+    resolved_url: str
+    sha256: str
+    size_bytes: int
+    kind: ArtifactKind
+    declared_version: str
+    license: str
+    dependencies: list[str]
+    extras: dict[str, str]
+    scratch_token: str
+
+    @classmethod
+    def from_preview(cls, preview: RegistryPreview) -> "PreviewResponse":
+        return cls(
+            coord=preview.coord,
+            resolved_url=preview.resolved_url,
+            sha256=preview.sha256,
+            size_bytes=preview.size_bytes,
+            kind=preview.kind,
+            declared_version=preview.declared_version,
+            license=preview.license,
+            dependencies=list(preview.dependencies),
+            extras=dict(preview.extras),
+            scratch_token=preview.scratch_token,
+        )
+
+
+class CommitRequest(BaseModel):
+    scratch_token: str = Field(min_length=1, max_length=256)
+    target_id: uuid.UUID
+
+
+@router.post(
+    "/preview",
+    response_model=PreviewResponse,
+)
+async def preview_coord(
+    _current_user: CurrentUser,
+    body: PreviewRequest,
+    preview_service: Annotated[PreviewService, Depends(get_preview_service)],
+):
+    """Resolve a PURL, fetch from an allowlisted registry, detect kind,
+    extract metadata. Nothing is persisted — operator confirms via commit."""
+    try:
+        preview = preview_service.preview(body.coord)
+    except InvalidPurl as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "invalid_purl", "detail": str(exc)},
+        ) from exc
+    except UnsupportedCoordType as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "unsupported_coord_type", "detail": str(exc)},
+        ) from exc
+    except AllowlistViolation as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "registry_not_allowed", "detail": str(exc)},
+        ) from exc
+    except SkopeoRequired as exc:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail={"reason": "skopeo_required", "detail": str(exc)},
+        ) from exc
+    except KindMismatch as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"reason": "kind_mismatch", "detail": str(exc)},
+        ) from exc
+    except PypiIndexError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"reason": "pypi_index_error", "detail": str(exc)},
+        ) from exc
+    except FetchFailed as exc:
+        http_status = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if "exceeded" in str(exc) or "Content-Length" in str(exc)
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": "fetch_failed", "detail": str(exc)},
+        ) from exc
+    return PreviewResponse.from_preview(preview)
+
+
+@router.post(
+    "/commit",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def commit_preview(
+    _current_user: CurrentUser,
+    body: CommitRequest,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    preview_service: Annotated[PreviewService, Depends(get_preview_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
+):
+    """Promote a scratched preview into a content-addressed Artifact row.
+
+    Spec: a sha256 collision on the same target returns 409 with the
+    existing row in the body so the UI can de-dupe without a second call.
+
+    47-05: on genuine first-ingest, attaches a BinarySource(kind=REGISTRY)
+    row so the UI's binary-source-chips can link straight back to the
+    registry page the operator pulled this from.
+    """
+    token = preview_service.claim_scratch(body.scratch_token)
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "scratch_expired_or_missing",
+                "detail": "preview token not found or past TTL",
+            },
+        )
+    try:
+        result = await service.ingest_local_path(token.path, body.target_id)
+    except IngestFailure as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": exc.code.value, "detail": exc.detail},
+        ) from exc
+    response = await _to_response(result, service)
+    if not result.was_new_blob and not result.was_new_link:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "reason": "artifact_exists",
+                "detail": "artifact already linked to this target",
+                "existing": response.model_dump(mode="json"),
+            },
+        )
+    if result.was_new_blob:
+        try:
+            coord = parse_purl(token.coord)
+            plan = resolve_coord(coord)
+        except (InvalidPurl, UnsupportedCoordType):
+            # Preview must have resolved for the token to exist, so this
+            # is near-impossible — but if it ever happens, log nothing
+            # and skip the source row. The blob is already committed.
+            pass
+        else:
+            provider = _COORD_PROVIDER.get(
+                coord.type, BinarySourceProvider.UNKNOWN
+            )
+            await source_service.attach(
+                binary_id=result.binary.id,
+                kind=BinarySourceKind.REGISTRY,
+                provider=provider,
+                url=plan.url,
+                confidence=BinarySourceConfidence.OPERATOR_VERIFIED,
+                added_by=getattr(_current_user, "email", None),
+            )
+            await service.session.commit()
+    return response

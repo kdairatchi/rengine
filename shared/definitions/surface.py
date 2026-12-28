@@ -15,6 +15,7 @@ class SurfaceDimension(StrEnum):
     VULNERABILITIES = "vulnerabilities"
     SOFTWARE = "software"
     SECRETS = "secrets"
+    ARTIFACTS = "artifacts"
 
 
 SURFACE_ORDER: tuple[str, ...] = tuple(d.value for d in SurfaceDimension)
@@ -31,6 +32,7 @@ SURFACE_LABELS: dict[str, str] = {
     SurfaceDimension.VULNERABILITIES.value: "Vulnerabilities",
     SurfaceDimension.SOFTWARE.value: "Software",
     SurfaceDimension.SECRETS.value: "Secrets",
+    SurfaceDimension.ARTIFACTS.value: "Artifacts",
 }
 
 SURFACE_NOUN: dict[str, tuple[str, str]] = {
@@ -41,6 +43,7 @@ SURFACE_NOUN: dict[str, tuple[str, str]] = {
     SurfaceDimension.VULNERABILITIES.value: ("finding", "findings"),
     SurfaceDimension.SOFTWARE.value: ("software CVE", "software CVEs"),
     SurfaceDimension.SECRETS.value: ("secret", "secrets"),
+    SurfaceDimension.ARTIFACTS.value: ("artifact", "artifacts"),
 }
 
 SURFACE_KINDS: dict[str, frozenset[str]] = {
@@ -58,6 +61,7 @@ SURFACE_KINDS: dict[str, frozenset[str]] = {
         {AssetKind.HTTP_ASSETS.value, AssetKind.PORTS.value}
     ),
     SurfaceDimension.SECRETS.value: frozenset({AssetKind.SECRETS.value}),
+    SurfaceDimension.ARTIFACTS.value: frozenset({AssetKind.ARTIFACTS.value}),
 }
 
 SURFACE_COUNT_COLUMNS: dict[str, tuple[str, ...]] = {

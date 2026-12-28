@@ -14,6 +14,8 @@ from shared.definitions.asset_query import COUNT_CAP
 from shared.definitions.dashboard import new_in_window, window_key, window_since
 from shared.definitions.surface import SURFACE_ORDER, SurfaceDimension
 from shared.definitions.vulnerabilities import coerce_severity
+from shared.definitions.vulnerabilities import SUPPRESSED_STATES
+from shared.models.binary import BinaryFinding, BinaryFindingTriage
 from shared.models.dashboard import DashboardWindowCount, DashboardWindowCounts
 from shared.models.subdomain import Subdomain
 from shared.models.vulnerability import Vulnerability
@@ -70,11 +72,17 @@ class DashboardWindowService:
         web, out.targets_with_new_web_assets = await self._targets(
             project_id, scopes[WEB], query, now
         )
-        out.findings = await self._findings(project_id, scopes[VULNS], query, now)
+        since = window_since(window, now)
+        out.findings = await self._findings(project_id, scopes[VULNS], query, now, since)
         found = {WEB: web, VULNS: sum(out.findings.values())}
         for key in SURFACE_ORDER:
             if key in found:
                 count, capped = min(found[key], COUNT_CAP), found[key] > COUNT_CAP
+            elif key not in TABLES:
+                # Artifact-centric dimensions aren't scan-counted (see
+                # SurfaceScopeService._picks). Report 0 so the dashboard
+                # renders without the artifacts router being hit.
+                count, capped = 0, False
             else:
                 count, capped = await self._count(
                     project_id, key, scopes[key], query, now
@@ -114,17 +122,57 @@ class DashboardWindowService:
         return min(total, COUNT_CAP), total > COUNT_CAP
 
     async def _findings(
-        self, project_id: UUID, scope: QueryScope, query: str, now: datetime
+        self,
+        project_id: UUID,
+        scope: QueryScope,
+        query: str,
+        now: datetime,
+        since: datetime,
     ) -> dict[str, int]:
-        if not scope:
-            return {}
-        rows = self._filtered(
-            project_id, VULNS, scope, query, now, columns=[Vulnerability.severity]
-        ).statement.subquery()
         out: dict[str, int] = {}
-        for severity, n in await self.session.execute(
-            select(rows.c.severity, func.count()).group_by(rows.c.severity)
-        ):
+        if scope:
+            rows = self._filtered(
+                project_id, VULNS, scope, query, now, columns=[Vulnerability.severity]
+            ).statement.subquery()
+            for severity, n in await self.session.execute(
+                select(rows.c.severity, func.count()).group_by(rows.c.severity)
+            ):
+                key = coerce_severity(severity)
+                out[key] = out.get(key, 0) + int(n)
+
+        # Ticket 37 — union artifact-scoped BinaryFinding rows into the
+        # same severity buckets. BinaryFinding has no scan_id, so scope-
+        # based filtering doesn't apply; we filter by project via join
+        # through binary_target_links → targets.project_id. The window
+        # (since) is the same one the vuln filter uses — "new this
+        # period" means first_seen within the window.
+        # Ticket 36 — fast path uses the denormalized project_id column.
+        # The migration backfills every pre-36 row (first-project-wins)
+        # so no join through binary_target_links is needed at query
+        # time. Ticket 38 — exclude suppressed triage states via LEFT
+        # JOIN; no triage row = treat as open.
+        bf_rows = await self.session.execute(
+            select(BinaryFinding.severity, func.count())
+            .outerjoin(
+                BinaryFindingTriage,
+                (BinaryFindingTriage.binary_id == BinaryFinding.binary_id)
+                & (BinaryFindingTriage.fingerprint == BinaryFinding.fingerprint),
+            )
+            .where(
+                BinaryFinding.project_id == project_id,
+                BinaryFinding.first_seen >= since,
+                (
+                    BinaryFindingTriage.state.is_(None)
+                    | BinaryFindingTriage.state.notin_(SUPPRESSED_STATES)
+                ),
+            )
+            .group_by(BinaryFinding.severity)
+        )
+        for severity, n in bf_rows:
+            key = coerce_severity(severity)
+            out[key] = out.get(key, 0) + int(n)
+        return out
+        for severity, n in bf_rows:
             key = coerce_severity(severity)
             out[key] = out.get(key, 0) + int(n)
         return out

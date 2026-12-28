@@ -1,0 +1,1339 @@
+# Ars0n Custom Research — IAM Taxonomy (Identity, OAuth, OIDC, SAML, SCIM)
+#
+# 128 requirements across 16 architectural pillars (IAM-A..IAM-P).
+# Same shape as taxonomy_auth / _authz / _sess — index only; actions live in
+# hypothesis_catalog.yaml.
+#
+# Sources: RFC 9700 (OAuth BCP), RFC 6749 (OAuth 2.0), RFC 7636 (PKCE),
+# RFC 9207 (issuer id), RFC 8414 (AS metadata), RFC 8693 (token exchange),
+# RFC 9126 (PAR), RFC 9101 (JAR), RFC 9396 (RAR), RFC 9449 (DPoP),
+# RFC 8705 (mTLS), RFC 8628 (device grant), OpenID Connect Core / Discovery,
+# OpenID CIBA, JARM, FAPI 2.0 Security Profile, RFC 7643/7644 (SCIM),
+# OWASP ASVS 5.0 V10, OWASP SAML Cheat Sheet, NIST SP 800-63C-4,
+# PortSwigger OAuth Academy, MITRE CWE 5.0.
+#
+# Build-on-top rule: zero new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: IAM
+family_name: Identity, OAuth, OIDC, SAML and federation
+source_authorities:
+  - RFC 9700 (OAuth Security BCP)
+  - RFC 6749 (OAuth 2.0 Framework)
+  - RFC 7636 (PKCE)
+  - RFC 9207 (AS Issuer Identification)
+  - RFC 8414 (OAuth AS Metadata)
+  - RFC 8693 (Token Exchange)
+  - RFC 9126 (Pushed Authorization Requests)
+  - RFC 9101 (JWT-Secured Authorization Request)
+  - RFC 9396 (Rich Authorization Requests)
+  - RFC 9449 (DPoP)
+  - RFC 8705 (Mutual-TLS Client Auth and Certificate-Bound Tokens)
+  - RFC 8628 (OAuth Device Authorization Grant)
+  - OpenID Connect Core 1.0
+  - OpenID Connect Discovery 1.0
+  - OpenID CIBA
+  - JARM (JWT-Secured Authorization Response Mode)
+  - FAPI 2.0 Security Profile
+  - RFC 7643 / 7644 (SCIM)
+  - OWASP ASVS 5.0 V10
+  - OWASP SAML Cheat Sheet
+  - NIST SP 800-63C-4
+  - MITRE CWE 5.0
+
+pillars:
+  - id: IAM-A
+    name: Federation trust establishment
+    objective: Ensure applications establish trust only with intended identity providers and federation participants.
+  - id: IAM-B
+    name: OAuth client registration
+    objective: Protect the registration, configuration and lifecycle of applications authorized to interact with an OAuth authorization server.
+  - id: IAM-C
+    name: Authorization-request integrity
+    objective: Preserve the integrity and context of an OAuth authorization request from initiation through approval.
+  - id: IAM-D
+    name: Authorization-response integrity
+    objective: Ensure the client accepts only a valid authorization response belonging to its intended transaction.
+  - id: IAM-E
+    name: Authorization-code and grant processing
+    objective: Ensure authorization grants produce credentials only under the correct protocol conditions.
+  - id: IAM-F
+    name: Consent and delegated scope
+    objective: Ensure delegated permissions reflect what the resource owner and applicable policies actually authorized.
+  - id: IAM-G
+    name: Resource-server enforcement
+    objective: Ensure the API consuming an access token independently enforces the token's applicable authorization constraints.
+  - id: IAM-H
+    name: OpenID Connect identity validation
+    objective: Ensure the relying party correctly validates authentication assertions and associates them with the intended local identity.
+  - id: IAM-I
+    name: Discovery, metadata and key management
+    objective: Ensure identity-provider metadata, endpoints and verification keys originate from trusted sources and remain consistent with the established federation relationship.
+  - id: IAM-J
+    name: SAML assertion security
+    objective: Ensure XML-based federation assertions are parsed, authenticated and interpreted consistently under the applicable SAML profile.
+  - id: IAM-K
+    name: Enterprise SSO and tenant routing
+    objective: Ensure enterprise federation connections, organization membership and login policies remain properly isolated.
+  - id: IAM-L
+    name: Account linking and identity reconciliation
+    objective: Ensure multiple external identities are associated with the same local account only after establishing the required ownership and authorization.
+  - id: IAM-M
+    name: SCIM and identity provisioning
+    objective: Ensure external provisioning systems create, modify and remove identities and memberships according to their assigned authority.
+  - id: IAM-N
+    name: Service and directory identities
+    objective: Protect machine authentication, directory trust and non-human identities.
+  - id: IAM-O
+    name: Token exchange, delegation and impersonation
+    objective: Ensure credentials exchanged between services preserve the intended subject, acting identity, delegation authority and permission boundaries.
+  - id: IAM-P
+    name: Advanced OAuth profiles and extensions
+    objective: Assess modern protocol extensions and high-assurance authorization profiles according to their particular security requirements.
+
+requirements:
+
+  # ───────────── IAM-A : Federation trust ─────────────
+
+  - id: IAM-A-01
+    pillar: IAM-A
+    name: Trusted issuer establishment
+    cwe: [CWE-345]
+    root_cause: Application accepts identity providers outside its trust policy
+    failure: Application accepts an identity provider outside its trust policy
+    evidence_mode: Assertion from an attacker-controlled IdP accepted by the RP
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+    relationships: [AUTH-H, AUTHZ-E]
+
+  - id: IAM-A-02
+    pillar: IAM-A
+    name: Relying-party registration
+    cwe: [CWE-863]
+    root_cause: RP registration endpoint lacks authorization
+    failure: Unapproved application establishes federation authority
+    evidence_mode: Unauthorized identity registers a new RP against the IdP
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  - id: IAM-A-03
+    pillar: IAM-A
+    name: Trust configuration ownership
+    cwe: [CWE-862]
+    root_cause: Federation config mutation lacks ownership check
+    failure: Unauthorized identity modifies federation settings
+    evidence_mode: Non-admin changes IdP endpoint or certificate on the RP
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  - id: IAM-A-04
+    pillar: IAM-A
+    name: Trust-anchor verification
+    cwe: [CWE-347, CWE-295]
+    root_cause: Trust anchor accepted without chain or fingerprint validation
+    failure: Invalid or untrusted signing authority is accepted
+    evidence_mode: Attacker-signed assertion accepted due to permissive chain
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+    relationships: [CRYPTO]
+
+  - id: IAM-A-05
+    pillar: IAM-A
+    name: Federation assurance
+    cwe: [CWE-287]
+    root_cause: RP accepts lower-assurance federated assertion
+    failure: Application accepts identity assurance below its requirements
+    evidence_mode: amr/acr below documented minimum still authorizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  - id: IAM-A-06
+    pillar: IAM-A
+    name: Attribute authority
+    cwe: [CWE-345, CWE-346]
+    root_cause: Claims trusted from an IdP not authorized to assert them
+    failure: Claims are trusted from a party not authorized to assert them
+    evidence_mode: Guest IdP asserts a role claim accepted by the RP
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  - id: IAM-A-07
+    pillar: IAM-A
+    name: Trust relationship isolation
+    cwe: [CWE-863]
+    root_cause: One federation connection leaks into another
+    failure: One federation connection influences unrelated connections
+    evidence_mode: Changes to federation A alter behaviour of federation B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  - id: IAM-A-08
+    pillar: IAM-A
+    name: Trust termination
+    cwe: [CWE-863]
+    root_cause: Removed federation leaves active trust records
+    failure: Removed federation relationship remains effective
+    evidence_mode: Decommissioned IdP still produces accepted assertions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-a
+
+  # ───────────── IAM-B : Client registration ─────────────
+
+  - id: IAM-B-01
+    pillar: IAM-B
+    name: Client registration authorization
+    cwe: [CWE-862]
+    root_cause: Dynamic client registration open or weakly gated
+    failure: Unapproved party establishes a privileged client registration
+    evidence_mode: Anonymous registration produces a client with sensitive grants
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+
+  - id: IAM-B-02
+    pillar: IAM-B
+    name: Client configuration ownership
+    cwe: [CWE-863]
+    root_cause: Client-update endpoint lacks per-client ownership check
+    failure: Application settings can be modified outside assigned authority
+    evidence_mode: Developer A modifies client belonging to developer B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+    relationships: [AUTHZ-A]
+
+  - id: IAM-B-03
+    pillar: IAM-B
+    name: Client-type enforcement
+    cwe: [CWE-287]
+    root_cause: Public client treated as confidential (or vice versa)
+    failure: Public and confidential client requirements are incorrectly applied
+    evidence_mode: Public client issued credentials without PKCE where required
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+
+  - id: IAM-B-04
+    pillar: IAM-B
+    name: Redirect registration
+    cwe: [CWE-601, CWE-863]
+    root_cause: Redirect allowlist accepts wildcards, open patterns or client-controlled values
+    failure: Callback destinations violate intended client restrictions
+    evidence_mode: Registration accepts a redirect URI that enables open redirect
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+    maps_to_hypothesis: [oauth-redirect-uri-bypass]
+
+  - id: IAM-B-05
+    pillar: IAM-B
+    name: Client-secret confidentiality
+    cwe: [CWE-522]
+    root_cause: Confidential client secret present in SPA bundle, APK or public repo
+    failure: Confidential client credentials are improperly exposed
+    evidence_mode: Captured client_secret recovered from a public artifact
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+    relationships: [SECRETS]
+
+  - id: IAM-B-06
+    pillar: IAM-B
+    name: Client metadata integrity
+    cwe: [CWE-345]
+    root_cause: Registration accepts security-sensitive metadata from untrusted sources
+    failure: Security-sensitive client configuration is accepted from untrusted sources
+    evidence_mode: Client policy fields updated via an unauthenticated webhook
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+
+  - id: IAM-B-07
+    pillar: IAM-B
+    name: Grant-type restrictions
+    cwe: [CWE-863]
+    root_cause: Client granted grant_types outside its registered set
+    failure: Client receives access to unauthorized protocol grant types
+    evidence_mode: Authorization-code client succeeds with password or implicit grant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+
+  - id: IAM-B-08
+    pillar: IAM-B
+    name: Client lifecycle
+    cwe: [CWE-863]
+    root_cause: Disabled or deleted clients retain active credentials
+    failure: Disabled or deleted clients retain inappropriate authority
+    evidence_mode: Decommissioned client still issues valid tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-b
+    relationships: [AUTHZ-I]
+
+  # ───────────── IAM-C : Authorization-request integrity ─────────────
+
+  - id: IAM-C-01
+    pillar: IAM-C
+    name: Client identification
+    cwe: [CWE-287]
+    root_cause: client_id substitution accepted at authorize
+    failure: Authorization request is associated with an incorrect registered client
+    evidence_mode: Request with swapped client_id completes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  - id: IAM-C-02
+    pillar: IAM-C
+    name: Redirect URI matching
+    cwe: [CWE-601]
+    root_cause: redirect_uri match uses prefix, substring or path-traversal-tolerant comparison
+    failure: Requested callback violates registered destination policy
+    evidence_mode: Crafted redirect_uri bypass delivers code to attacker host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+    maps_to_hypothesis: [oauth-redirect-uri-bypass]
+
+  - id: IAM-C-03
+    pillar: IAM-C
+    name: Request correlation
+    cwe: [CWE-352]
+    root_cause: state parameter missing or reused
+    failure: Authorization transaction lacks applicable CSRF protection
+    evidence_mode: Response accepted with no state or an attacker-chosen state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  - id: IAM-C-04
+    pillar: IAM-C
+    name: PKCE challenge binding
+    cwe: [CWE-345, CWE-287]
+    root_cause: code_challenge not bound to the issued code
+    failure: Code-proof association is missing or incorrectly established
+    evidence_mode: Code exchange succeeds without the matching code_verifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+    maps_to_hypothesis: [pkce-bypass]
+
+  - id: IAM-C-05
+    pillar: IAM-C
+    name: PKCE method policy
+    cwe: [CWE-287]
+    root_cause: AS accepts code_challenge_method=plain when S256 is required
+    failure: Challenge processing violates required security policy
+    evidence_mode: plain PKCE accepted on a client profile that mandates S256
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  - id: IAM-C-06
+    pillar: IAM-C
+    name: Issuer association
+    cwe: [CWE-345]
+    root_cause: Multi-AS client does not pin transaction to its AS
+    failure: Authorization transaction is associated with the wrong authorization server
+    evidence_mode: Response from AS-2 accepted on a transaction initiated to AS-1
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  - id: IAM-C-07
+    pillar: IAM-C
+    name: Requested scope integrity
+    cwe: [CWE-863]
+    root_cause: AS grants requested scope without enforcing client policy
+    failure: Authorization request contains authority outside permitted scope
+    evidence_mode: Client receives scope its registration does not permit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  - id: IAM-C-08
+    pillar: IAM-C
+    name: Response-type restrictions
+    cwe: [CWE-863]
+    root_cause: Client receives response_type outside its registration
+    failure: Requested protocol response type violates registered client policy
+    evidence_mode: code-registered client succeeds with token response_type
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-c
+
+  # ───────────── IAM-D : Authorization-response integrity ─────────────
+
+  - id: IAM-D-01
+    pillar: IAM-D
+    name: Response correlation
+    cwe: [CWE-352, CWE-345]
+    root_cause: Callback handler accepts response without state verification
+    failure: Authorization response is unrelated to the active transaction
+    evidence_mode: Response with mismatched state accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-02
+    pillar: IAM-D
+    name: Authorization-server identity
+    cwe: [CWE-345]
+    root_cause: iss not checked on response per RFC 9207
+    failure: Response issuer is not associated with the expected server
+    evidence_mode: Response with mismatched iss accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-03
+    pillar: IAM-D
+    name: Response destination
+    cwe: [CWE-601, CWE-345]
+    root_cause: Response delivered to a non-registered destination
+    failure: Response handling occurs outside the intended client callback
+    evidence_mode: Response consumed by an alternate host under attacker control
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-04
+    pillar: IAM-D
+    name: Response parameter validation
+    cwe: [CWE-20]
+    root_cause: Malformed response data processed without validation
+    failure: Malformed response data produces an incorrect decision
+    evidence_mode: Crafted response field leads to unintended authorization decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-05
+    pillar: IAM-D
+    name: Error-response integrity
+    cwe: [CWE-636]
+    root_cause: Error response coerced into success path
+    failure: Failed authorization is interpreted as successful
+    evidence_mode: AS returns error but RP treats the session as authenticated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-06
+    pillar: IAM-D
+    name: Response confidentiality
+    cwe: [CWE-200, CWE-598]
+    root_cause: Code / token exposed via referer / log / history
+    failure: Sensitive authorization material is exposed during delivery
+    evidence_mode: Captured code or token observable in a side channel
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-07
+    pillar: IAM-D
+    name: Response authenticity
+    cwe: [CWE-347]
+    root_cause: Required JARM signature not verified
+    failure: Required signed-response verification is incomplete
+    evidence_mode: Unsigned or tampered JARM response accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  - id: IAM-D-08
+    pillar: IAM-D
+    name: Transaction completion
+    cwe: [CWE-294]
+    root_cause: Completed transaction can be replayed
+    failure: Previously completed authorization transaction remains improperly reusable
+    evidence_mode: Replay of a consumed response completes a new session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-d
+
+  # ───────────── IAM-E : Grant processing ─────────────
+
+  - id: IAM-E-01
+    pillar: IAM-E
+    name: Authorization-code confidentiality
+    cwe: [CWE-200]
+    root_cause: Code logged, cached or sent in referer
+    failure: Sensitive authorization grants are improperly disclosed
+    evidence_mode: Authorization code recoverable from a non-auth path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-02
+    pillar: IAM-E
+    name: Authorization-code lifetime
+    cwe: [CWE-287]
+    root_cause: Code has long or indefinite TTL
+    failure: Grant remains usable beyond permitted validity
+    evidence_mode: Code accepted significantly past documented TTL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-03
+    pillar: IAM-E
+    name: Single-use authorization code
+    cwe: [CWE-294]
+    root_cause: Code consumption not atomic or not recorded
+    failure: Previously consumed code remains valid
+    evidence_mode: Same code exchanged twice for two valid access tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-04
+    pillar: IAM-E
+    name: Client association
+    cwe: [CWE-287]
+    root_cause: Token endpoint accepts a different client_id than code was issued to
+    failure: Code is processed under an incorrect client identity
+    evidence_mode: Code from client A exchanged by client B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-05
+    pillar: IAM-E
+    name: Redirect association
+    cwe: [CWE-345]
+    root_cause: redirect_uri at exchange not matched to the one at authorize
+    failure: Grant processing violates its original callback association
+    evidence_mode: Exchange succeeds with a different redirect_uri than authorize
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-06
+    pillar: IAM-E
+    name: Proof verification
+    cwe: [CWE-287]
+    root_cause: code_verifier not checked against stored challenge
+    failure: Required PKCE proof is not correctly validated
+    evidence_mode: Exchange succeeds with empty or wrong code_verifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+    maps_to_hypothesis: [pkce-bypass]
+
+  - id: IAM-E-07
+    pillar: IAM-E
+    name: Client authentication
+    cwe: [CWE-287, CWE-306]
+    root_cause: Token endpoint accepts missing or weak client authentication where required
+    failure: Token endpoint inadequately authenticates clients where required
+    evidence_mode: Confidential client token exchange succeeds without secret
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+
+  - id: IAM-E-08
+    pillar: IAM-E
+    name: Grant consumption atomicity
+    cwe: [CWE-362]
+    root_cause: Code consumption not atomic across workers
+    failure: Concurrent grant processing produces inconsistent issuance state
+    evidence_mode: Parallel exchanges on one code yield two tokens
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-e
+    relationships: [CONCUR]
+
+  # ───────────── IAM-F : Consent and delegated scope ─────────────
+
+  - id: IAM-F-01
+    pillar: IAM-F
+    name: Consent integrity
+    cwe: [CWE-863]
+    root_cause: Approved scopes not matched against granted token
+    failure: Granted permissions differ from approved permissions
+    evidence_mode: Token scope wider than the user approved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-02
+    pillar: IAM-F
+    name: Scope issuance
+    cwe: [CWE-266]
+    root_cause: AS grants excessive default scope
+    failure: Authorization server grants excessive scope
+    evidence_mode: Default scope exceeds requested set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-03
+    pillar: IAM-F
+    name: Incremental authorization
+    cwe: [CWE-863]
+    root_cause: New scope granted without a new consent event
+    failure: Newly requested permissions are granted without required approval
+    evidence_mode: Token re-issuance with expanded scope lacks a consent record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-04
+    pillar: IAM-F
+    name: Resource restrictions
+    cwe: [CWE-863]
+    root_cause: Grant does not pin to resource target
+    failure: Delegated authority extends beyond its permitted resources
+    evidence_mode: Token for resource X successfully acts on resource Y
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-05
+    pillar: IAM-F
+    name: Organization restrictions
+    cwe: [CWE-863]
+    root_cause: Grant lacks org/tenant scoping
+    failure: Grant applies beyond its intended organizational context
+    evidence_mode: Token issued in org A operates in org B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+    relationships: [AUTHZ-E]
+
+  - id: IAM-F-06
+    pillar: IAM-F
+    name: Offline-access policy
+    cwe: [CWE-863]
+    root_cause: offline_access granted without applicable policy
+    failure: Persistent delegated authority is granted outside applicable policy
+    evidence_mode: Refresh issued to a client profile that forbids offline_access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-07
+    pillar: IAM-F
+    name: Consent revocation
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Consent revoke does not invalidate issued tokens
+    failure: Revoked grant retains unintended authority
+    evidence_mode: Previously issued access token still succeeds after consent revoke
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+
+  - id: IAM-F-08
+    pillar: IAM-F
+    name: Consent presentation
+    cwe: [CWE-451]
+    root_cause: Consent screen misrepresents the resulting grant
+    failure: User-facing authorization information misrepresents the resulting grant
+    evidence_mode: Consent UI claims one scope set, token receives another
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-f
+    note: Contextual; depends on documented consent-presentation requirements.
+
+  # ───────────── IAM-G : Resource-server enforcement ─────────────
+
+  - id: IAM-G-01
+    pillar: IAM-G
+    name: Access-token authenticity
+    cwe: [CWE-347, CWE-287]
+    root_cause: RS trusts token claim without signature or introspection
+    failure: Resource server accepts an improperly verified credential
+    evidence_mode: Unsigned or tampered token accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+
+  - id: IAM-G-02
+    pillar: IAM-G
+    name: Audience restriction
+    cwe: [CWE-863]
+    root_cause: aud not checked on RS
+    failure: Resource server accepts a token intended for another resource
+    evidence_mode: Token with aud=other-service accepted by this service
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+    maps_to_hypothesis: [jwt-audience-confusion]
+
+  - id: IAM-G-03
+    pillar: IAM-G
+    name: Scope enforcement
+    cwe: [CWE-862, CWE-863]
+    root_cause: RS ignores scope claim at the operation
+    failure: Requested operation exceeds the credential's delegated authority
+    evidence_mode: scope=read token performs a write
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+    maps_to_hypothesis: [oauth-scope-enforcement]
+
+  - id: IAM-G-04
+    pillar: IAM-G
+    name: Resource ownership
+    cwe: [CWE-639, CWE-863]
+    root_cause: Scope treated as permission to every object of that kind
+    failure: Token scope is incorrectly treated as permission to every object
+    evidence_mode: documents.read scope reads another user's documents
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+    relationships: [AUTHZ-A]
+
+  - id: IAM-G-05
+    pillar: IAM-G
+    name: Token introspection
+    cwe: [CWE-1464]
+    root_cause: Inactive token still authorizes
+    failure: Inactive credentials receive inappropriate authorization
+    evidence_mode: Token reported inactive by introspection still authorizes resource-server calls
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+
+  - id: IAM-G-06
+    pillar: IAM-G
+    name: Sender-constraint enforcement
+    cwe: [CWE-345, CWE-347]
+    root_cause: DPoP / mTLS binding not validated at RS
+    failure: Required proof of possession is not validated
+    evidence_mode: Captured bound token used without the bound key succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+
+  - id: IAM-G-07
+    pillar: IAM-G
+    name: Token-type separation
+    cwe: [CWE-287]
+    root_cause: ID token accepted as access token (or vice versa)
+    failure: Resource server accepts an unintended credential type
+    evidence_mode: ID token presented to an API endpoint accepted as access token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+
+  - id: IAM-G-08
+    pillar: IAM-G
+    name: Enforcement consistency
+    cwe: [CWE-863]
+    root_cause: Services apply inconsistent token policy
+    failure: Different API services apply inconsistent access-token policy
+    evidence_mode: Service A rejects a token that service B accepts for the same identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-g
+    relationships: [AUTHZ-J]
+
+  # ───────────── IAM-H : OpenID Connect ─────────────
+
+  - id: IAM-H-01
+    pillar: IAM-H
+    name: ID-token issuer validation
+    cwe: [CWE-345]
+    root_cause: iss on id_token not verified
+    failure: Untrusted issuer is accepted
+    evidence_mode: id_token with attacker-chosen iss accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-02
+    pillar: IAM-H
+    name: ID-token audience validation
+    cwe: [CWE-287]
+    root_cause: aud on id_token not checked
+    failure: Assertion is accepted by an unintended relying party
+    evidence_mode: id_token issued for RP-A accepted at RP-B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-03
+    pillar: IAM-H
+    name: Subject identity association
+    cwe: [CWE-287]
+    root_cause: sub mapped to a different local account
+    failure: Local identity is incorrectly associated with the asserted subject
+    evidence_mode: Federated login lands on an unexpected local account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-04
+    pillar: IAM-H
+    name: Nonce validation
+    cwe: [CWE-294, CWE-345]
+    root_cause: nonce omitted or not checked
+    failure: Required authentication-request correlation is incomplete
+    evidence_mode: id_token with missing or replayed nonce accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-05
+    pillar: IAM-H
+    name: Authorized-party validation
+    cwe: [CWE-287]
+    root_cause: azp not validated when multiple audiences present
+    failure: Applicable azp requirements are not enforced
+    evidence_mode: Multi-aud id_token accepted without azp check
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-06
+    pillar: IAM-H
+    name: Authentication freshness
+    cwe: [CWE-287]
+    root_cause: max_age / auth_time not enforced
+    failure: Assertion does not meet requested authentication-age requirements
+    evidence_mode: id_token authn auth_time older than max_age accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-07
+    pillar: IAM-H
+    name: Assurance claim interpretation
+    cwe: [CWE-287]
+    root_cause: acr/amr claims misinterpreted or ignored
+    failure: Authentication method or assurance is incorrectly interpreted
+    evidence_mode: Weak-authn acr accepted at a high-assurance operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  - id: IAM-H-08
+    pillar: IAM-H
+    name: UserInfo subject consistency
+    cwe: [CWE-345, CWE-287]
+    root_cause: UserInfo sub not reconciled with id_token sub
+    failure: UserInfo response identifies a different subject than the ID token
+    evidence_mode: UserInfo returns a sub that differs from id_token sub
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-h
+
+  # ───────────── IAM-I : Discovery, metadata, keys ─────────────
+
+  - id: IAM-I-01
+    pillar: IAM-I
+    name: Discovery issuer consistency
+    cwe: [CWE-345]
+    root_cause: Discovered metadata's iss differs from configured issuer
+    failure: Discovered metadata identifies an unexpected issuer
+    evidence_mode: Discovery doc at well-known URL returns a different iss and is accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-02
+    pillar: IAM-I
+    name: Metadata transport security
+    cwe: [CWE-295, CWE-319]
+    root_cause: Metadata fetched over HTTP or with permissive TLS
+    failure: Metadata is obtained without required transport authenticity
+    evidence_mode: Discovery doc accepted over cleartext channel
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-03
+    pillar: IAM-I
+    name: Endpoint trust
+    cwe: [CWE-346]
+    root_cause: Discovered endpoints redirect outside the federation
+    failure: Discovered endpoints violate established federation trust policy
+    evidence_mode: Discovery returns token endpoint on an unapproved origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-04
+    pillar: IAM-I
+    name: JWKS source trust
+    cwe: [CWE-347]
+    root_cause: JWKS resolved via jku / unverified URL
+    failure: Verification keys originate outside the configured trust relationship
+    evidence_mode: Attacker-supplied jku produces a verified token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+    relationships: [SESS-E]
+
+  - id: IAM-I-05
+    pillar: IAM-I
+    name: Key-identifier association
+    cwe: [CWE-347]
+    root_cause: kid lookup allows traversal or wrong-type selection
+    failure: Verification resolves incorrect key material
+    evidence_mode: Crafted kid points to an unintended key that passes verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-06
+    pillar: IAM-I
+    name: Key-rotation consistency
+    cwe: [CWE-324, CWE-347]
+    root_cause: New JWKS entries not safely picked up or wrongly promoted
+    failure: New verification keys are not safely incorporated
+    evidence_mode: Signed-with-new-key token fails on one service and succeeds on another
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-07
+    pillar: IAM-I
+    name: Retired-key handling
+    cwe: [CWE-324]
+    root_cause: Retired or compromised key retained in JWKS
+    failure: Retired or compromised keys remain trusted beyond policy
+    evidence_mode: Token signed with retired key still verifies
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+
+  - id: IAM-I-08
+    pillar: IAM-I
+    name: Remote metadata resource controls
+    cwe: [CWE-918]
+    root_cause: Discovery / JWKS retrieval not scoped by outbound policy
+    failure: Discovery-related resource retrieval violates outbound security policy
+    evidence_mode: JWKS or discovery URL fetched against internal address
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-i
+    relationships: [FETCH]
+
+  # ───────────── IAM-J : SAML ─────────────
+
+  - id: IAM-J-01
+    pillar: IAM-J
+    name: Assertion signature verification
+    cwe: [CWE-347]
+    root_cause: SAML signature not verified or verified on wrong element
+    failure: SAML assertion is accepted without correct cryptographic authenticity
+    evidence_mode: Unsigned or tampered assertion accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-02
+    pillar: IAM-J
+    name: Signed-element consistency
+    cwe: [CWE-347, CWE-436]
+    root_cause: Verifier and parser select different XML nodes (XSW)
+    failure: Application consumes different XML content from what was verified
+    evidence_mode: XSW payload yields identity attributes outside the signed element
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+    maps_to_hypothesis: [saml-xsw]
+
+  - id: IAM-J-03
+    pillar: IAM-J
+    name: Issuer trust
+    cwe: [CWE-345]
+    root_cause: Assertion accepted from an un-configured IdP
+    failure: Assertion originates outside the configured identity-provider relationship
+    evidence_mode: Attacker-issued SAML assertion accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-04
+    pillar: IAM-J
+    name: Audience restriction
+    cwe: [CWE-287]
+    root_cause: AudienceRestriction not enforced
+    failure: Assertion is accepted by an unintended service provider
+    evidence_mode: Assertion for SP-A accepted at SP-B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-05
+    pillar: IAM-J
+    name: Recipient and destination
+    cwe: [CWE-345]
+    root_cause: Recipient/Destination URI not matched to the SP endpoint
+    failure: Assertion violates applicable delivery-destination restrictions
+    evidence_mode: Assertion with mismatched Destination accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-06
+    pillar: IAM-J
+    name: Request-response association
+    cwe: [CWE-352, CWE-345]
+    root_cause: InResponseTo / RelayState not correlated
+    failure: Response does not satisfy applicable transaction correlation
+    evidence_mode: Assertion without matching InResponseTo accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-07
+    pillar: IAM-J
+    name: Assertion lifetime and replay
+    cwe: [CWE-294, CWE-287]
+    root_cause: NotBefore/NotOnOrAfter ignored or replay cache absent
+    failure: Assertion remains usable outside permitted conditions
+    evidence_mode: Expired or replayed SAML assertion still authenticates
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+
+  - id: IAM-J-08
+    pillar: IAM-J
+    name: XML processing security
+    cwe: [CWE-611, CWE-776]
+    root_cause: XML parser allows external entities or expansion attacks
+    failure: Assertion parser violates secure XML-processing requirements
+    evidence_mode: XXE or billion-laughs payload processed by the SAML endpoint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-j
+    relationships: [PARSER]
+
+  # ───────────── IAM-K : Enterprise SSO ─────────────
+
+  - id: IAM-K-01
+    pillar: IAM-K
+    name: Organization-to-provider association
+    cwe: [CWE-863]
+    root_cause: Enterprise connection assigned to the wrong org
+    failure: Enterprise SSO connection belongs to an incorrect organization
+    evidence_mode: Login via connection X authenticates into org Y
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-02
+    pillar: IAM-K
+    name: Identity-domain ownership
+    cwe: [CWE-346, CWE-287]
+    root_cause: Domain claim accepted without ownership proof
+    failure: Organization claims a domain without appropriate ownership assurance
+    evidence_mode: Org claims a domain it does not control; emails authenticate into it
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-03
+    pillar: IAM-K
+    name: Enterprise login routing
+    cwe: [CWE-345]
+    root_cause: Login routing uses attacker-controllable hint
+    failure: Identity is directed to an incorrect trust relationship
+    evidence_mode: email-domain-based routing crosses org boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-04
+    pillar: IAM-K
+    name: Mandatory SSO enforcement
+    cwe: [CWE-288]
+    root_cause: Password login still available when SSO is mandatory
+    failure: Required enterprise authentication policy is inconsistently applied
+    evidence_mode: Org-member logs in with password despite SSO-only policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-05
+    pillar: IAM-K
+    name: Connection management authorization
+    cwe: [CWE-862]
+    root_cause: SSO configuration mutable without org-admin role
+    failure: Unauthorized identity modifies enterprise SSO configuration
+    evidence_mode: Non-admin changes org IdP metadata or certificate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-06
+    pillar: IAM-K
+    name: Just-in-time provisioning
+    cwe: [CWE-266]
+    root_cause: First-login JIT grants privileged defaults
+    failure: First-login provisioning grants inappropriate membership or privileges
+    evidence_mode: JIT-provisioned account lands with admin privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-07
+    pillar: IAM-K
+    name: Group and role mapping
+    cwe: [CWE-266, CWE-863]
+    root_cause: IdP group claims mapped to broader local roles than intended
+    failure: External identity attributes translate into unintended local permissions
+    evidence_mode: group=user elevated to role=admin via mapping table
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  - id: IAM-K-08
+    pillar: IAM-K
+    name: SSO disconnection lifecycle
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Disabling SSO leaves linked identities and sessions
+    failure: Disabled federation connection retains unintended authority
+    evidence_mode: Disabled connection still authenticates existing users
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-k
+
+  # ───────────── IAM-L : Account linking ─────────────
+
+  - id: IAM-L-01
+    pillar: IAM-L
+    name: Existing-account association
+    cwe: [CWE-287]
+    root_cause: Federated identity auto-linked to existing account by email
+    failure: External identity is incorrectly linked to a local account
+    evidence_mode: Unverified federated email binds to a victim's local account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+    maps_to_hypothesis: [account-pre-hijack]
+
+  - id: IAM-L-02
+    pillar: IAM-L
+    name: Linking authorization
+    cwe: [CWE-862]
+    root_cause: Identity-link mutation lacks step-up or confirmation
+    failure: Identity-link operation lacks appropriate authorization
+    evidence_mode: Link added via cookie alone, no reauth
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+    relationships: [AUTH-H]
+
+  - id: IAM-L-03
+    pillar: IAM-L
+    name: Identity namespace separation
+    cwe: [CWE-287]
+    root_cause: sub values from different IdPs treated as equivalent
+    failure: Identifiers from different providers are treated as equivalent
+    evidence_mode: sub=user-100 at IdP-A authenticates into account of sub=user-100 at IdP-B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  - id: IAM-L-04
+    pillar: IAM-L
+    name: Email ownership assurance
+    cwe: [CWE-346, CWE-287]
+    root_cause: email_verified not enforced or mislabeled
+    failure: Email attribute is trusted without applicable ownership assurance
+    evidence_mode: Unverified email claim creates a session on an existing account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  - id: IAM-L-05
+    pillar: IAM-L
+    name: Identity normalization
+    cwe: [CWE-178, CWE-287]
+    root_cause: Unicode / case normalization collides distinct identifiers
+    failure: Identifier normalization produces incorrect account associations
+    evidence_mode: Homoglyph email bypasses unique-account constraint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  - id: IAM-L-06
+    pillar: IAM-L
+    name: Account merging
+    cwe: [CWE-863]
+    root_cause: Merge transfers authority / ownership outside policy
+    failure: Account consolidation transfers unintended authority or ownership
+    evidence_mode: Merging guest account into admin account grants guest full admin authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  - id: IAM-L-07
+    pillar: IAM-L
+    name: Identity unlinking
+    cwe: [CWE-863]
+    root_cause: Unlink removes a factor without enforcing remaining-factor policy
+    failure: Removing an authentication method fails to enforce ownership or lifecycle policy
+    evidence_mode: Unlink leaves the account without any valid authenticator
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  - id: IAM-L-08
+    pillar: IAM-L
+    name: Recycled identity handling
+    cwe: [CWE-287]
+    root_cause: Reassigned external sub reused on an existing local account
+    failure: Reassigned external identifier retains a previous identity's privileges
+    evidence_mode: New owner of email@old-org inherits authority from prior account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-l
+
+  # ───────────── IAM-M : SCIM provisioning ─────────────
+
+  - id: IAM-M-01
+    pillar: IAM-M
+    name: Provisioning-client authorization
+    cwe: [CWE-862]
+    root_cause: SCIM endpoint open or weakly authenticated
+    failure: Unauthorized provisioning client manages identities
+    evidence_mode: Attacker creates / deletes users via /Users without bearer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  - id: IAM-M-02
+    pillar: IAM-M
+    name: Tenant-aware provisioning
+    cwe: [CWE-863]
+    root_cause: SCIM bearer not scoped to tenant
+    failure: Identity changes affect organizations outside authorized scope
+    evidence_mode: Tenant-A SCIM credential modifies tenant-B users
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+    relationships: [AUTHZ-E]
+
+  - id: IAM-M-03
+    pillar: IAM-M
+    name: User attribute authorization
+    cwe: [CWE-915, CWE-863]
+    root_cause: SCIM accepts write to restricted identity attributes
+    failure: Provisioning client modifies restricted identity properties
+    evidence_mode: PATCH sets roles or active=true outside SCIM client's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  - id: IAM-M-04
+    pillar: IAM-M
+    name: Group membership integrity
+    cwe: [CWE-266]
+    root_cause: Group membership write accepted beyond delegated authority
+    failure: Provisioned membership exceeds delegated authority
+    evidence_mode: SCIM adds user to admin group despite restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  - id: IAM-M-05
+    pillar: IAM-M
+    name: Identity reconciliation
+    cwe: [CWE-287]
+    root_cause: externalId maps to the wrong local account
+    failure: External identity records are associated with incorrect local accounts
+    evidence_mode: Two externalIds collide into one local record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  - id: IAM-M-06
+    pillar: IAM-M
+    name: Deprovisioning
+    cwe: [CWE-863, CWE-1464]
+    root_cause: active=false does not invalidate local sessions
+    failure: Removed or disabled enterprise identity retains prohibited access
+    evidence_mode: Captured session remains valid after SCIM deprovisioning
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+    relationships: [SESS-I]
+
+  - id: IAM-M-07
+    pillar: IAM-M
+    name: Bulk provisioning consistency
+    cwe: [CWE-862]
+    root_cause: Bulk operations skip per-op authorization
+    failure: Batched identity changes fail to enforce individual authorization requirements
+    evidence_mode: Bulk request mutates records the SCIM client cannot mutate individually
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  - id: IAM-M-08
+    pillar: IAM-M
+    name: Synchronization integrity
+    cwe: [CWE-362, CWE-841]
+    root_cause: Out-of-order updates produce incorrect state
+    failure: Out-of-order or repeated updates produce incorrect identity state
+    evidence_mode: Older update re-enables a disabled identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-m
+
+  # ───────────── IAM-N : Service and directory identities ─────────────
+
+  - id: IAM-N-01
+    pillar: IAM-N
+    name: Service-account authentication
+    cwe: [CWE-287]
+    root_cause: Service account authenticates without the required factor or proof
+    failure: Machine identity is inadequately authenticated
+    evidence_mode: Service token accepted without TLS or signature verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-02
+    pillar: IAM-N
+    name: Client-credentials grant policy
+    cwe: [CWE-863]
+    root_cause: client_credentials receives user scopes
+    failure: Machine credential receives authority beyond its assigned client policy
+    evidence_mode: client_credentials token acts on user-owned data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-03
+    pillar: IAM-N
+    name: Private-key client authentication
+    cwe: [CWE-347]
+    root_cause: JWT-bearer client assertion not fully verified
+    failure: Client assertion authenticity is inadequately verified
+    evidence_mode: Unsigned or alg=none client assertion accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-04
+    pillar: IAM-N
+    name: Mutual TLS identity
+    cwe: [CWE-295]
+    root_cause: mTLS trust chain weakly validated
+    failure: Certificate identity or trust requirements are incorrectly enforced
+    evidence_mode: Client cert from a non-trusted CA accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-05
+    pillar: IAM-N
+    name: Workload identity association
+    cwe: [CWE-287, CWE-266]
+    root_cause: Workload picks up a broader service identity than intended
+    failure: Runtime workload receives an unintended service identity
+    evidence_mode: Pod or container assumes a role outside its assignment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+    relationships: [CLOUD]
+
+  - id: IAM-N-06
+    pillar: IAM-N
+    name: Directory bind security
+    cwe: [CWE-287, CWE-319]
+    root_cause: LDAP simple bind over cleartext / anonymous bind permitted
+    failure: Directory authentication does not satisfy intended credential and trust policy
+    evidence_mode: Anonymous LDAP bind successfully reads protected attributes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-07
+    pillar: IAM-N
+    name: Kerberos ticket trust
+    cwe: [CWE-287, CWE-345]
+    root_cause: Ticket SPN / realm or encryption type weakly validated
+    failure: Ticket identity, service association or validity is incorrectly enforced
+    evidence_mode: Service accepts a ticket whose SPN does not match it
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  - id: IAM-N-08
+    pillar: IAM-N
+    name: Machine-credential lifecycle
+    cwe: [CWE-863, CWE-324]
+    root_cause: Retired or rotated workload credentials still accepted
+    failure: Retired, disabled or rotated credentials remain improperly authorized
+    evidence_mode: Rotated service key still authorizes after rotation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-n
+
+  # ───────────── IAM-O : Token exchange and impersonation ─────────────
+
+  - id: IAM-O-01
+    pillar: IAM-O
+    name: Subject-token validation
+    cwe: [CWE-287, CWE-347]
+    root_cause: Token-exchange STS accepts weakly verified subject_token
+    failure: Exchange accepts an improperly verified subject credential
+    evidence_mode: Unsigned or wrong-aud subject_token accepted at /token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-02
+    pillar: IAM-O
+    name: Actor-token validation
+    cwe: [CWE-287]
+    root_cause: actor_token not verified
+    failure: Acting identity is not properly authenticated
+    evidence_mode: Exchange succeeds without actor_token or with forged one
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-03
+    pillar: IAM-O
+    name: Delegation authorization
+    cwe: [CWE-863]
+    root_cause: Actor allowed to act for a subject it cannot represent
+    failure: Acting identity lacks authority to perform the exchange
+    evidence_mode: Service A exchanges a token on behalf of user without delegation record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-04
+    pillar: IAM-O
+    name: Audience restriction
+    cwe: [CWE-863]
+    root_cause: Exchanged token issued for a wider or different aud than requested
+    failure: Exchanged token authorizes an unintended resource server
+    evidence_mode: Exchange returns a token usable at an unapproved audience
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-05
+    pillar: IAM-O
+    name: Scope restriction
+    cwe: [CWE-266]
+    root_cause: STS upgrades scope beyond upstream grant
+    failure: Exchanged token receives unauthorized additional authority
+    evidence_mode: Exchange of read token returns write token
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-06
+    pillar: IAM-O
+    name: Impersonation controls
+    cwe: [CWE-863, CWE-441]
+    root_cause: Service impersonates another identity without policy authorization
+    failure: Service assumes another identity outside its permitted policy
+    evidence_mode: Service invokes impersonation API for a non-authorized subject
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-07
+    pillar: IAM-O
+    name: Actor attribution
+    cwe: [CWE-778, CWE-345]
+    root_cause: Audit record drops actor identity
+    failure: Resulting credential or audit record loses required acting-identity context
+    evidence_mode: Delegated operation logs only the subject, not the actor
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  - id: IAM-O-08
+    pillar: IAM-O
+    name: Exchange lifecycle
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Exchanged token outlives the upstream grant
+    failure: Exchanged authority survives beyond its permitted grant or lifetime
+    evidence_mode: Exchange product still works after the subject token is revoked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-o
+
+  # ───────────── IAM-P : Advanced OAuth profiles ─────────────
+
+  - id: IAM-P-01
+    pillar: IAM-P
+    name: Pushed Authorization Requests (PAR)
+    cwe: [CWE-345]
+    root_cause: Pushed request_uri not bound to the initiating transaction
+    failure: Pushed request context is not preserved or correctly associated
+    evidence_mode: Another client reuses a pushed request_uri
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+  - id: IAM-P-02
+    pillar: IAM-P
+    name: JWT-secured authorization requests (JAR)
+    cwe: [CWE-347]
+    root_cause: JAR signature not verified or algorithm policy weak
+    failure: Required signed-request authenticity is incomplete
+    evidence_mode: Unsigned or alg=none JAR accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+  - id: IAM-P-03
+    pillar: IAM-P
+    name: JWT-secured authorization responses (JARM)
+    cwe: [CWE-347, CWE-345]
+    root_cause: JARM signature / context not validated
+    failure: Required response authenticity or context is incorrectly validated
+    evidence_mode: Tampered JARM response consumed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+  - id: IAM-P-04
+    pillar: IAM-P
+    name: Rich Authorization Requests (RAR)
+    cwe: [CWE-863]
+    root_cause: authorization_details not matched at the resource server
+    failure: Structured authorization details grant incorrect effective authority
+    evidence_mode: Approved RAR for transfer X is used for transfer Y
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+    relationships: [LOGIC]
+
+  - id: IAM-P-05
+    pillar: IAM-P
+    name: Device authorization grant
+    cwe: [CWE-287, CWE-352]
+    root_cause: Device-code authorize page lacks CSRF/consent binding
+    failure: Device authorization transaction violates its required identity or approval context
+    evidence_mode: Attacker-initiated device flow is approved by a victim and bound to attacker's device
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+  - id: IAM-P-06
+    pillar: IAM-P
+    name: Backchannel authentication (CIBA)
+    cwe: [CWE-287, CWE-345]
+    root_cause: CIBA approval not bound to the initiating transaction
+    failure: Backchannel approval is incorrectly associated with its intended transaction
+    evidence_mode: CIBA grant produced for transaction A completes transaction B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+  - id: IAM-P-07
+    pillar: IAM-P
+    name: DPoP or mTLS profile enforcement
+    cwe: [CWE-347, CWE-287]
+    root_cause: Sender constraint not enforced at every RS
+    failure: Required sender constraint is not consistently enforced
+    evidence_mode: Bound token succeeds at RS-A without proof, fails at RS-B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+    relationships: [SESS-J]
+
+  - id: IAM-P-08
+    pillar: IAM-P
+    name: Financial-grade API profile (FAPI)
+    cwe: [CWE-693]
+    root_cause: Deployment claims FAPI 2.0 but omits required controls
+    failure: Application fails to enforce its selected high-assurance security profile
+    evidence_mode: FAPI-declared endpoint accepts non-sender-constrained bearer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#iam-p
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [IAM-A, CONFIG]
+  - [IAM-A, AUTHZ-E]
+  - [IAM-B, AUTHZ-C]
+  - [IAM-B, SECRETS]
+  - [IAM-C, CLIENT]
+  - [IAM-C, AUTH-B]
+  - [IAM-D, HTTP]
+  - [IAM-E, CONCUR]
+  - [IAM-E, SESS-H]
+  - [IAM-F, AUTHZ-H]
+  - [IAM-F, LOGIC]
+  - [IAM-G, AUTHZ-A]
+  - [IAM-G, SESS-F]
+  - [IAM-H, AUTH-B]
+  - [IAM-H, SESS-E]
+  - [IAM-I, CRYPTO]
+  - [IAM-I, FETCH]
+  - [IAM-J, PARSER]
+  - [IAM-J, CRYPTO]
+  - [IAM-K, AUTHZ-E]
+  - [IAM-K, AUTHZ-D]
+  - [IAM-L, AUTH-G]
+  - [IAM-L, AUTHZ-F]
+  - [IAM-M, AUTHZ-I]
+  - [IAM-M, SESS-I]
+  - [IAM-N, CLOUD]
+  - [IAM-O, AI]
+  - [IAM-O, AUTHZ-K]
+  - [IAM-P, LOGIC]
+  - [IAM-P, SESS-J]

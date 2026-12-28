@@ -1,0 +1,1291 @@
+# Ars0n Custom Research — MOBILE Taxonomy (Android + iOS application
+# security — packaging, storage, auth, permissions, IPC, deep links,
+# network, cryptography, WebView, native/JNI, runtime integrity,
+# privacy, biometric+hardware trust, lifecycle, supply chain and
+# forensics)
+#
+# 128 requirements across 16 architectural pillars (MOBILE-A..MOBILE-P).
+# Same shape as the preceding twenty-one volumes. Boundary: MOBILE-J
+# covers native code INSIDE mobile applications (bridges to BINARY);
+# PARSER owns input-format weaknesses; CRYPTO owns cryptographic
+# correctness in the abstract. MOBILE-H owns crypto as implemented in
+# the mobile app. A vulnerable backend API classifies under API/AUTHZ
+# unless the mobile-specific implementation creates a separate
+# security failure.
+#
+# Sources: OWASP MASVS v2.0.0, OWASP MASTG v2.0.0, OWASP MAS project,
+# MITRE CWE 5.0 (CWE-20/79/119/125/134/190/200/287/295/306/312/319/
+# 321/326/327/330/359/362/416/494/522/532/613/672/732/749/787/825/
+# 829/862/863/916/922/926/927/939/940/1104), Android developer
+# security guidance, Apple platform security guide, Android Network
+# Security Configuration, iOS App Transport Security.
+#
+# uses_capability names the operator's existing mobile arsenal —
+# MobSF (static/dynamic + API), mobsfscan (source rules), JADX
+# (DEX decompilation), APKTool (APK resource), Frida (runtime),
+# Objection (Frida-powered exploration), Ghidra (native + Mach-O),
+# Androguard (APK/DEX), FlowDroid (Android taint), Semgrep (source),
+# reaStudio (binary + runtime). Build-on-top rule: zero new scanners,
+# zero new DBs, zero new MCPs.
+
+version: 1
+family: MOBILE
+family_name: Mobile application security — Android + iOS packaging, storage, auth, IPC, WebView, native code, runtime integrity, privacy and supply chain
+source_authorities:
+  - OWASP MASVS v2.0.0
+  - OWASP MASTG v2.0.0
+  - OWASP MAS project
+  - MITRE CWE 5.0
+  - Android developer security guidance
+  - Apple platform security guide
+  - Android Network Security Configuration
+  - iOS App Transport Security
+
+pillars:
+  - id: MOBILE-A
+    name: Application packaging and binary integrity
+    objective: Verify APK/AAB/IPA integrity, signing, package identity, debug exposure and release configuration.
+  - id: MOBILE-B
+    name: Local storage and sensitive data protection
+    objective: Protect credentials, tokens and PII in storage (private dirs, SQLite, prefs, Keychain/Keystore, backups, caches).
+  - id: MOBILE-C
+    name: Authentication and session security
+    objective: Enforce credential handling, token storage, session expiration, logout propagation, biometric gating and state consistency.
+  - id: MOBILE-D
+    name: Platform permissions and capability enforcement
+    objective: Enforce least-privilege permissions, runtime grants, revocation handling and sensor access boundaries.
+  - id: MOBILE-E
+    name: IPC and exported-component security
+    objective: Control exported activities/services/receivers/providers, URI grants, URL schemes and cross-app trust.
+  - id: MOBILE-F
+    name: Deep links, universal links and navigation integrity
+    objective: Verify deep-link ownership, parameter validation, auth-state preservation and redirect safety.
+  - id: MOBILE-G
+    name: Network communications and transport security
+    objective: Enforce TLS version, certificate validation, hostname check, pinning policy and cleartext restrictions.
+  - id: MOBILE-H
+    name: Cryptography and key management (mobile-specific)
+    objective: Enforce approved algorithms, Keystore/Keychain usage, derivation, nonce/IV correctness and failure handling as implemented in the mobile app.
+  - id: MOBILE-I
+    name: WebView and embedded browser security
+    objective: Lock down JavaScript execution, native bridges, origin checks, file access and web-to-native trust.
+  - id: MOBILE-J
+    name: Native code, JNI and memory safety (mobile-side)
+    objective: Validate JNI boundaries, native input, buffer bounds, library loading and FFI boundary security inside the mobile app.
+  - id: MOBILE-K
+    name: Runtime integrity, tampering and resilience
+    objective: Enforce code-signing, dynamic-library integrity, anti-tampering and security-decision independence from client state.
+  - id: MOBILE-L
+    name: Privacy, telemetry and sensitive-information handling
+    objective: Minimize PII collection, protect location/contacts/clipboard/notifications and enforce consent state.
+  - id: MOBILE-M
+    name: Biometric, hardware and device trust
+    objective: Enforce biometric API, hardware-backed key usage, Secure Enclave/StrongBox binding, attestation and revocation.
+  - id: MOBILE-N
+    name: Application lifecycle, background execution and interactivity
+    objective: Protect background execution, state transitions, sensitive-state cleanup and transaction integrity across interruptions.
+  - id: MOBILE-O
+    name: Third-party SDKs, dependencies and build supply chain
+    objective: Inventory SDK provenance, dependency vulnerabilities, build-pipeline protection, signing-credential protection and release reproducibility.
+  - id: MOBILE-P
+    name: Mobile forensics, observability and security assurance
+    objective: Record and redact security events, protect crash data, preserve evidence integrity and cover regression testing.
+
+requirements:
+  # ─────────── MOBILE-A — Packaging + binary integrity ───────────
+  - id: MOBILE-A-01
+    pillar: MOBILE-A
+    name: APK/IPA package integrity
+    cwe: [CWE-345]
+    root_cause: Package integrity not verified before install
+    failure: Package integrity not verified before install
+    evidence_mode: Package SHA-256 recorded and verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+    uses_capability: [MobSF]
+    maps_to_hypothesis: [mobile-package-tampering]
+
+  - id: MOBILE-A-02
+    pillar: MOBILE-A
+    name: Application signing verification
+    cwe: [CWE-347]
+    root_cause: Application signature not verified
+    failure: Application signature not verified
+    evidence_mode: Signature verified via apksigner/codesign
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+
+  - id: MOBILE-A-03
+    pillar: MOBILE-A
+    name: Signing certificate trust
+    cwe: [CWE-295]
+    root_cause: Signing certificate trust chain not validated
+    failure: Signing certificate trust chain not validated
+    evidence_mode: Signing cert chain validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+
+  - id: MOBILE-A-04
+    pillar: MOBILE-A
+    name: Package identity consistency
+    cwe: [CWE-345]
+    root_cause: Package identity differs from declared metadata
+    failure: Package identity differs from declared metadata
+    evidence_mode: Package identity consistent across channels
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+
+  - id: MOBILE-A-05
+    pillar: MOBILE-A
+    name: Debug build exposure
+    cwe: [CWE-489]
+    root_cause: Release build retains debuggable flag
+    failure: Release build retains debuggable flag
+    evidence_mode: Debug flag absent in release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+    uses_capability: [JADX]
+    maps_to_hypothesis: [debug-build-in-prod]
+
+  - id: MOBILE-A-06
+    pillar: MOBILE-A
+    name: Release configuration integrity
+    cwe: [CWE-16]
+    root_cause: Release configuration insecure defaults present
+    failure: Release configuration insecure defaults present
+    evidence_mode: Release config validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+
+  - id: MOBILE-A-07
+    pillar: MOBILE-A
+    name: Embedded component integrity
+    cwe: [CWE-1104]
+    root_cause: Embedded components not inventoried
+    failure: Embedded components not inventoried
+    evidence_mode: Embedded components inventoried
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+    uses_capability: [MobSF]
+
+  - id: MOBILE-A-08
+    pillar: MOBILE-A
+    name: Repackaging and update integrity
+    cwe: [CWE-494]
+    root_cause: Updates accepted without signature verification
+    failure: Updates accepted without signature verification
+    evidence_mode: Update verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-a
+
+  # ─────────── MOBILE-B — Local storage ───────────
+  - id: MOBILE-B-01
+    pillar: MOBILE-B
+    name: Private application storage
+    cwe: [CWE-922]
+    root_cause: Sensitive data stored in world-readable location
+    failure: Sensitive data stored in world-readable location
+    evidence_mode: Storage permissions validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+    maps_to_hypothesis: [world-readable-storage]
+
+  - id: MOBILE-B-02
+    pillar: MOBILE-B
+    name: Sensitive file protection
+    cwe: [CWE-312]
+    root_cause: Sensitive files unencrypted
+    failure: Sensitive files unencrypted
+    evidence_mode: Sensitive file encryption verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  - id: MOBILE-B-03
+    pillar: MOBILE-B
+    name: SQLite database protection
+    cwe: [CWE-312]
+    root_cause: SQLite DB stores sensitive data unencrypted
+    failure: SQLite DB stores sensitive data unencrypted
+    evidence_mode: SQLite protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+    uses_capability: [Objection]
+
+  - id: MOBILE-B-04
+    pillar: MOBILE-B
+    name: Shared preferences protection
+    cwe: [CWE-312]
+    root_cause: SharedPreferences stores sensitive data
+    failure: SharedPreferences stores sensitive data
+    evidence_mode: Preferences protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  - id: MOBILE-B-05
+    pillar: MOBILE-B
+    name: Keychain and Keystore usage
+    cwe: [CWE-522]
+    root_cause: Secrets not stored in Keychain/Keystore
+    failure: Secrets not stored in Keychain/Keystore
+    evidence_mode: Keychain/Keystore usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  - id: MOBILE-B-06
+    pillar: MOBILE-B
+    name: Cache and temporary-file protection
+    cwe: [CWE-312]
+    root_cause: Cache contains sensitive data
+    failure: Cache contains sensitive data
+    evidence_mode: Cache protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  - id: MOBILE-B-07
+    pillar: MOBILE-B
+    name: Backup and restore protection
+    cwe: [CWE-359]
+    root_cause: Sensitive data included in auto-backup
+    failure: Sensitive data included in auto-backup
+    evidence_mode: Backup exclusion verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  - id: MOBILE-B-08
+    pillar: MOBILE-B
+    name: Secure deletion and retention
+    cwe: [CWE-212]
+    root_cause: Sensitive data not securely deleted
+    failure: Sensitive data not securely deleted
+    evidence_mode: Deletion and retention verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-b
+
+  # ─────────── MOBILE-C — Auth + session ───────────
+  - id: MOBILE-C-01
+    pillar: MOBILE-C
+    name: Credential handling
+    cwe: [CWE-522]
+    root_cause: Credentials handled insecurely in-memory
+    failure: Credentials handled insecurely in-memory
+    evidence_mode: Credential handling validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  - id: MOBILE-C-02
+    pillar: MOBILE-C
+    name: Authentication state integrity
+    cwe: [CWE-287]
+    root_cause: Auth state can be forged client-side
+    failure: Auth state can be forged client-side
+    evidence_mode: Auth state server-enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  - id: MOBILE-C-03
+    pillar: MOBILE-C
+    name: Session token storage
+    cwe: [CWE-522]
+    root_cause: Session tokens stored in plaintext
+    failure: Session tokens stored in plaintext
+    evidence_mode: Session tokens in secure storage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+    uses_capability: [Frida]
+    maps_to_hypothesis: [mobile-token-leak]
+
+  - id: MOBILE-C-04
+    pillar: MOBILE-C
+    name: Session expiration
+    cwe: [CWE-613]
+    root_cause: Session does not expire
+    failure: Session does not expire
+    evidence_mode: Expiration enforced server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  - id: MOBILE-C-05
+    pillar: MOBILE-C
+    name: Logout and revocation
+    cwe: [CWE-613]
+    root_cause: Logout does not revoke tokens server-side
+    failure: Logout does not revoke tokens server-side
+    evidence_mode: Logout revocation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+    maps_to_hypothesis: [stale-token-after-logout]
+
+  - id: MOBILE-C-06
+    pillar: MOBILE-C
+    name: Biometric authentication enforcement
+    cwe: [CWE-287]
+    root_cause: Biometric gate bypassable
+    failure: Biometric gate bypassable
+    evidence_mode: Biometric enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  - id: MOBILE-C-07
+    pillar: MOBILE-C
+    name: Reauthentication for sensitive actions
+    cwe: [CWE-306]
+    root_cause: Sensitive actions skip reauthentication
+    failure: Sensitive actions skip reauthentication
+    evidence_mode: Reauthentication required per sensitive op
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  - id: MOBILE-C-08
+    pillar: MOBILE-C
+    name: Authentication state consistency
+    cwe: [CWE-384]
+    root_cause: Auth state inconsistent across channels
+    failure: Auth state inconsistent across channels
+    evidence_mode: State consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-c
+
+  # ─────────── MOBILE-D — Permissions ───────────
+  - id: MOBILE-D-01
+    pillar: MOBILE-D
+    name: Least-privilege permission requests
+    cwe: [CWE-250]
+    root_cause: App requests excessive permissions
+    failure: App requests excessive permissions
+    evidence_mode: Permission set minimized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-02
+    pillar: MOBILE-D
+    name: Runtime permission enforcement
+    cwe: [CWE-862]
+    root_cause: Runtime permissions not checked before use
+    failure: Runtime permissions not checked before use
+    evidence_mode: Runtime permission checks enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-03
+    pillar: MOBILE-D
+    name: Permission revocation handling
+    cwe: [CWE-862]
+    root_cause: Permission revocation not honored
+    failure: Permission revocation not honored
+    evidence_mode: Revocation honored at next use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-04
+    pillar: MOBILE-D
+    name: Background permission restrictions
+    cwe: [CWE-272]
+    root_cause: Background permissions used without need
+    failure: Background permissions used without need
+    evidence_mode: Background permission use justified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-05
+    pillar: MOBILE-D
+    name: Sensitive sensor access
+    cwe: [CWE-359]
+    root_cause: Sensors accessed without user disclosure
+    failure: Sensors accessed without user disclosure
+    evidence_mode: Sensor access disclosed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-06
+    pillar: MOBILE-D
+    name: Location permission precision
+    cwe: [CWE-359]
+    root_cause: Precise location requested without need
+    failure: Precise location requested without need
+    evidence_mode: Location precision justified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-07
+    pillar: MOBILE-D
+    name: Permission-to-feature binding
+    cwe: [CWE-732]
+    root_cause: Permissions decoupled from actual features
+    failure: Permissions decoupled from actual features
+    evidence_mode: Permission-to-feature mapping documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  - id: MOBILE-D-08
+    pillar: MOBILE-D
+    name: Platform capability isolation
+    cwe: [CWE-653]
+    root_cause: Capabilities shared across components
+    failure: Capabilities shared across components
+    evidence_mode: Capability isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-d
+
+  # ─────────── MOBILE-E — IPC ───────────
+  - id: MOBILE-E-01
+    pillar: MOBILE-E
+    name: Exported component restrictions
+    cwe: [CWE-926]
+    root_cause: Component exported without authorization
+    failure: Component exported without authorization
+    evidence_mode: Exported-component ACL verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+    uses_capability: [JADX]
+    maps_to_hypothesis: [exported-activity-abuse]
+
+  - id: MOBILE-E-02
+    pillar: MOBILE-E
+    name: Intent authorization
+    cwe: [CWE-926]
+    root_cause: Intent accepted without caller authorization
+    failure: Intent accepted without caller authorization
+    evidence_mode: Intent caller verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+    maps_to_hypothesis: [exported-activity-abuse]
+
+  - id: MOBILE-E-03
+    pillar: MOBILE-E
+    name: Broadcast receiver validation
+    cwe: [CWE-927]
+    root_cause: Broadcast receiver accepts untrusted broadcast
+    failure: Broadcast receiver accepts untrusted broadcast
+    evidence_mode: Broadcast origin verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+
+  - id: MOBILE-E-04
+    pillar: MOBILE-E
+    name: Content provider access control
+    cwe: [CWE-927]
+    root_cause: Content provider exposes data without authz
+    failure: Content provider exposes data without authz
+    evidence_mode: Content provider ACL verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+
+  - id: MOBILE-E-05
+    pillar: MOBILE-E
+    name: Service binding authorization
+    cwe: [CWE-927]
+    root_cause: Exported service not binding-authorized
+    failure: Exported service not binding-authorized
+    evidence_mode: Service binding authz verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+
+  - id: MOBILE-E-06
+    pillar: MOBILE-E
+    name: URI grant integrity
+    cwe: [CWE-863]
+    root_cause: URI grants leak cross-app
+    failure: URI grants leak cross-app
+    evidence_mode: URI grant scope verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+
+  - id: MOBILE-E-07
+    pillar: MOBILE-E
+    name: Custom URL scheme handling
+    cwe: [CWE-939]
+    root_cause: Custom URL scheme handlers trust untrusted input
+    failure: Custom URL scheme handlers trust untrusted input
+    evidence_mode: URL scheme handling validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+    maps_to_hypothesis: [url-scheme-hijack]
+
+  - id: MOBILE-E-08
+    pillar: MOBILE-E
+    name: Cross-application trust enforcement
+    cwe: [CWE-927]
+    root_cause: Cross-app trust not enforced
+    failure: Cross-app trust not enforced
+    evidence_mode: Cross-app trust validation present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-e
+
+  # ─────────── MOBILE-F — Deep links ───────────
+  - id: MOBILE-F-01
+    pillar: MOBILE-F
+    name: Deep-link ownership verification
+    cwe: [CWE-939]
+    root_cause: Deep-link ownership not verified
+    failure: Deep-link ownership not verified
+    evidence_mode: Deep-link ownership verified via assetlinks/AASA
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+    maps_to_hypothesis: [deep-link-hijack]
+
+  - id: MOBILE-F-02
+    pillar: MOBILE-F
+    name: Universal Link association integrity
+    cwe: [CWE-939]
+    root_cause: AASA association integrity not verified
+    failure: AASA association integrity not verified
+    evidence_mode: AASA validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-03
+    pillar: MOBILE-F
+    name: App Link verification
+    cwe: [CWE-939]
+    root_cause: Android App Link verification disabled
+    failure: Android App Link verification disabled
+    evidence_mode: App Link verification enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-04
+    pillar: MOBILE-F
+    name: URL parameter validation
+    cwe: [CWE-20]
+    root_cause: URL parameters not validated
+    failure: URL parameters not validated
+    evidence_mode: URL parameter validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-05
+    pillar: MOBILE-F
+    name: Authentication state preservation
+    cwe: [CWE-287]
+    root_cause: Deep link bypasses auth state check
+    failure: Deep link bypasses auth state check
+    evidence_mode: Auth state preserved across deep link
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-06
+    pillar: MOBILE-F
+    name: Redirect destination validation
+    cwe: [CWE-601]
+    root_cause: Deep-link redirect not validated
+    failure: Deep-link redirect not validated
+    evidence_mode: Redirect destination validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-07
+    pillar: MOBILE-F
+    name: Sensitive action confirmation
+    cwe: [CWE-352]
+    root_cause: Sensitive action via deep link lacks confirmation
+    failure: Sensitive action via deep link lacks confirmation
+    evidence_mode: Sensitive-action confirmation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  - id: MOBILE-F-08
+    pillar: MOBILE-F
+    name: Navigation authorization
+    cwe: [CWE-862]
+    root_cause: Navigation route lacks authorization check
+    failure: Navigation route lacks authorization check
+    evidence_mode: Navigation authz enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-f
+
+  # ─────────── MOBILE-G — Network ───────────
+  - id: MOBILE-G-01
+    pillar: MOBILE-G
+    name: TLS configuration integrity
+    cwe: [CWE-327]
+    root_cause: TLS configuration insecure
+    failure: TLS configuration insecure
+    evidence_mode: TLS configuration validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-02
+    pillar: MOBILE-G
+    name: Certificate validation
+    cwe: [CWE-295]
+    root_cause: Certificate validation disabled
+    failure: Certificate validation disabled
+    evidence_mode: Certificate validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-03
+    pillar: MOBILE-G
+    name: Hostname verification
+    cwe: [CWE-297]
+    root_cause: Hostname verification disabled
+    failure: Hostname verification disabled
+    evidence_mode: Hostname verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-04
+    pillar: MOBILE-G
+    name: Certificate pinning policy
+    cwe: [CWE-295]
+    root_cause: Certificate pinning absent or bypassable
+    failure: Certificate pinning absent or bypassable
+    evidence_mode: Pinning policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+    uses_capability: [Frida]
+    maps_to_hypothesis: [cert-pinning-bypass]
+
+  - id: MOBILE-G-05
+    pillar: MOBILE-G
+    name: Cleartext traffic restrictions
+    cwe: [CWE-319]
+    root_cause: Cleartext traffic permitted
+    failure: Cleartext traffic permitted
+    evidence_mode: Cleartext restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-06
+    pillar: MOBILE-G
+    name: Proxy and trust-store behavior
+    cwe: [CWE-295]
+    root_cause: User CAs trusted in release build
+    failure: User CAs trusted in release build
+    evidence_mode: Trust store scoped to release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-07
+    pillar: MOBILE-G
+    name: WebSocket transport security
+    cwe: [CWE-319]
+    root_cause: WebSocket uses cleartext
+    failure: WebSocket uses cleartext
+    evidence_mode: WSS enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  - id: MOBILE-G-08
+    pillar: MOBILE-G
+    name: Sensitive traffic confidentiality
+    cwe: [CWE-319]
+    root_cause: Sensitive traffic observable
+    failure: Sensitive traffic observable
+    evidence_mode: Sensitive traffic confidentiality verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-g
+
+  # ─────────── MOBILE-H — Mobile crypto ───────────
+  - id: MOBILE-H-01
+    pillar: MOBILE-H
+    name: Approved cryptographic algorithms
+    cwe: [CWE-327]
+    root_cause: Deprecated algorithm used
+    failure: Deprecated algorithm used
+    evidence_mode: Algorithm inventory validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+    uses_capability: [Semgrep]
+
+  - id: MOBILE-H-02
+    pillar: MOBILE-H
+    name: Secure random generation
+    cwe: [CWE-330]
+    root_cause: Insecure PRNG used
+    failure: Insecure PRNG used
+    evidence_mode: SecureRandom usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  - id: MOBILE-H-03
+    pillar: MOBILE-H
+    name: Encryption key protection
+    cwe: [CWE-321]
+    root_cause: Hardcoded encryption key in binary
+    failure: Hardcoded encryption key in binary
+    evidence_mode: Key sourced from Keystore/Keychain
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+    uses_capability: [JADX]
+    maps_to_hypothesis: [mobile-hardcoded-key]
+
+  - id: MOBILE-H-04
+    pillar: MOBILE-H
+    name: Android Keystore enforcement
+    cwe: [CWE-320]
+    root_cause: Android Keystore not used for sensitive keys
+    failure: Android Keystore not used for sensitive keys
+    evidence_mode: Keystore usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  - id: MOBILE-H-05
+    pillar: MOBILE-H
+    name: iOS Keychain protection
+    cwe: [CWE-320]
+    root_cause: iOS Keychain accessibility class too permissive
+    failure: iOS Keychain accessibility class too permissive
+    evidence_mode: Keychain accessibility class scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  - id: MOBILE-H-06
+    pillar: MOBILE-H
+    name: Key derivation and separation
+    cwe: [CWE-916]
+    root_cause: Weak or missing KDF
+    failure: Weak or missing KDF
+    evidence_mode: KDF usage validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  - id: MOBILE-H-07
+    pillar: MOBILE-H
+    name: IV and nonce correctness
+    cwe: [CWE-329]
+    root_cause: IV/nonce reused or predictable
+    failure: IV/nonce reused or predictable
+    evidence_mode: IV/nonce uniqueness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  - id: MOBILE-H-08
+    pillar: MOBILE-H
+    name: Cryptographic failure handling
+    cwe: [CWE-310]
+    root_cause: Crypto failure falls open
+    failure: Crypto failure falls open
+    evidence_mode: Crypto failure handling fails closed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-h
+
+  # ─────────── MOBILE-I — WebView ───────────
+  - id: MOBILE-I-01
+    pillar: MOBILE-I
+    name: JavaScript execution policy
+    cwe: [CWE-749]
+    root_cause: WebView JS execution enabled for untrusted origin
+    failure: WebView JS execution enabled for untrusted origin
+    evidence_mode: JS policy scoped to trusted origins
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+    maps_to_hypothesis: [webview-untrusted-js]
+
+  - id: MOBILE-I-02
+    pillar: MOBILE-I
+    name: Native bridge authorization
+    cwe: [CWE-749]
+    root_cause: Native bridge exposed to untrusted origin
+    failure: Native bridge exposed to untrusted origin
+    evidence_mode: Bridge exposure scoped to trusted origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+    maps_to_hypothesis: [webview-bridge-abuse]
+
+  - id: MOBILE-I-03
+    pillar: MOBILE-I
+    name: WebView origin validation
+    cwe: [CWE-346]
+    root_cause: WebView origin not validated before action
+    failure: WebView origin not validated before action
+    evidence_mode: Origin validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  - id: MOBILE-I-04
+    pillar: MOBILE-I
+    name: File access restrictions
+    cwe: [CWE-749]
+    root_cause: WebView permits file:// access
+    failure: WebView permits file:// access
+    evidence_mode: File access disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  - id: MOBILE-I-05
+    pillar: MOBILE-I
+    name: Mixed-content restrictions
+    cwe: [CWE-319]
+    root_cause: Mixed content permitted
+    failure: Mixed content permitted
+    evidence_mode: Mixed content blocked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  - id: MOBILE-I-06
+    pillar: MOBILE-I
+    name: Navigation and redirect validation
+    cwe: [CWE-601]
+    root_cause: Navigation redirect not validated
+    failure: Navigation redirect not validated
+    evidence_mode: Navigation validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  - id: MOBILE-I-07
+    pillar: MOBILE-I
+    name: Cookie and storage isolation
+    cwe: [CWE-359]
+    root_cause: WebView storage leaks to other instances
+    failure: WebView storage leaks to other instances
+    evidence_mode: Storage isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  - id: MOBILE-I-08
+    pillar: MOBILE-I
+    name: Web-to-native trust enforcement
+    cwe: [CWE-749]
+    root_cause: Web content invokes native operations unchecked
+    failure: Web content invokes native operations unchecked
+    evidence_mode: Web-to-native trust enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-i
+
+  # ─────────── MOBILE-J — Native + JNI ───────────
+  - id: MOBILE-J-01
+    pillar: MOBILE-J
+    name: JNI boundary validation
+    cwe: [CWE-20]
+    root_cause: JNI boundary skips input validation
+    failure: JNI boundary skips input validation
+    evidence_mode: JNI input validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+    uses_capability: [Ghidra]
+    maps_to_hypothesis: [jni-input-corruption]
+
+  - id: MOBILE-J-02
+    pillar: MOBILE-J
+    name: Native input validation
+    cwe: [CWE-20]
+    root_cause: Native library accepts untrusted input
+    failure: Native library accepts untrusted input
+    evidence_mode: Native input validation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-03
+    pillar: MOBILE-J
+    name: Buffer bounds enforcement
+    cwe: [CWE-119]
+    root_cause: Native buffer bounds not enforced
+    failure: Native buffer bounds not enforced
+    evidence_mode: Buffer bounds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-04
+    pillar: MOBILE-J
+    name: Memory lifetime integrity
+    cwe: [CWE-416]
+    root_cause: Native object lifetime unsafe
+    failure: Native object lifetime unsafe
+    evidence_mode: Native lifetime verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-05
+    pillar: MOBILE-J
+    name: Integer overflow protection
+    cwe: [CWE-190]
+    root_cause: Integer overflow in native allocation
+    failure: Integer overflow in native allocation
+    evidence_mode: Integer overflow protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-06
+    pillar: MOBILE-J
+    name: Native library loading integrity
+    cwe: [CWE-829]
+    root_cause: Native library loaded from untrusted source
+    failure: Native library loaded from untrusted source
+    evidence_mode: Native library loading verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-07
+    pillar: MOBILE-J
+    name: FFI boundary security
+    cwe: [CWE-20]
+    root_cause: FFI boundary not validated
+    failure: FFI boundary not validated
+    evidence_mode: FFI boundary validation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  - id: MOBILE-J-08
+    pillar: MOBILE-J
+    name: Native dependency integrity
+    cwe: [CWE-1104]
+    root_cause: Native dependency integrity not verified
+    failure: Native dependency integrity not verified
+    evidence_mode: Native dep integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-j
+
+  # ─────────── MOBILE-K — Runtime integrity ───────────
+  - id: MOBILE-K-01
+    pillar: MOBILE-K
+    name: Runtime integrity verification
+    cwe: [CWE-345]
+    root_cause: Runtime integrity not verified
+    failure: Runtime integrity not verified
+    evidence_mode: Runtime integrity check present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-02
+    pillar: MOBILE-K
+    name: Debugging exposure controls
+    cwe: [CWE-489]
+    root_cause: Debugging interfaces exposed in release
+    failure: Debugging interfaces exposed in release
+    evidence_mode: Debug exposure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-03
+    pillar: MOBILE-K
+    name: Root and jailbreak risk handling
+    cwe: [CWE-693]
+    root_cause: Security decisions depend on root/jailbreak check
+    failure: Security decisions depend on root/jailbreak check
+    evidence_mode: Security decisions independent of client state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-04
+    pillar: MOBILE-K
+    name: Runtime instrumentation awareness
+    cwe: [CWE-693]
+    root_cause: Instrumentation hooks bypass client checks
+    failure: Instrumentation hooks bypass client checks
+    evidence_mode: Enforcement moved server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-05
+    pillar: MOBILE-K
+    name: Code-signing enforcement
+    cwe: [CWE-347]
+    root_cause: Code-signing not enforced at load
+    failure: Code-signing not enforced at load
+    evidence_mode: Code-signing enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-06
+    pillar: MOBILE-K
+    name: Dynamic library integrity
+    cwe: [CWE-829]
+    root_cause: Dynamic library loaded without integrity
+    failure: Dynamic library loaded without integrity
+    evidence_mode: Dynamic lib integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-07
+    pillar: MOBILE-K
+    name: Anti-tampering control effectiveness
+    cwe: [CWE-693]
+    root_cause: Anti-tamper controls are sole security barrier
+    failure: Anti-tamper controls are sole security barrier
+    evidence_mode: Server-side enforcement in place
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+
+  - id: MOBILE-K-08
+    pillar: MOBILE-K
+    name: Security decision independence
+    cwe: [CWE-602]
+    root_cause: Sensitive decision performed client-side only
+    failure: Sensitive decision performed client-side only
+    evidence_mode: Decision duplicated server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-k
+    maps_to_hypothesis: [client-side-authority]
+
+  # ─────────── MOBILE-L — Privacy ───────────
+  - id: MOBILE-L-01
+    pillar: MOBILE-L
+    name: Personal data minimization
+    cwe: [CWE-359]
+    root_cause: Personal data collected beyond need
+    failure: Personal data collected beyond need
+    evidence_mode: Collection minimized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-02
+    pillar: MOBILE-L
+    name: Location data protection
+    cwe: [CWE-359]
+    root_cause: Location data not protected
+    failure: Location data not protected
+    evidence_mode: Location data protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-03
+    pillar: MOBILE-L
+    name: Contact and media protection
+    cwe: [CWE-359]
+    root_cause: Contact/media data not protected
+    failure: Contact/media data not protected
+    evidence_mode: Contact/media protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-04
+    pillar: MOBILE-L
+    name: Clipboard confidentiality
+    cwe: [CWE-359]
+    root_cause: Sensitive data written to clipboard
+    failure: Sensitive data written to clipboard
+    evidence_mode: Clipboard confidentiality verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-05
+    pillar: MOBILE-L
+    name: Screenshot and screen-recording protection
+    cwe: [CWE-359]
+    root_cause: Sensitive screens leak via screenshot
+    failure: Sensitive screens leak via screenshot
+    evidence_mode: FLAG_SECURE / ScreenCapture restrictions set
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-06
+    pillar: MOBILE-L
+    name: Notification privacy
+    cwe: [CWE-200]
+    root_cause: Notification content leaks sensitive info
+    failure: Notification content leaks sensitive info
+    evidence_mode: Notification content scrubbed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-07
+    pillar: MOBILE-L
+    name: Analytics and telemetry minimization
+    cwe: [CWE-359]
+    root_cause: Analytics transmits sensitive data
+    failure: Analytics transmits sensitive data
+    evidence_mode: Analytics minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  - id: MOBILE-L-08
+    pillar: MOBILE-L
+    name: Consent and privacy-state enforcement
+    cwe: [CWE-359]
+    root_cause: Consent state not enforced
+    failure: Consent state not enforced
+    evidence_mode: Consent state enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-l
+
+  # ─────────── MOBILE-M — Biometric + device trust ───────────
+  - id: MOBILE-M-01
+    pillar: MOBILE-M
+    name: Biometric API enforcement
+    cwe: [CWE-287]
+    root_cause: Biometric API not used for sensitive op
+    failure: Biometric API not used for sensitive op
+    evidence_mode: Biometric API usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-02
+    pillar: MOBILE-M
+    name: Hardware-backed key usage
+    cwe: [CWE-320]
+    root_cause: Sensitive keys not hardware-backed
+    failure: Sensitive keys not hardware-backed
+    evidence_mode: Hardware-backed key usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-03
+    pillar: MOBILE-M
+    name: Secure Enclave and StrongBox usage
+    cwe: [CWE-320]
+    root_cause: Secure Enclave / StrongBox not used
+    failure: Secure Enclave / StrongBox not used
+    evidence_mode: SE/StrongBox usage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-04
+    pillar: MOBILE-M
+    name: Device-bound authentication
+    cwe: [CWE-287]
+    root_cause: Authentication not device-bound
+    failure: Authentication not device-bound
+    evidence_mode: Device binding verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-05
+    pillar: MOBILE-M
+    name: Biometric fallback integrity
+    cwe: [CWE-287]
+    root_cause: Biometric fallback weaker than biometric
+    failure: Biometric fallback weaker than biometric
+    evidence_mode: Fallback integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-06
+    pillar: MOBILE-M
+    name: Device attestation validation
+    cwe: [CWE-345]
+    root_cause: Device attestation not validated server-side
+    failure: Device attestation not validated server-side
+    evidence_mode: Attestation validation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+    maps_to_hypothesis: [attestation-missing]
+
+  - id: MOBILE-M-07
+    pillar: MOBILE-M
+    name: Hardware-backed key invalidation
+    cwe: [CWE-613]
+    root_cause: Hardware-backed key not invalidated on bio change
+    failure: Hardware-backed key not invalidated on bio change
+    evidence_mode: Key invalidation verified on bio change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  - id: MOBILE-M-08
+    pillar: MOBILE-M
+    name: Device trust revocation
+    cwe: [CWE-613]
+    root_cause: Device trust not revocable
+    failure: Device trust not revocable
+    evidence_mode: Device revocation enforceable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-m
+
+  # ─────────── MOBILE-N — Lifecycle ───────────
+  - id: MOBILE-N-01
+    pillar: MOBILE-N
+    name: Background execution restrictions
+    cwe: [CWE-250]
+    root_cause: Background execution unbounded
+    failure: Background execution unbounded
+    evidence_mode: Background execution bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-02
+    pillar: MOBILE-N
+    name: Application state transitions
+    cwe: [CWE-362]
+    root_cause: State transitions unsafe
+    failure: State transitions unsafe
+    evidence_mode: State transitions tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-03
+    pillar: MOBILE-N
+    name: Sensitive state cleanup
+    cwe: [CWE-212]
+    root_cause: Sensitive state not cleaned on background
+    failure: Sensitive state not cleaned on background
+    evidence_mode: Sensitive state cleanup verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-04
+    pillar: MOBILE-N
+    name: Task and process isolation
+    cwe: [CWE-668]
+    root_cause: Task/process isolation missing
+    failure: Task/process isolation missing
+    evidence_mode: Isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-05
+    pillar: MOBILE-N
+    name: Notification action authorization
+    cwe: [CWE-862]
+    root_cause: Notification action lacks authorization
+    failure: Notification action lacks authorization
+    evidence_mode: Action authz verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-06
+    pillar: MOBILE-N
+    name: Background synchronization integrity
+    cwe: [CWE-345]
+    root_cause: Background sync integrity not verified
+    failure: Background sync integrity not verified
+    evidence_mode: Sync integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-07
+    pillar: MOBILE-N
+    name: Lifecycle interruption handling
+    cwe: [CWE-362]
+    root_cause: Interruption leaves inconsistent state
+    failure: Interruption leaves inconsistent state
+    evidence_mode: Interruption handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  - id: MOBILE-N-08
+    pillar: MOBILE-N
+    name: Transaction state preservation
+    cwe: [CWE-841]
+    root_cause: Transaction state not preserved across lifecycle
+    failure: Transaction state not preserved across lifecycle
+    evidence_mode: Transaction state verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-n
+
+  # ─────────── MOBILE-O — SDK + supply chain ───────────
+  - id: MOBILE-O-01
+    pillar: MOBILE-O
+    name: Third-party SDK provenance
+    cwe: [CWE-1104]
+    root_cause: SDK provenance not verified
+    failure: SDK provenance not verified
+    evidence_mode: SDK provenance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+    uses_capability: [Syft]
+
+  - id: MOBILE-O-02
+    pillar: MOBILE-O
+    name: Dependency vulnerability inventory
+    cwe: [CWE-937]
+    root_cause: Dep vuln inventory missing
+    failure: Dep vuln inventory missing
+    evidence_mode: Dep vuln inventory maintained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+    uses_capability: [Syft]
+
+  - id: MOBILE-O-03
+    pillar: MOBILE-O
+    name: Dependency version integrity
+    cwe: [CWE-937]
+    root_cause: Dep version not pinned
+    failure: Dep version not pinned
+    evidence_mode: Dep version pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  - id: MOBILE-O-04
+    pillar: MOBILE-O
+    name: Build pipeline protection
+    cwe: [CWE-494]
+    root_cause: Build pipeline not integrity-protected
+    failure: Build pipeline not integrity-protected
+    evidence_mode: Build pipeline protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  - id: MOBILE-O-05
+    pillar: MOBILE-O
+    name: Signing credential protection
+    cwe: [CWE-522]
+    root_cause: Signing credentials not protected
+    failure: Signing credentials not protected
+    evidence_mode: Signing credentials protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  - id: MOBILE-O-06
+    pillar: MOBILE-O
+    name: Embedded SDK permission review
+    cwe: [CWE-250]
+    root_cause: SDK accesses permissions beyond need
+    failure: SDK accesses permissions beyond need
+    evidence_mode: SDK permission review documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  - id: MOBILE-O-07
+    pillar: MOBILE-O
+    name: Dependency update integrity
+    cwe: [CWE-494]
+    root_cause: Dep update not verified
+    failure: Dep update not verified
+    evidence_mode: Dep update integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  - id: MOBILE-O-08
+    pillar: MOBILE-O
+    name: Release artifact reproducibility
+    cwe: [CWE-345]
+    root_cause: Release artifact not reproducible
+    failure: Release artifact not reproducible
+    evidence_mode: Reproducibility verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-o
+
+  # ─────────── MOBILE-P — Forensics + assurance ───────────
+  - id: MOBILE-P-01
+    pillar: MOBILE-P
+    name: Security event logging
+    cwe: [CWE-778]
+    root_cause: Security events not logged
+    failure: Security events not logged
+    evidence_mode: Security events logged
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+
+  - id: MOBILE-P-02
+    pillar: MOBILE-P
+    name: Sensitive log redaction
+    cwe: [CWE-532]
+    root_cause: Sensitive values logged unredacted
+    failure: Sensitive values logged unredacted
+    evidence_mode: Log redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+    uses_capability: [JADX]
+
+  - id: MOBILE-P-03
+    pillar: MOBILE-P
+    name: Device event attribution
+    cwe: [CWE-778]
+    root_cause: Device events not attributed
+    failure: Device events not attributed
+    evidence_mode: Device event attribution recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+
+  - id: MOBILE-P-04
+    pillar: MOBILE-P
+    name: Application crash data protection
+    cwe: [CWE-532]
+    root_cause: Crash data contains sensitive values
+    failure: Crash data contains sensitive values
+    evidence_mode: Crash data scrubbed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+    maps_to_hypothesis: [crash-token-leak]
+
+  - id: MOBILE-P-05
+    pillar: MOBILE-P
+    name: Forensic evidence integrity
+    cwe: [CWE-345]
+    root_cause: Forensic evidence integrity not preserved
+    failure: Forensic evidence integrity not preserved
+    evidence_mode: Evidence integrity recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+
+  - id: MOBILE-P-06
+    pillar: MOBILE-P
+    name: Security regression coverage
+    cwe: [CWE-1286]
+    root_cause: Regression coverage missing
+    failure: Regression coverage missing
+    evidence_mode: Regression coverage captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+
+  - id: MOBILE-P-07
+    pillar: MOBILE-P
+    name: Incident reconstruction
+    cwe: [CWE-778]
+    root_cause: Mobile incidents not reconstructible
+    failure: Mobile incidents not reconstructible
+    evidence_mode: Reconstruction capability verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p
+
+  - id: MOBILE-P-08
+    pillar: MOBILE-P
+    name: Mobile security control verification
+    cwe: [CWE-693]
+    root_cause: Mobile security controls not verified
+    failure: Mobile security controls not verified
+    evidence_mode: Controls verified end-to-end
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#mobile-p

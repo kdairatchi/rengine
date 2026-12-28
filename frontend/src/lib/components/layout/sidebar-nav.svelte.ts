@@ -6,6 +6,8 @@ import StickyNoteIcon from '@lucide/svelte/icons/sticky-note';
 import ZapIcon from '@lucide/svelte/icons/zap';
 import NewspaperIcon from '@lucide/svelte/icons/newspaper';
 import LayersIcon from '@lucide/svelte/icons/layers';
+import PackageIcon from '@lucide/svelte/icons/package';
+import PlayIcon from '@lucide/svelte/icons/play';
 import WorkflowIcon from '@lucide/svelte/icons/workflow';
 import NinjaIcon from '$lib/components/icons/ninja.svelte';
 import LibraryIcon from '@lucide/svelte/icons/library';
@@ -13,6 +15,7 @@ import FileTextIcon from '@lucide/svelte/icons/file-text';
 import ScanEyeIcon from '@lucide/svelte/icons/scan-eye';
 import PlugIcon from '@lucide/svelte/icons/plug';
 import Settings2Icon from '@lucide/svelte/icons/settings-2';
+import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
 import type { NavChild, NavGroup, NavItem } from './nav-main.svelte';
 import { ASSET_DIMENSIONS, FINDINGS_ROOT, SURFACE } from '$lib/config/surface';
 import { FINDINGS_PATHS, ROUTES, routeLabels } from '$lib/config/routes';
@@ -193,6 +196,12 @@ export function useSidebarNav() {
 				},
 				{ id: 'tripwires', title: routeLabels.tripwires, url: ROUTES.tripwires(), icon: ZapIcon },
 				{
+					id: 'android-runs',
+					title: routeLabels['android-runs'],
+					url: ROUTES.androidRuns,
+					icon: SmartphoneIcon
+				},
+				{
 					id: 'reports',
 					title: routeLabels.reports,
 					url: ROUTES.reports(),
@@ -235,6 +244,8 @@ export function useSidebarNav() {
 			label: null,
 			items: [
 				{ id: 'arsenal', title: routeLabels.arsenal, url: ROUTES.arsenal(), icon: LibraryIcon },
+				{ id: 'marketplace', title: routeLabels.marketplace, url: ROUTES.marketplace(), icon: PackageIcon },
+				{ id: 'playbooks', title: routeLabels.playbooks, url: ROUTES.playbooks(), icon: PlayIcon },
 				{
 					id: 'integrations',
 					title: routeLabels.integrations,

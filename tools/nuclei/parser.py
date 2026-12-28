@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -115,6 +116,7 @@ class Finding:
     extra: dict = field(default_factory=dict)
     observed_at: datetime | None = None
     replayed_from: str | None = None
+    binary_id: uuid.UUID | None = None
 
 
 def fingerprint(

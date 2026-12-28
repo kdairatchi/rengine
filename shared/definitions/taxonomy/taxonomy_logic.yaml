@@ -1,0 +1,1317 @@
+# Ars0n Custom Research — LOGIC Taxonomy (Business-logic vulnerabilities,
+# transaction integrity and application-state security)
+#
+# 128 requirements across 16 architectural pillars (LOGIC-A..LOGIC-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss / _fetch /
+# _inject / _file / _api — index only; actions live in
+# hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Classification note: CWE-840 is a MITRE grouping marker and MUST NOT be
+# used for direct vulnerability mapping. This taxonomy anchors workflow
+# failures on CWE-841, calculation failures on CWE-682, concurrent-state
+# failures on CWE-362/367, and ownership failures on CWE-708 instead.
+#
+# Sources: OWASP ASVS 5.0 V2, OWASP WSTG Business Logic Testing, OWASP
+# API Security Top 10:2023 (API6 sensitive business flows), OWASP
+# Business Logic Security / Transaction Authorization / Payment Gateway
+# / Webhook Security cheat sheets, PortSwigger Business Logic and Race
+# Conditions academies, MITRE CWE 5.0 (CWE-20/117/190/191/266/269/287/
+# 345/347/362/367/602/636/682/708/754/770/778/799/841/862/863/1284/
+# 1288/1339/1464).
+#
+# uses_capability names the operator's existing business-logic arsenal —
+# caido, noir, axbi, TokenTwin, reaStudio — so the taxonomy is actionable
+# without a new scanner. Build-on-top rule: zero new scanners, zero new
+# DBs, zero new MCPs.
+
+version: 1
+family: LOGIC
+family_name: Business-logic vulnerabilities, transaction integrity and application-state security
+source_authorities:
+  - OWASP ASVS 5.0 V2
+  - OWASP WSTG Business Logic Testing
+  - OWASP API Security Top 10:2023 (API6)
+  - OWASP Business Logic Security Cheat Sheet
+  - OWASP Transaction Authorization Cheat Sheet
+  - OWASP Payment Gateway Integration Cheat Sheet
+  - OWASP Webhook Security
+  - PortSwigger Business Logic and Race Conditions academies
+  - MITRE CWE 5.0
+
+pillars:
+  - id: LOGIC-A
+    name: Business invariants and authoritative data
+    objective: Ensure application operations preserve fundamental business rules, regardless of which client or interface initiates them.
+  - id: LOGIC-B
+    name: Workflow sequencing and state machines
+    objective: Ensure application operations occur only in their permitted sequence and state.
+  - id: LOGIC-C
+    name: Pricing and calculation integrity
+    objective: Ensure financial and quantitative calculations preserve their documented arithmetic, currency and business constraints.
+  - id: LOGIC-D
+    name: Payments and order settlement
+    objective: Ensure payment authorization, capture, settlement and fulfillment remain associated with the correct transaction.
+  - id: LOGIC-E
+    name: Refunds, cancellations and reversals
+    objective: Ensure transaction reversals preserve financial conservation, resource ownership and documented cancellation policy.
+  - id: LOGIC-F
+    name: Credits, wallets and accounting ledgers
+    objective: Ensure stored balances and financial records accurately reflect authorized additions, deductions and transfers of value.
+  - id: LOGIC-G
+    name: Discounts, coupons and promotions
+    objective: Ensure promotional benefits are granted only under their intended eligibility, redemption and calculation rules.
+  - id: LOGIC-H
+    name: Subscriptions, licenses and entitlements
+    objective: Ensure access to paid or restricted functionality accurately reflects the current entitlement policy.
+  - id: LOGIC-I
+    name: Invitations, memberships and onboarding
+    objective: Ensure invitation and onboarding workflows establish only the intended account relationships, organizational membership and privileges.
+  - id: LOGIC-J
+    name: Approval and verification workflows
+    objective: Ensure sensitive operations receive the appropriate independent approval and remain associated with the approved transaction.
+  - id: LOGIC-K
+    name: Account and resource lifecycle
+    objective: Ensure application permissions, resource availability and business relationships reflect the actual lifecycle state of an account or resource.
+  - id: LOGIC-L
+    name: Inventory, reservations and allocation
+    objective: Ensure finite resources cannot be allocated beyond availability or outside their intended ownership and reservation conditions.
+  - id: LOGIC-M
+    name: Rewards, referrals and reputation
+    objective: Ensure application rewards accurately reflect legitimate qualifying activity and their documented issuance rules.
+  - id: LOGIC-N
+    name: Transaction consistency and idempotency
+    objective: Ensure retries, duplicate events, concurrent operations and interrupted processing preserve the intended number and outcome of business operations.
+  - id: LOGIC-O
+    name: Cross-channel and integration consistency
+    objective: Ensure equivalent business operations preserve their applicable policies across web, mobile, API, administrative and integrated service interfaces.
+  - id: LOGIC-P
+    name: Abuse prevention and exception handling
+    objective: Ensure sensitive business functions maintain their intended operational limits and fail safely during unusual or unsuccessful processing.
+
+requirements:
+
+  # ───────────── LOGIC-A : Business invariants and authoritative data ─────────────
+
+  - id: LOGIC-A-01
+    pillar: LOGIC-A
+    name: Authoritative value selection
+    cwe: [CWE-602, CWE-345]
+    root_cause: Client-provided values replace trusted server records
+    failure: Client-provided values replace trusted server records
+    evidence_mode: Client-supplied authoritative value is accepted over server-side record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+    uses_capability: [caido, axbi]
+    maps_to_hypothesis: [client-side-authority]
+
+  - id: LOGIC-A-02
+    pillar: LOGIC-A
+    name: Semantic input validation
+    cwe: [CWE-20]
+    root_cause: Structurally valid data violates application rules
+    failure: Structurally valid data violates application rules
+    evidence_mode: Structurally valid input violates documented business rule
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-03
+    pillar: LOGIC-A
+    name: Cross-field consistency
+    cwe: [CWE-1288]
+    root_cause: Individually valid values form an invalid combination
+    failure: Individually valid values form an invalid combination
+    evidence_mode: Individually valid fields combine to violate a cross-field invariant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-04
+    pillar: LOGIC-A
+    name: Derived-value integrity
+    cwe: [CWE-682, CWE-602]
+    root_cause: Calculated values are accepted without authoritative verification
+    failure: Calculated values are accepted without authoritative verification
+    evidence_mode: Client-calculated total is accepted without server-side recomputation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-05
+    pillar: LOGIC-A
+    name: Eligibility enforcement
+    cwe: [CWE-863, CWE-841]
+    root_cause: Operation proceeds without required eligibility conditions
+    failure: Operation proceeds without required eligibility conditions
+    evidence_mode: Operation proceeds without required eligibility conditions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-06
+    pillar: LOGIC-A
+    name: Ownership association
+    cwe: [CWE-708]
+    root_cause: Business record receives incorrect ownership
+    failure: Business record receives incorrect ownership
+    evidence_mode: Business record is created or updated with incorrect ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-07
+    pillar: LOGIC-A
+    name: Policy-context integrity
+    cwe: [CWE-863]
+    root_cause: Application evaluates the wrong policy or organizational context
+    failure: Application evaluates the wrong policy or organizational context
+    evidence_mode: Application evaluates a policy or org context different from the operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  - id: LOGIC-A-08
+    pillar: LOGIC-A
+    name: Invariant preservation
+    cwe: [CWE-841]
+    root_cause: Completed operation leaves the system in a prohibited state
+    failure: Completed operation leaves the system in a prohibited state
+    evidence_mode: Completed operation leaves authoritative state in a prohibited condition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-a
+
+  # ───────────── LOGIC-B : Workflow sequencing and state machines ─────────────
+
+  - id: LOGIC-B-01
+    pillar: LOGIC-B
+    name: Required-step enforcement
+    cwe: [CWE-841]
+    root_cause: Workflow completes without a mandatory prerequisite
+    failure: Workflow completes without a mandatory prerequisite
+    evidence_mode: Workflow completes without a required preceding step
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+    uses_capability: [caido, noir]
+    maps_to_hypothesis: [workflow-step-skip]
+
+  - id: LOGIC-B-02
+    pillar: LOGIC-B
+    name: State-transition validation
+    cwe: [CWE-841]
+    root_cause: Application permits an invalid state transition
+    failure: Application permits an invalid state transition
+    evidence_mode: Application permits a transition outside its documented state machine
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+    maps_to_hypothesis: [invalid-state-transition]
+
+  - id: LOGIC-B-03
+    pillar: LOGIC-B
+    name: Terminal-state protection
+    cwe: [CWE-841]
+    root_cause: Completed operation receives prohibited subsequent changes
+    failure: Completed operation receives prohibited subsequent changes
+    evidence_mode: Terminal-state record accepts prohibited subsequent changes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  - id: LOGIC-B-04
+    pillar: LOGIC-B
+    name: Workflow ownership
+    cwe: [CWE-863]
+    root_cause: Transaction state is associated with an unintended identity
+    failure: Transaction state is associated with an unintended identity
+    evidence_mode: Transaction state belongs to an identity outside the operation's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  - id: LOGIC-B-05
+    pillar: LOGIC-B
+    name: Step-context binding
+    cwe: [CWE-345, CWE-863]
+    root_cause: Intermediate approval belongs to a different operation
+    failure: Intermediate approval belongs to a different operation
+    evidence_mode: Intermediate step reference belongs to a different operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  - id: LOGIC-B-06
+    pillar: LOGIC-B
+    name: Workflow expiration
+    cwe: [CWE-841]
+    root_cause: Expired processing state retains inappropriate authority
+    failure: Expired processing state retains inappropriate authority
+    evidence_mode: Expired workflow state continues to authorize downstream operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  - id: LOGIC-B-07
+    pillar: LOGIC-B
+    name: Restart consistency
+    cwe: [CWE-841]
+    root_cause: Resumed workflow restores obsolete permissions or state
+    failure: Resumed workflow restores obsolete permissions or state
+    evidence_mode: Resumed workflow restores obsolete permissions or state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  - id: LOGIC-B-08
+    pillar: LOGIC-B
+    name: Alternate-path enforcement
+    cwe: [CWE-841, CWE-863]
+    root_cause: Different operation paths omit required business checks
+    failure: Different operation paths omit required business checks
+    evidence_mode: Alternate code path omits required business check present in the primary flow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-b
+
+  # ───────────── LOGIC-C : Pricing and calculation integrity ─────────────
+
+  - id: LOGIC-C-01
+    pillar: LOGIC-C
+    name: Unit-price integrity
+    cwe: [CWE-682, CWE-602]
+    root_cause: Applied unit price differs from authoritative pricing
+    failure: Applied unit price differs from authoritative pricing
+    evidence_mode: Applied unit price differs from the authoritative catalog value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+    uses_capability: [caido]
+    maps_to_hypothesis: [price-tampering]
+
+  - id: LOGIC-C-02
+    pillar: LOGIC-C
+    name: Quantity validation
+    cwe: [CWE-1284]
+    root_cause: Quantity violates its permitted range or semantics
+    failure: Quantity violates its permitted range or semantics
+    evidence_mode: Quantity value violates its permitted range or semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+    maps_to_hypothesis: [negative-quantity]
+
+  - id: LOGIC-C-03
+    pillar: LOGIC-C
+    name: Total calculation
+    cwe: [CWE-682]
+    root_cause: Computed total differs from applicable order components
+    failure: Computed total differs from applicable order components
+    evidence_mode: Computed order total differs from applicable component values
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+
+  - id: LOGIC-C-04
+    pillar: LOGIC-C
+    name: Currency consistency
+    cwe: [CWE-1288, CWE-682]
+    root_cause: Amount is associated with an incorrect currency
+    failure: Amount is associated with an incorrect currency
+    evidence_mode: Payment amount associated with an unintended currency
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+    maps_to_hypothesis: [currency-mismatch]
+
+  - id: LOGIC-C-05
+    pillar: LOGIC-C
+    name: Monetary precision
+    cwe: [CWE-1339]
+    root_cause: Numeric representation produces security-relevant rounding errors
+    failure: Numeric representation produces security-relevant rounding errors
+    evidence_mode: Numeric representation produces security-relevant rounding errors
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+
+  - id: LOGIC-C-06
+    pillar: LOGIC-C
+    name: Arithmetic boundaries
+    cwe: [CWE-190, CWE-191]
+    root_cause: Numeric processing overflows or underflows
+    failure: Numeric processing overflows or underflows
+    evidence_mode: Numeric calculation overflows or underflows with security consequence
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+    maps_to_hypothesis: [integer-overflow-pricing]
+
+  - id: LOGIC-C-07
+    pillar: LOGIC-C
+    name: Tax and fee consistency
+    cwe: [CWE-682]
+    root_cause: Mandatory calculation components are omitted or incorrectly applied
+    failure: Mandatory calculation components are omitted or incorrectly applied
+    evidence_mode: Required tax or fee component is omitted or applied incorrectly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+
+  - id: LOGIC-C-08
+    pillar: LOGIC-C
+    name: Quote lifecycle
+    cwe: [CWE-841]
+    root_cause: Expired or superseded quote receives inappropriate validity
+    failure: Expired or superseded quote receives inappropriate validity
+    evidence_mode: Expired or superseded quote is accepted at checkout
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-c
+
+  # ───────────── LOGIC-D : Payments and order settlement ─────────────
+
+  - id: LOGIC-D-01
+    pillar: LOGIC-D
+    name: Order-payment association
+    cwe: [CWE-345, CWE-863]
+    root_cause: Payment record is associated with an unintended order
+    failure: Payment record is associated with an unintended order
+    evidence_mode: Payment record associates with an unintended order record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+    uses_capability: [caido, axbi]
+    maps_to_hypothesis: [payment-order-swap]
+
+  - id: LOGIC-D-02
+    pillar: LOGIC-D
+    name: Payment-amount verification
+    cwe: [CWE-1288, CWE-682]
+    root_cause: Confirmed payment does not satisfy the authorized order amount
+    failure: Confirmed payment does not satisfy the authorized order amount
+    evidence_mode: Confirmed payment amount is lower than the authorized order amount
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  - id: LOGIC-D-03
+    pillar: LOGIC-D
+    name: Payment-currency verification
+    cwe: [CWE-1288]
+    root_cause: Payment currency conflicts with the order contract
+    failure: Payment currency conflicts with the order contract
+    evidence_mode: Payment currency conflicts with the order contract currency
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  - id: LOGIC-D-04
+    pillar: LOGIC-D
+    name: Payment-state integrity
+    cwe: [CWE-841]
+    root_cause: Unconfirmed payment receives an inappropriate completed state
+    failure: Unconfirmed payment receives an inappropriate completed state
+    evidence_mode: Unconfirmed payment is recorded as completed in the order ledger
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  - id: LOGIC-D-05
+    pillar: LOGIC-D
+    name: Gateway authenticity
+    cwe: [CWE-345, CWE-347]
+    root_cause: Untrusted payment information establishes authoritative state
+    failure: Untrusted payment information establishes authoritative state
+    evidence_mode: Untrusted payment notification establishes authoritative state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+    maps_to_hypothesis: [forged-payment-webhook]
+
+  - id: LOGIC-D-06
+    pillar: LOGIC-D
+    name: Fulfillment authorization
+    cwe: [CWE-841]
+    root_cause: Product delivery occurs without required payment conditions
+    failure: Product delivery occurs without required payment conditions
+    evidence_mode: Fulfillment occurs without required payment confirmation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  - id: LOGIC-D-07
+    pillar: LOGIC-D
+    name: Partial-payment consistency
+    cwe: [CWE-682, CWE-841]
+    root_cause: Application mishandles incomplete payment amounts
+    failure: Application mishandles incomplete payment amounts
+    evidence_mode: Partial payment produces fulfillment inconsistent with its amount
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  - id: LOGIC-D-08
+    pillar: LOGIC-D
+    name: Settlement reconciliation
+    cwe: [CWE-841, CWE-1288]
+    root_cause: Internal order records disagree with verified provider state
+    failure: Internal order records disagree with verified provider state
+    evidence_mode: Internal order records disagree with provider settlement state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-d
+
+  # ───────────── LOGIC-E : Refunds, cancellations and reversals ─────────────
+
+  - id: LOGIC-E-01
+    pillar: LOGIC-E
+    name: Refund eligibility
+    cwe: [CWE-863, CWE-841]
+    root_cause: Ineligible transaction receives refund authority
+    failure: Ineligible transaction receives refund authority
+    evidence_mode: Ineligible transaction receives refund authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  - id: LOGIC-E-02
+    pillar: LOGIC-E
+    name: Refund amount integrity
+    cwe: [CWE-682, CWE-1284]
+    root_cause: Refund exceeds its authorized amount
+    failure: Refund exceeds its authorized amount
+    evidence_mode: Refund amount exceeds its authorized limit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+    maps_to_hypothesis: [refund-amount-tamper]
+
+  - id: LOGIC-E-03
+    pillar: LOGIC-E
+    name: Cumulative refund limits
+    cwe: [CWE-682, CWE-841]
+    root_cause: Multiple reversals exceed the transaction's refundable value
+    failure: Multiple reversals exceed the transaction's refundable value
+    evidence_mode: Cumulative refunds exceed the transaction's refundable value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  - id: LOGIC-E-04
+    pillar: LOGIC-E
+    name: Refund destination integrity
+    cwe: [CWE-863]
+    root_cause: Value is returned outside its approved destination policy
+    failure: Value is returned outside its approved destination policy
+    evidence_mode: Refund is routed to a destination outside its approved policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  - id: LOGIC-E-05
+    pillar: LOGIC-E
+    name: Cancellation-state integrity
+    cwe: [CWE-841]
+    root_cause: Cancelled transaction retains prohibited fulfillment authority
+    failure: Cancelled transaction retains prohibited fulfillment authority
+    evidence_mode: Cancelled transaction retains prohibited fulfillment authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  - id: LOGIC-E-06
+    pillar: LOGIC-E
+    name: Reversal accounting
+    cwe: [CWE-682]
+    root_cause: Reversal does not correctly update associated financial records
+    failure: Reversal does not correctly update associated financial records
+    evidence_mode: Reversal does not correctly update associated financial records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  - id: LOGIC-E-07
+    pillar: LOGIC-E
+    name: Entitlement reversal
+    cwe: [CWE-863, CWE-841]
+    root_cause: Refunded or cancelled purchase retains prohibited benefits
+    failure: Refunded or cancelled purchase retains prohibited benefits
+    evidence_mode: Refunded or cancelled purchase retains prohibited benefits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+    maps_to_hypothesis: [refund-keep-benefit]
+
+  - id: LOGIC-E-08
+    pillar: LOGIC-E
+    name: Reconciliation consistency
+    cwe: [CWE-841]
+    root_cause: External reversal state and internal transaction state disagree
+    failure: External reversal state and internal transaction state disagree
+    evidence_mode: External reversal state disagrees with internal transaction state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-e
+
+  # ───────────── LOGIC-F : Credits, wallets and accounting ledgers ─────────────
+
+  - id: LOGIC-F-01
+    pillar: LOGIC-F
+    name: Credit issuance
+    cwe: [CWE-863]
+    root_cause: Account receives value without required authorization
+    failure: Account receives value without required authorization
+    evidence_mode: Account receives value without required authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+    uses_capability: [caido, axbi]
+    maps_to_hypothesis: [unauthorized-credit]
+
+  - id: LOGIC-F-02
+    pillar: LOGIC-F
+    name: Debit enforcement
+    cwe: [CWE-841, CWE-682]
+    root_cause: Value is consumed without the corresponding authorized deduction
+    failure: Value is consumed without the corresponding authorized deduction
+    evidence_mode: Value is consumed without the corresponding authorized deduction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  - id: LOGIC-F-03
+    pillar: LOGIC-F
+    name: Balance calculation
+    cwe: [CWE-682]
+    root_cause: Displayed or effective balance disagrees with authoritative ledger
+    failure: Displayed or effective balance disagrees with authoritative ledger
+    evidence_mode: Effective balance disagrees with the authoritative ledger
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  - id: LOGIC-F-04
+    pillar: LOGIC-F
+    name: Transfer conservation
+    cwe: [CWE-682]
+    root_cause: Value is not preserved across corresponding transfer entries
+    failure: Value is not preserved across corresponding transfer entries
+    evidence_mode: Transfer does not preserve value across corresponding ledger entries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+    maps_to_hypothesis: [transfer-conservation-break]
+
+  - id: LOGIC-F-05
+    pillar: LOGIC-F
+    name: Ledger-entry integrity
+    cwe: [CWE-863]
+    root_cause: Existing transaction history is modified contrary to accounting policy
+    failure: Existing transaction history is modified contrary to accounting policy
+    evidence_mode: Existing ledger entry is modified contrary to accounting policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  - id: LOGIC-F-06
+    pillar: LOGIC-F
+    name: Available-balance enforcement
+    cwe: [CWE-841, CWE-1284]
+    root_cause: Operation violates available-funds restrictions
+    failure: Operation violates available-funds restrictions
+    evidence_mode: Operation violates available-funds restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  - id: LOGIC-F-07
+    pillar: LOGIC-F
+    name: Reserved-value consistency
+    cwe: [CWE-682, CWE-362]
+    root_cause: Pending and available balances become inconsistent
+    failure: Pending and available balances become inconsistent
+    evidence_mode: Pending and available balances become inconsistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  - id: LOGIC-F-08
+    pillar: LOGIC-F
+    name: Credit expiration
+    cwe: [CWE-841]
+    root_cause: Expired credit retains authority contrary to its lifecycle policy
+    failure: Expired credit retains authority contrary to its lifecycle policy
+    evidence_mode: Expired credit continues to authorize debits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-f
+
+  # ───────────── LOGIC-G : Discounts, coupons and promotions ─────────────
+
+  - id: LOGIC-G-01
+    pillar: LOGIC-G
+    name: Promotion eligibility
+    cwe: [CWE-841]
+    root_cause: Benefit is granted outside documented eligibility conditions
+    failure: Benefit is granted outside documented eligibility conditions
+    evidence_mode: Benefit is granted outside documented eligibility conditions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+    uses_capability: [caido]
+    maps_to_hypothesis: [promo-eligibility-bypass]
+
+  - id: LOGIC-G-02
+    pillar: LOGIC-G
+    name: Redemption limits
+    cwe: [CWE-841]
+    root_cause: Promotion is applied more times than permitted
+    failure: Promotion is applied more times than permitted
+    evidence_mode: Promotion is redeemed more times than permitted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+    maps_to_hypothesis: [coupon-reuse]
+
+  - id: LOGIC-G-03
+    pillar: LOGIC-G
+    name: Combination policy
+    cwe: [CWE-841]
+    root_cause: Incompatible promotional benefits are combined
+    failure: Incompatible promotional benefits are combined
+    evidence_mode: Incompatible promotions are combined on one order
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+    maps_to_hypothesis: [coupon-stacking]
+
+  - id: LOGIC-G-04
+    pillar: LOGIC-G
+    name: Promotion lifetime
+    cwe: [CWE-841]
+    root_cause: Expired or inactive benefit remains available
+    failure: Expired or inactive benefit remains available
+    evidence_mode: Expired or inactive promotion remains redeemable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+
+  - id: LOGIC-G-05
+    pillar: LOGIC-G
+    name: Resource applicability
+    cwe: [CWE-863, CWE-841]
+    root_cause: Promotion applies to products outside its defined coverage
+    failure: Promotion applies to products outside its defined coverage
+    evidence_mode: Promotion applies to products outside its defined coverage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+
+  - id: LOGIC-G-06
+    pillar: LOGIC-G
+    name: Discount calculation
+    cwe: [CWE-682]
+    root_cause: Applied benefit exceeds the approved calculation
+    failure: Applied benefit exceeds the approved calculation
+    evidence_mode: Applied discount exceeds the approved calculation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+
+  - id: LOGIC-G-07
+    pillar: LOGIC-G
+    name: Redemption atomicity
+    cwe: [CWE-362]
+    root_cause: Concurrent processing violates redemption constraints
+    failure: Concurrent processing violates redemption constraints
+    evidence_mode: Concurrent redemptions violate the redemption constraint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+
+  - id: LOGIC-G-08
+    pillar: LOGIC-G
+    name: Reversal consistency
+    cwe: [CWE-841]
+    root_cause: Cancellation or refund incorrectly changes promotional eligibility
+    failure: Cancellation or refund incorrectly changes promotional eligibility
+    evidence_mode: Cancellation or refund incorrectly changes promotional eligibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-g
+
+  # ───────────── LOGIC-H : Subscriptions, licenses and entitlements ─────────────
+
+  - id: LOGIC-H-01
+    pillar: LOGIC-H
+    name: Entitlement issuance
+    cwe: [CWE-863]
+    root_cause: Application grants benefits without required eligibility
+    failure: Application grants benefits without required eligibility
+    evidence_mode: Entitlement is granted without required eligibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+    uses_capability: [TokenTwin, caido]
+    maps_to_hypothesis: [entitlement-grant-without-payment]
+
+  - id: LOGIC-H-02
+    pillar: LOGIC-H
+    name: Plan-to-feature association
+    cwe: [CWE-863]
+    root_cause: Feature access exceeds the authorized plan
+    failure: Feature access exceeds the authorized plan
+    evidence_mode: Feature access exceeds the authorized plan
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  - id: LOGIC-H-03
+    pillar: LOGIC-H
+    name: Trial lifecycle
+    cwe: [CWE-841]
+    root_cause: Trial benefits persist beyond documented eligibility
+    failure: Trial benefits persist beyond documented eligibility
+    evidence_mode: Trial benefits persist beyond their documented eligibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+    maps_to_hypothesis: [trial-extension-abuse]
+
+  - id: LOGIC-H-04
+    pillar: LOGIC-H
+    name: Upgrade-state integrity
+    cwe: [CWE-841]
+    root_cause: Pending or incomplete upgrade receives premature benefits
+    failure: Pending or incomplete upgrade receives premature benefits
+    evidence_mode: Pending upgrade grants benefits before completion
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  - id: LOGIC-H-05
+    pillar: LOGIC-H
+    name: Downgrade-state integrity
+    cwe: [CWE-863]
+    root_cause: Benefits exceed the current applicable subscription policy
+    failure: Benefits exceed the current applicable subscription policy
+    evidence_mode: Benefits exceed the current subscription policy after downgrade
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  - id: LOGIC-H-06
+    pillar: LOGIC-H
+    name: Seat allocation
+    cwe: [CWE-841]
+    root_cause: License assignment violates purchased or authorized seat limits
+    failure: License assignment violates purchased or authorized seat limits
+    evidence_mode: Seat allocation exceeds the purchased or authorized limit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  - id: LOGIC-H-07
+    pillar: LOGIC-H
+    name: Usage accounting
+    cwe: [CWE-682, CWE-841]
+    root_cause: Service consumption is not correctly associated with its entitlement
+    failure: Service consumption is not correctly associated with its entitlement
+    evidence_mode: Service consumption is not correctly associated with its entitlement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  - id: LOGIC-H-08
+    pillar: LOGIC-H
+    name: License revocation
+    cwe: [CWE-863]
+    root_cause: Terminated license retains prohibited functionality
+    failure: Terminated license retains prohibited functionality
+    evidence_mode: Terminated license retains prohibited functionality
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-h
+
+  # ───────────── LOGIC-I : Invitations, memberships and onboarding ─────────────
+
+  - id: LOGIC-I-01
+    pillar: LOGIC-I
+    name: Invitation creation authority
+    cwe: [CWE-862]
+    root_cause: Unauthorized identity can establish invitation authority
+    failure: Unauthorized identity can establish invitation authority
+    evidence_mode: Unauthorized identity creates an invitation with elevated authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  - id: LOGIC-I-02
+    pillar: LOGIC-I
+    name: Invitation-recipient association
+    cwe: [CWE-287, CWE-863]
+    root_cause: Invitation is accepted outside its intended recipient policy
+    failure: Invitation is accepted outside its intended recipient policy
+    evidence_mode: Invitation is accepted by an identity outside its intended recipient policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+    maps_to_hypothesis: [invitation-recipient-bypass]
+
+  - id: LOGIC-I-03
+    pillar: LOGIC-I
+    name: Organization association
+    cwe: [CWE-863]
+    root_cause: Membership is established in an unintended organization
+    failure: Membership is established in an unintended organization
+    evidence_mode: Membership is established in an unintended organization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  - id: LOGIC-I-04
+    pillar: LOGIC-I
+    name: Invited-role assignment
+    cwe: [CWE-266]
+    root_cause: Accepted invitation grants excessive privileges
+    failure: Accepted invitation grants excessive privileges
+    evidence_mode: Accepted invitation grants privileges beyond its documented role
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+    maps_to_hypothesis: [invitation-role-escalation]
+
+  - id: LOGIC-I-05
+    pillar: LOGIC-I
+    name: Invitation expiration
+    cwe: [CWE-841]
+    root_cause: Expired invitation retains inappropriate authority
+    failure: Expired invitation retains inappropriate authority
+    evidence_mode: Expired invitation continues to establish membership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  - id: LOGIC-I-06
+    pillar: LOGIC-I
+    name: Invitation consumption
+    cwe: [CWE-841]
+    root_cause: Consumed invitation remains usable contrary to policy
+    failure: Consumed invitation remains usable contrary to policy
+    evidence_mode: Consumed invitation remains usable contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  - id: LOGIC-I-07
+    pillar: LOGIC-I
+    name: Invitation revocation
+    cwe: [CWE-863]
+    root_cause: Withdrawn invitation continues establishing membership
+    failure: Withdrawn invitation continues establishing membership
+    evidence_mode: Withdrawn invitation continues to establish membership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  - id: LOGIC-I-08
+    pillar: LOGIC-I
+    name: Onboarding completion
+    cwe: [CWE-841, CWE-287]
+    root_cause: Membership is activated without required verification
+    failure: Membership is activated without required verification
+    evidence_mode: Membership is activated without required verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-i
+
+  # ───────────── LOGIC-J : Approval and verification workflows ─────────────
+
+  - id: LOGIC-J-01
+    pillar: LOGIC-J
+    name: Approval authority
+    cwe: [CWE-862]
+    root_cause: Approval is granted by an unauthorized identity
+    failure: Approval is granted by an unauthorized identity
+    evidence_mode: Approval is granted by an unauthorized identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+    uses_capability: [caido, TokenTwin]
+
+  - id: LOGIC-J-02
+    pillar: LOGIC-J
+    name: Separation of duties
+    cwe: [CWE-269, CWE-863]
+    root_cause: Required independent roles are not maintained
+    failure: Required independent roles are not maintained
+    evidence_mode: Required independent roles are not maintained in the approval chain
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+    maps_to_hypothesis: [maker-checker-bypass]
+
+  - id: LOGIC-J-03
+    pillar: LOGIC-J
+    name: Transaction binding
+    cwe: [CWE-345, CWE-863]
+    root_cause: Approval is associated with a different transaction context
+    failure: Approval is associated with a different transaction context
+    evidence_mode: Approval is bound to a different transaction context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+    maps_to_hypothesis: [approval-swap]
+
+  - id: LOGIC-J-04
+    pillar: LOGIC-J
+    name: Approval freshness
+    cwe: [CWE-841]
+    root_cause: Obsolete approval authorizes an operation outside its validity
+    failure: Obsolete approval authorizes an operation outside its validity
+    evidence_mode: Obsolete approval authorizes an operation outside its validity window
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+
+  - id: LOGIC-J-05
+    pillar: LOGIC-J
+    name: Approval completeness
+    cwe: [CWE-841]
+    root_cause: Required approval participants or steps are missing
+    failure: Required approval participants or steps are missing
+    evidence_mode: Required approval participants or steps are missing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+
+  - id: LOGIC-J-06
+    pillar: LOGIC-J
+    name: Post-approval integrity
+    cwe: [CWE-367, CWE-841]
+    root_cause: Approved operation changes without required reassessment
+    failure: Approved operation changes without required reassessment
+    evidence_mode: Approved operation changes after approval without reassessment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+
+  - id: LOGIC-J-07
+    pillar: LOGIC-J
+    name: Approval revocation
+    cwe: [CWE-863]
+    root_cause: Withdrawn approval retains prohibited authority
+    failure: Withdrawn approval retains prohibited authority
+    evidence_mode: Withdrawn approval retains prohibited authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+
+  - id: LOGIC-J-08
+    pillar: LOGIC-J
+    name: Verification assurance
+    cwe: [CWE-287, CWE-345]
+    root_cause: Application accepts insufficient evidence of required verification
+    failure: Application accepts insufficient evidence of required verification
+    evidence_mode: Application accepts insufficient evidence of required verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-j
+
+  # ───────────── LOGIC-K : Account and resource lifecycle ─────────────
+
+  - id: LOGIC-K-01
+    pillar: LOGIC-K
+    name: Account activation
+    cwe: [CWE-841, CWE-287]
+    root_cause: Account becomes active without required prerequisites
+    failure: Account becomes active without required prerequisites
+    evidence_mode: Account becomes active without required prerequisites
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-02
+    pillar: LOGIC-K
+    name: Suspension enforcement
+    cwe: [CWE-863]
+    root_cause: Suspended identity retains prohibited functionality
+    failure: Suspended identity retains prohibited functionality
+    evidence_mode: Suspended identity retains prohibited functionality
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-03
+    pillar: LOGIC-K
+    name: Account termination
+    cwe: [CWE-863]
+    root_cause: Terminated account retains unauthorized business authority
+    failure: Terminated account retains unauthorized business authority
+    evidence_mode: Terminated account retains unauthorized business authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-04
+    pillar: LOGIC-K
+    name: Reactivation integrity
+    cwe: [CWE-266]
+    root_cause: Reactivated account receives obsolete or unintended privileges
+    failure: Reactivated account receives obsolete or unintended privileges
+    evidence_mode: Reactivated account receives obsolete privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-05
+    pillar: LOGIC-K
+    name: Resource publication
+    cwe: [CWE-841, CWE-862]
+    root_cause: Draft or restricted resource becomes available prematurely
+    failure: Draft or restricted resource becomes available prematurely
+    evidence_mode: Draft or restricted resource becomes available prematurely
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-06
+    pillar: LOGIC-K
+    name: Archival consistency
+    cwe: [CWE-863]
+    root_cause: Archived resource receives inappropriate modification or visibility
+    failure: Archived resource receives inappropriate modification or visibility
+    evidence_mode: Archived resource receives modification or visibility outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-07
+    pillar: LOGIC-K
+    name: Restoration integrity
+    cwe: [CWE-708, CWE-863]
+    root_cause: Restored resource inherits incorrect ownership or permissions
+    failure: Restored resource inherits incorrect ownership or permissions
+    evidence_mode: Restored resource inherits incorrect ownership or permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+
+  - id: LOGIC-K-08
+    pillar: LOGIC-K
+    name: Dependent-resource lifecycle
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Related credentials, integrations or artifacts retain prohibited authority
+    failure: Related credentials, integrations or artifacts retain prohibited authority
+    evidence_mode: Related credentials or integrations retain prohibited authority after lifecycle change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-k
+    maps_to_hypothesis: [offboarding-token-retention]
+
+  # ───────────── LOGIC-L : Inventory, reservations and allocation ─────────────
+
+  - id: LOGIC-L-01
+    pillar: LOGIC-L
+    name: Availability calculation
+    cwe: [CWE-682]
+    root_cause: Allocation decision uses incorrect available inventory
+    failure: Allocation decision uses incorrect available inventory
+    evidence_mode: Allocation decision uses incorrect available inventory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+    uses_capability: [caido]
+
+  - id: LOGIC-L-02
+    pillar: LOGIC-L
+    name: Allocation limits
+    cwe: [CWE-841, CWE-1284]
+    root_cause: Committed resources exceed permitted capacity
+    failure: Committed resources exceed permitted capacity
+    evidence_mode: Committed resources exceed permitted capacity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  - id: LOGIC-L-03
+    pillar: LOGIC-L
+    name: Reservation ownership
+    cwe: [CWE-863]
+    root_cause: Reservation is assigned or modified outside authorized ownership
+    failure: Reservation is assigned or modified outside authorized ownership
+    evidence_mode: Reservation is modified outside authorized ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  - id: LOGIC-L-04
+    pillar: LOGIC-L
+    name: Hold expiration
+    cwe: [CWE-841]
+    root_cause: Expired reservation improperly retains resources
+    failure: Expired reservation improperly retains resources
+    evidence_mode: Expired reservation improperly retains resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  - id: LOGIC-L-05
+    pillar: LOGIC-L
+    name: Allocation atomicity
+    cwe: [CWE-362]
+    root_cause: Concurrent commitments exceed available inventory
+    failure: Concurrent commitments exceed available inventory
+    evidence_mode: Concurrent commitments exceed available inventory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+    maps_to_hypothesis: [inventory-overbook]
+
+  - id: LOGIC-L-06
+    pillar: LOGIC-L
+    name: Release consistency
+    cwe: [CWE-682, CWE-841]
+    root_cause: Cancellation fails to correctly return reserved resources
+    failure: Cancellation fails to correctly return reserved resources
+    evidence_mode: Cancellation fails to correctly return reserved resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  - id: LOGIC-L-07
+    pillar: LOGIC-L
+    name: Capacity-context integrity
+    cwe: [CWE-1288]
+    root_cause: Allocation is associated with an incorrect resource or time period
+    failure: Allocation is associated with an incorrect resource or time period
+    evidence_mode: Allocation is associated with an incorrect resource or time period
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  - id: LOGIC-L-08
+    pillar: LOGIC-L
+    name: Queue and priority policy
+    cwe: [CWE-841]
+    root_cause: Allocation violates documented ordering or eligibility
+    failure: Allocation violates documented ordering or eligibility
+    evidence_mode: Allocation violates documented ordering or eligibility
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-l
+
+  # ───────────── LOGIC-M : Rewards, referrals and reputation ─────────────
+
+  - id: LOGIC-M-01
+    pillar: LOGIC-M
+    name: Reward eligibility
+    cwe: [CWE-841]
+    root_cause: Account receives rewards without qualifying activity
+    failure: Account receives rewards without qualifying activity
+    evidence_mode: Account receives rewards without qualifying activity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-02
+    pillar: LOGIC-M
+    name: Event attribution
+    cwe: [CWE-345, CWE-863]
+    root_cause: Reward is associated with an incorrect identity or qualifying event
+    failure: Reward is associated with an incorrect identity or qualifying event
+    evidence_mode: Reward is associated with an unintended identity or event
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-03
+    pillar: LOGIC-M
+    name: Duplicate-event accounting
+    cwe: [CWE-841]
+    root_cause: A qualifying event produces prohibited additional benefits
+    failure: A qualifying event produces prohibited additional benefits
+    evidence_mode: Qualifying event produces prohibited additional benefits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+    maps_to_hypothesis: [reward-replay]
+
+  - id: LOGIC-M-04
+    pillar: LOGIC-M
+    name: Referral relationship integrity
+    cwe: [CWE-841]
+    root_cause: Referral association violates its documented eligibility rules
+    failure: Referral association violates its documented eligibility rules
+    evidence_mode: Referral association violates its documented eligibility rules
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-05
+    pillar: LOGIC-M
+    name: Reward calculation
+    cwe: [CWE-682]
+    root_cause: Granted benefit differs from its approved calculation
+    failure: Granted benefit differs from its approved calculation
+    evidence_mode: Granted reward differs from the approved calculation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-06
+    pillar: LOGIC-M
+    name: Reputation integrity
+    cwe: [CWE-345, CWE-841]
+    root_cause: Unverified activity improperly influences trusted reputation
+    failure: Unverified activity improperly influences trusted reputation
+    evidence_mode: Unverified activity influences trusted reputation metrics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-07
+    pillar: LOGIC-M
+    name: Reward reversal
+    cwe: [CWE-841]
+    root_cause: Invalidated activity retains benefits contrary to policy
+    failure: Invalidated activity retains benefits contrary to policy
+    evidence_mode: Invalidated activity retains benefits contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  - id: LOGIC-M-08
+    pillar: LOGIC-M
+    name: Reward transfer restrictions
+    cwe: [CWE-863]
+    root_cause: Benefits move outside permitted account or resource boundaries
+    failure: Benefits move outside permitted account or resource boundaries
+    evidence_mode: Benefits move outside permitted account or resource boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-m
+
+  # ───────────── LOGIC-N : Transaction consistency and idempotency ─────────────
+
+  - id: LOGIC-N-01
+    pillar: LOGIC-N
+    name: Idempotent processing
+    cwe: [CWE-841]
+    root_cause: Repeated logical operation causes unintended additional effects
+    failure: Repeated logical operation causes unintended additional effects
+    evidence_mode: Repeated logical operation causes unintended additional effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+    uses_capability: [caido]
+    maps_to_hypothesis: [missing-idempotency]
+
+  - id: LOGIC-N-02
+    pillar: LOGIC-N
+    name: Transaction atomicity
+    cwe: [CWE-841]
+    root_cause: Operation commits only part of a required indivisible change
+    failure: Operation commits only part of a required indivisible change
+    evidence_mode: Operation commits only part of a required indivisible change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+
+  - id: LOGIC-N-03
+    pillar: LOGIC-N
+    name: Concurrent state integrity
+    cwe: [CWE-362]
+    root_cause: Shared business state changes without appropriate synchronization
+    failure: Shared business state changes without appropriate synchronization
+    evidence_mode: Shared business state changes without appropriate synchronization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+    maps_to_hypothesis: [race-shared-state]
+
+  - id: LOGIC-N-04
+    pillar: LOGIC-N
+    name: Check/use consistency
+    cwe: [CWE-367]
+    root_cause: State changes between eligibility verification and execution
+    failure: State changes between eligibility verification and execution
+    evidence_mode: State changes between eligibility verification and execution
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+    maps_to_hypothesis: [toctou-business]
+
+  - id: LOGIC-N-05
+    pillar: LOGIC-N
+    name: Event deduplication
+    cwe: [CWE-841]
+    root_cause: Repeated event receives unintended repeated processing
+    failure: Repeated event receives unintended repeated processing
+    evidence_mode: Repeated event receives unintended repeated processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+
+  - id: LOGIC-N-06
+    pillar: LOGIC-N
+    name: Event ordering
+    cwe: [CWE-841]
+    root_cause: Processing events outside required order creates invalid state
+    failure: Processing events outside required order creates invalid state
+    evidence_mode: Processing events outside required order creates invalid state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+
+  - id: LOGIC-N-07
+    pillar: LOGIC-N
+    name: Rollback integrity
+    cwe: [CWE-841]
+    root_cause: Failed transaction leaves inconsistent committed state
+    failure: Failed transaction leaves inconsistent committed state
+    evidence_mode: Failed transaction leaves inconsistent committed state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+
+  - id: LOGIC-N-08
+    pillar: LOGIC-N
+    name: Compensation and recovery
+    cwe: [CWE-841]
+    root_cause: Interrupted distributed transaction is not reconciled correctly
+    failure: Interrupted distributed transaction is not reconciled correctly
+    evidence_mode: Interrupted distributed transaction is not reconciled correctly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-n
+
+  # ───────────── LOGIC-O : Cross-channel and integration consistency ─────────────
+
+  - id: LOGIC-O-01
+    pillar: LOGIC-O
+    name: Web/mobile parity
+    cwe: [CWE-841]
+    root_cause: Equivalent operations apply inconsistent business rules
+    failure: Equivalent operations apply inconsistent business rules
+    evidence_mode: Web and mobile channels apply inconsistent business rules
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+    uses_capability: [axbi]
+    maps_to_hypothesis: [channel-parity-gap]
+
+  - id: LOGIC-O-02
+    pillar: LOGIC-O
+    name: API version parity
+    cwe: [CWE-841]
+    root_cause: Supported API version omits a required business restriction
+    failure: Supported API version omits a required business restriction
+    evidence_mode: Supported API version omits a required business restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-03
+    pillar: LOGIC-O
+    name: Administrative-path consistency
+    cwe: [CWE-863, CWE-841]
+    root_cause: Management operation violates its applicable workflow
+    failure: Management operation violates its applicable workflow
+    evidence_mode: Admin operation violates its applicable workflow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-04
+    pillar: LOGIC-O
+    name: Integration-event consistency
+    cwe: [CWE-841, CWE-345]
+    root_cause: External event updates state outside approved lifecycle rules
+    failure: External event updates state outside approved lifecycle rules
+    evidence_mode: External event updates state outside approved lifecycle rules
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-05
+    pillar: LOGIC-O
+    name: Background-worker parity
+    cwe: [CWE-841]
+    root_cause: Delayed operation omits applicable business validation
+    failure: Delayed operation omits applicable business validation
+    evidence_mode: Delayed worker operation omits applicable business validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-06
+    pillar: LOGIC-O
+    name: Import/export consistency
+    cwe: [CWE-863, CWE-1288]
+    root_cause: Imported or exported records violate resource rules
+    failure: Imported or exported records violate resource rules
+    evidence_mode: Imported records violate resource rules enforced in the primary flow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-07
+    pillar: LOGIC-O
+    name: Policy-version consistency
+    cwe: [CWE-841]
+    root_cause: Distributed services apply incompatible business-policy versions
+    failure: Distributed services apply incompatible business-policy versions
+    evidence_mode: Distributed services apply incompatible business-policy versions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  - id: LOGIC-O-08
+    pillar: LOGIC-O
+    name: External-state reconciliation
+    cwe: [CWE-841]
+    root_cause: Internal records disagree with authoritative external state
+    failure: Internal records disagree with authoritative external state
+    evidence_mode: Internal records disagree with authoritative external state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-o
+
+  # ───────────── LOGIC-P : Abuse prevention and exception handling ─────────────
+
+  - id: LOGIC-P-01
+    pillar: LOGIC-P
+    name: Per-identity usage limits
+    cwe: [CWE-799]
+    root_cause: Sensitive function exceeds applicable account-level policy
+    failure: Sensitive function exceeds applicable account-level policy
+    evidence_mode: Sensitive function exceeds applicable account-level policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+    uses_capability: [reaStudio]
+
+  - id: LOGIC-P-02
+    pillar: LOGIC-P
+    name: Organization-level limits
+    cwe: [CWE-799, CWE-770]
+    root_cause: Aggregate operation use exceeds its permitted organizational budget
+    failure: Aggregate operation use exceeds its permitted organizational budget
+    evidence_mode: Aggregate operation exceeds permitted organizational budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+
+  - id: LOGIC-P-03
+    pillar: LOGIC-P
+    name: Economic exposure controls
+    cwe: [CWE-770]
+    root_cause: Unbounded operations create inappropriate financial obligations
+    failure: Unbounded operations create inappropriate financial obligations
+    evidence_mode: Unbounded operation creates inappropriate financial obligation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+
+  - id: LOGIC-P-04
+    pillar: LOGIC-P
+    name: Operation velocity policy
+    cwe: [CWE-799]
+    root_cause: Sensitive activity exceeds documented business-frequency restrictions
+    failure: Sensitive activity exceeds documented business-frequency restrictions
+    evidence_mode: Sensitive activity exceeds documented business-frequency restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+
+  - id: LOGIC-P-05
+    pillar: LOGIC-P
+    name: Exception-state integrity
+    cwe: [CWE-754, CWE-841]
+    root_cause: Unexpected application errors leave an invalid business state
+    failure: Unexpected application errors leave an invalid business state
+    evidence_mode: Unexpected error leaves business state in an invalid condition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+
+  - id: LOGIC-P-06
+    pillar: LOGIC-P
+    name: Fail-closed decisions
+    cwe: [CWE-636]
+    root_cause: Missing policy information produces inappropriate authorization
+    failure: Missing policy information produces inappropriate authorization
+    evidence_mode: Missing policy information produces inappropriate authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+    maps_to_hypothesis: [policy-fail-open]
+
+  - id: LOGIC-P-07
+    pillar: LOGIC-P
+    name: Manual override controls
+    cwe: [CWE-863]
+    root_cause: Exceptional processing grants authority without required approval
+    failure: Exceptional processing grants authority without required approval
+    evidence_mode: Manual override grants authority without required approval
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p
+
+  - id: LOGIC-P-08
+    pillar: LOGIC-P
+    name: Business audit integrity
+    cwe: [CWE-778, CWE-117]
+    root_cause: Security-relevant decisions lack adequate trustworthy records
+    failure: Security-relevant decisions lack adequate trustworthy records
+    evidence_mode: Security-relevant decisions lack adequate trustworthy audit records
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#logic-p

@@ -230,6 +230,30 @@ async def test_findings_count_the_follow_up_runs_the_page_lists(estate, now):
     assert totals[old.date().isoformat()] == 2
 
 
+async def test_artifacts_dim_does_not_crash_dashboards(estate, now):
+    """Regression (2026-12-27): SURFACE_ORDER grew `artifacts` but the
+    dashboard services used `SURFACE_ORDER` directly without filtering to
+    scannable-table dims. Result: KeyError('artifacts') on every call to
+    /dashboard/{window,overview,surface-risk,scope}.
+
+    Any seed data is enough — the crash was shape-level, not data-level.
+    """
+    await estate.scan("example.com", "only", at=now)
+
+    # None of these should raise.
+    overview = await DashboardOverviewService(estate.session).overview(
+        estate.project_id, "7d"
+    )
+    assert overview is not None
+
+    scope = await SurfaceScopeService(estate.session).coverage(
+        estate.project_id, SurfaceDimension.ARTIFACTS.value
+    )
+    # Artifacts dim is a shape tolerant sentinel (no asset table): the
+    # scope service must gracefully return empty, not crash.
+    assert scope.total == 0
+
+
 async def test_failed_runs_per_day_match_the_window_count(estate, now):
     await estate.scan("example.com", "failed", at=now, status="failed")
     await estate.scan("example.com", "cancelled", at=now, status="cancelled")

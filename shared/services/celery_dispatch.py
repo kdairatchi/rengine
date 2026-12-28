@@ -496,3 +496,59 @@ def dispatch_issue_observe(scan_id: str) -> bool:
         logger.warning("issue observe dispatch failed", exc_info=True)
         return False
     return True
+
+
+def dispatch_capability_rerun(plan_id: str) -> bool:
+    """Queue an approved CAPABILITY_RERUN plan for worker execution.
+
+    Called from the investigate approval endpoint when an operator approves
+    a rerun plan. The worker's `run_plan` task picks it up, resolves the
+    source Binary, reruns the capability against the comparison target,
+    and persists evidence under a new rerun_scan row.
+    """
+    try:
+        get_celery_client().send_task(
+            "app.tasks.capability_rerun.run_plan",
+            kwargs={"plan_id": plan_id},
+            queue=DEFAULT_QUEUE,
+        )
+    except Exception:
+        logger.warning("capability_rerun dispatch failed", exc_info=True)
+        return False
+    return True
+
+
+def dispatch_strix_run(run_id: str) -> None:
+    """Ticket 40b — kick off an async Strix invocation."""
+    get_celery_client().send_task(
+        "app.tasks.strix.run",
+        args=[str(run_id)],
+        queue="investigate",
+    )
+
+
+def dispatch_android_run(run_id: str) -> None:
+    """Ticket 42 — kick off a queued AndroidRun."""
+    get_celery_client().send_task(
+        "app.tasks.android.run",
+        args=[str(run_id)],
+        queue="investigate",
+    )
+
+
+def dispatch_pack_install(slug: str) -> None:
+    """Ticket 44b — queue a marketplace pack install."""
+    get_celery_client().send_task(
+        "app.tasks.marketplace.install_pack",
+        args=[str(slug)],
+        queue="investigate",
+    )
+
+
+def dispatch_playbook_run(run_id: str) -> None:
+    """Ticket 45b — kick off a queued PlaybookRun."""
+    get_celery_client().send_task(
+        "app.tasks.playbook.run_playbook",
+        args=[str(run_id)],
+        queue="default",
+    )

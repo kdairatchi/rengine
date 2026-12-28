@@ -53,3 +53,6 @@ research/
 # backup archives
 backups/
 *.tar
+
+# agent work tickets / plans — never committed
+.scratch/

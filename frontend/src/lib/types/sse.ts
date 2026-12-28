@@ -6,8 +6,16 @@ export const SSEChannel = {
 export const SSEEventType = {
 	NOTIFICATION: 'notification',
 	ACTIVITY: 'activity',
-	SCAN: 'scan'
+	SCAN: 'scan',
+	// Lane 10: one Frida send()/log/error during a live Android run.
+	// Payload: { run_id, msg }. Scoped on project:<project_id>.
+	ANDROID_RUN_MESSAGE: 'android_run_message'
 } as const;
+
+export interface AndroidRunMessageEvent {
+	run_id: string;
+	msg: Record<string, unknown>;
+}
 
 export const SCAN_EVENT_KIND = {
 	SCAN_STARTED: 'scan_started',

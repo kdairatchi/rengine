@@ -1,0 +1,1333 @@
+# Ars0n Custom Research — FETCH Taxonomy (SSRF, server-side fetching and
+# resource trust boundaries)
+#
+# 128 requirements across 16 architectural pillars (FETCH-A..FETCH-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam / _xss — index only;
+# actions live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: MITRE CWE-918, OWASP SSRF Prevention Cheat Sheet,
+# OWASP API Security Top 10 (API7:2023), OWASP Proactive Controls,
+# RFC 3986 (URI), RFC 9110 (HTTP), RFC 7231/7232/7234, AWS IMDSv2
+# documentation, OWASP Document & Media Rendering Cheat Sheet,
+# OWASP File Upload Security, MCP spec security sections.
+#
+# uses_capability names the operator's existing arsenal — caido, noir,
+# jsattack, reastudio, mymac, oast, rscan — so the taxonomy is actionable
+# without a new SSRF scanner. Build-on-top rule: zero new scanners, zero
+# new DBs, zero new MCPs.
+
+version: 1
+family: FETCH
+family_name: SSRF, server-side fetching and resource trust boundaries
+source_authorities:
+  - MITRE CWE-918
+  - OWASP SSRF Prevention Cheat Sheet
+  - OWASP API Security Top 10 (API7:2023)
+  - OWASP Proactive Controls
+  - OWASP Document and Media Rendering Cheat Sheet
+  - OWASP File Upload Security
+  - RFC 3986 URI syntax
+  - RFC 9110 HTTP semantics
+  - AWS IMDSv2 documentation
+  - MCP SDK security considerations
+  - MITRE CWE 5.0
+
+pillars:
+  - id: FETCH-A
+    name: Input sources and resource references
+    objective: Identify where an application accepts resource references and ensure those references do not grant unrestricted server-side network authority.
+  - id: FETCH-B
+    name: URL parsing and interpretation
+    objective: Ensure security validation and the network client interpret a resource reference consistently.
+  - id: FETCH-C
+    name: Destination and address policy
+    objective: Ensure outbound connections are restricted to destinations authorized by the application's intended network policy.
+  - id: FETCH-D
+    name: DNS and connection consistency
+    objective: Ensure the destination actually used by the connection remains consistent with the resource identity and security decision.
+  - id: FETCH-E
+    name: Redirect and navigation integrity
+    objective: Ensure each network navigation preserves the application's destination and credential restrictions.
+  - id: FETCH-F
+    name: Protocol and scheme restrictions
+    objective: Ensure resource-loading libraries expose only the protocols required by the application feature.
+  - id: FETCH-G
+    name: Request construction and credentials
+    objective: Ensure outbound requests contain only the methods, headers, credentials and data appropriate to the authorized operation.
+  - id: FETCH-H
+    name: Response visibility and handling
+    objective: Ensure outbound responses are disclosed, interpreted and retained only within their intended security boundaries.
+  - id: FETCH-I
+    name: Network egress and proxy boundaries
+    objective: Restrict server-side network access independently of application-level resource validation.
+  - id: FETCH-J
+    name: Cloud and workload identity
+    objective: Ensure server-side resource retrieval cannot exceed the intended authority of its cloud workload or infrastructure identity.
+  - id: FETCH-K
+    name: Webhooks and integrations
+    objective: Ensure configurable callbacks and external integrations maintain appropriate destination, identity and data-disclosure controls throughout their lifecycle.
+  - id: FETCH-L
+    name: Document and media processing
+    objective: Prevent document renderers, media processors and conversion utilities from retrieving resources outside their intended processing capabilities.
+  - id: FETCH-M
+    name: Asynchronous fetching and background jobs
+    objective: Maintain destination authorization and identity context when fetching occurs outside the original HTTP request.
+  - id: FETCH-N
+    name: AI agents, MCP and remote tools
+    objective: Ensure AI systems do not convert untrusted content or user-configured integrations into unrestricted network or tool authority.
+  - id: FETCH-O
+    name: Service-to-service trust and delegated authority
+    objective: Prevent a network-capable component from exercising its own privileged authority on behalf of a caller who is not entitled to that authority.
+  - id: FETCH-P
+    name: Resource limits and operational security
+    objective: Ensure resource-fetching functionality cannot consume uncontrolled network, computational or storage resources.
+
+requirements:
+
+  # ───────────── FETCH-A : Input sources and resource references ─────────────
+
+  - id: FETCH-A-01
+    pillar: FETCH-A
+    name: Direct resource references
+    cwe: [CWE-918]
+    root_cause: User-supplied destination fetched without restriction
+    failure: User-provided destination is fetched without required restrictions
+    evidence_mode: "URL parameter reaches outbound fetcher; destination outside allowlist is permitted"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+    uses_capability: [caido, noir, oast]
+    maps_to_hypothesis: [ssrf-generic]
+
+  - id: FETCH-A-02
+    pillar: FETCH-A
+    name: Remote imports
+    cwe: [CWE-918]
+    root_cause: Import functionality does not constrain source
+    failure: Import functionality violates permitted destination policy
+    evidence_mode: Import-from-URL feature retrieves attacker-chosen destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+    uses_capability: [caido, oast]
+
+  - id: FETCH-A-03
+    pillar: FETCH-A
+    name: Link previews
+    cwe: [CWE-918]
+    root_cause: Preview fetcher accepts arbitrary destinations
+    failure: Preview service retrieves unauthorized resources
+    evidence_mode: Link-preview backend connects to attacker-chosen host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+    uses_capability: [caido, oast]
+
+  - id: FETCH-A-04
+    pillar: FETCH-A
+    name: Remote media references
+    cwe: [CWE-918]
+    root_cause: Image / media loader resolves attacker URL
+    failure: Image or media processing makes unintended network requests
+    evidence_mode: Media-processing pipeline retrieves attacker-controlled URL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+
+  - id: FETCH-A-05
+    pillar: FETCH-A
+    name: Callback configuration
+    cwe: [CWE-918]
+    root_cause: Stored callback URL not re-validated per delivery
+    failure: Stored callback destination violates its intended policy
+    evidence_mode: Configured callback directs server fetch to restricted destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+
+  - id: FETCH-A-06
+    pillar: FETCH-A
+    name: Integration configuration
+    cwe: [CWE-918, CWE-441]
+    root_cause: External integration endpoint granted blanket network authority
+    failure: External service registration grants unintended network access
+    evidence_mode: Integration endpoint registered under attacker control causes server-side fetch
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+    relationships: [INTEG]
+
+  - id: FETCH-A-07
+    pillar: FETCH-A
+    name: Embedded resource references
+    cwe: [CWE-918, CWE-611]
+    root_cause: Document parser resolves external references automatically
+    failure: Structured documents trigger unintended external retrieval
+    evidence_mode: Uploaded XML / Office / HTML doc triggers outbound fetch on parse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+    maps_to_hypothesis: [xxe-ssrf]
+    relationships: [PARSER]
+
+  - id: FETCH-A-08
+    pillar: FETCH-A
+    name: Indirect resource identifiers
+    cwe: [CWE-610, CWE-918]
+    root_cause: Opaque id maps to attacker-controlled external URL
+    failure: Application converts untrusted identifiers into unauthorized resource references
+    evidence_mode: Attacker-registered identifier causes outbound fetch to restricted destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-a
+
+  # ───────────── FETCH-B : URL parsing and interpretation ─────────────
+
+  - id: FETCH-B-01
+    pillar: FETCH-B
+    name: Scheme interpretation
+    cwe: [CWE-436]
+    root_cause: Validator and client parse scheme differently
+    failure: Parser and policy disagree on the resource scheme
+    evidence_mode: Validator sees http, client dispatches gopher / file / dict
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-02
+    pillar: FETCH-B
+    name: Host interpretation
+    cwe: [CWE-436, CWE-918]
+    root_cause: Host parsing diverges between validator and HTTP client
+    failure: Validated hostname differs from the interpreted hostname
+    evidence_mode: "URL like http://trusted@attacker/ validated as trusted, fetched as attacker"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+    uses_capability: [caido]
+
+  - id: FETCH-B-03
+    pillar: FETCH-B
+    name: Authority parsing
+    cwe: [CWE-436]
+    root_cause: Userinfo / hostname / port components ambiguous
+    failure: Components disagree on the URL authority
+    evidence_mode: Authority ambiguity routes connection outside validator's intended host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-04
+    pillar: FETCH-B
+    name: Port interpretation
+    cwe: [CWE-918]
+    root_cause: Port defaults differ between parser and client
+    failure: Connection uses an unintended service port
+    evidence_mode: Omitted or mis-parsed port directs connection to a restricted service port
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-05
+    pillar: FETCH-B
+    name: Canonicalization order
+    cwe: [CWE-180]
+    root_cause: Validation runs before canonicalization
+    failure: Validation precedes required normalization
+    evidence_mode: Encoded form passes validator, decoded form reaches a restricted destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-06
+    pillar: FETCH-B
+    name: Encoding consistency
+    cwe: [CWE-174, CWE-436]
+    root_cause: Double / mixed encoding changes effective destination
+    failure: Decoded representation changes the intended destination
+    evidence_mode: Double-encoded host component decodes into a restricted address
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-07
+    pillar: FETCH-B
+    name: Relative-reference resolution
+    cwe: [CWE-918]
+    root_cause: Relative URL resolved against an unintended base
+    failure: Reference resolves outside its intended resource context
+    evidence_mode: Relative input resolves against a base that places it on restricted host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  - id: FETCH-B-08
+    pillar: FETCH-B
+    name: Internationalized domain handling
+    cwe: [CWE-176, CWE-436]
+    root_cause: IDN / Punycode conversion diverges between validator and client
+    failure: Domain normalization produces inconsistent security decisions
+    evidence_mode: IDN input validator-accepts yet resolves to a restricted ASCII host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-b
+
+  # ───────────── FETCH-C : Destination and address policy ─────────────
+
+  - id: FETCH-C-01
+    pillar: FETCH-C
+    name: Destination allowlist
+    cwe: [CWE-918]
+    root_cause: No effective destination allowlist
+    failure: Application connects outside its approved destination set
+    evidence_mode: Fetcher reaches host outside documented allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+    uses_capability: [caido, oast]
+
+  - id: FETCH-C-02
+    pillar: FETCH-C
+    name: Network classification
+    cwe: [CWE-918]
+    root_cause: IP classifier mis-labels reserved ranges as public
+    failure: Address is incorrectly categorized under network policy
+    evidence_mode: Private-range address treated as public by classifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+
+  - id: FETCH-C-03
+    pillar: FETCH-C
+    name: Private-network isolation
+    cwe: [CWE-918]
+    root_cause: RFC1918 / fc00::/7 ranges reachable from external fetcher
+    failure: Application violates restrictions on private resources
+    evidence_mode: Fetch to RFC1918 / unique-local address succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+    maps_to_hypothesis: [ssrf-generic]
+
+  - id: FETCH-C-04
+    pillar: FETCH-C
+    name: Local-service isolation
+    cwe: [CWE-918]
+    root_cause: Loopback / 127.0.0.0/8 reachable contrary to policy
+    failure: Fetcher accesses resources belonging to its local execution environment contrary to policy
+    evidence_mode: Fetcher connects to localhost or process-local service
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+
+  - id: FETCH-C-05
+    pillar: FETCH-C
+    name: Link-local isolation
+    cwe: [CWE-918]
+    root_cause: Link-local 169.254.0.0/16 / fe80::/10 reachable
+    failure: Application violates restrictions on local infrastructure services
+    evidence_mode: Fetch to 169.254.169.254 or fe80 succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+    maps_to_hypothesis: [ssrf-cloud-metadata]
+
+  - id: FETCH-C-06
+    pillar: FETCH-C
+    name: IPv4 and IPv6 consistency
+    cwe: [CWE-918, CWE-436]
+    root_cause: Only one address family filtered
+    failure: Address-family handling applies inconsistent restrictions
+    evidence_mode: Restricted dest unreachable on IPv4 yet reachable on IPv6 (or vice versa)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+
+  - id: FETCH-C-07
+    pillar: FETCH-C
+    name: Destination-port policy
+    cwe: [CWE-918]
+    root_cause: No port allowlist; arbitrary internal ports reachable
+    failure: Fetcher connects to services outside permitted port policy
+    evidence_mode: Fetcher opens connection to a service port outside documented policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+
+  - id: FETCH-C-08
+    pillar: FETCH-C
+    name: Tenant-specific destinations
+    cwe: [CWE-863, CWE-918]
+    root_cause: Tenant A's fetcher reaches tenant B's private resources
+    failure: One tenant's retrieval configuration violates another tenant's resource boundary
+    evidence_mode: Tenant A fetcher reaches tenant B internal hostname
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-c
+    relationships: [AUTHZ]
+
+  # ───────────── FETCH-D : DNS and connection consistency ─────────────
+
+  - id: FETCH-D-01
+    pillar: FETCH-D
+    name: DNS answer validation
+    cwe: [CWE-918]
+    root_cause: Resolver answers not filtered against policy
+    failure: Returned addresses are not assessed against destination policy
+    evidence_mode: Hostname resolving to a restricted range is fetched
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-02
+    pillar: FETCH-D
+    name: Resolution consistency
+    cwe: [CWE-367, CWE-918]
+    root_cause: Hostname resolves to different addresses at check and use
+    failure: Security decision and connection use inconsistent resolution results
+    evidence_mode: TTL-0 record rotates address between validator and HTTP client
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+    maps_to_hypothesis: [ssrf-dns-rebinding]
+
+  - id: FETCH-D-03
+    pillar: FETCH-D
+    name: Alias-chain integrity
+    cwe: [CWE-918]
+    root_cause: CNAME / SRV chain lands on restricted target
+    failure: Resolved resource identity violates applicable destination restrictions
+    evidence_mode: CNAME terminates on restricted host after validator approval
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-04
+    pillar: FETCH-D
+    name: Multiple-answer handling
+    cwe: [CWE-918]
+    root_cause: Multi-answer DNS record permits selection of restricted address
+    failure: Address-selection behavior contradicts the security decision
+    evidence_mode: Record returning allowed + restricted addresses gets connected to restricted one
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-05
+    pillar: FETCH-D
+    name: DNS cache consistency
+    cwe: [CWE-918]
+    root_cause: Cached DNS entry outlives destination policy update
+    failure: Cached resolution state conflicts with current destination policy
+    evidence_mode: Stale cache serves previously allowed address no longer permitted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-06
+    pillar: FETCH-D
+    name: Connection-peer association
+    cwe: [CWE-345, CWE-918]
+    root_cause: Network client reconnects to unverified peer
+    failure: Connected peer is inconsistent with the authorized destination
+    evidence_mode: Observed peer differs from validated destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-07
+    pillar: FETCH-D
+    name: Resolver trust
+    cwe: [CWE-350, CWE-346]
+    root_cause: Reverse DNS used as identity
+    failure: Untrusted name-resolution information influences network authority
+    evidence_mode: Reverse DNS claim influences downstream authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  - id: FETCH-D-08
+    pillar: FETCH-D
+    name: Connection reuse integrity
+    cwe: [CWE-918, CWE-863]
+    root_cause: Connection pool reuses socket for non-matching destination
+    failure: Reused connection violates applicable destination or identity policy
+    evidence_mode: Keepalive-pooled connection serves a different Host header target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-d
+
+  # ───────────── FETCH-E : Redirect and navigation integrity ─────────────
+
+  - id: FETCH-E-01
+    pillar: FETCH-E
+    name: Redirect destination policy
+    cwe: [CWE-918]
+    root_cause: Redirect target not re-checked against allowlist
+    failure: Redirect processing violates destination restrictions
+    evidence_mode: Initial-OK URL 302s to restricted destination; fetcher follows
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+    uses_capability: [caido, oast]
+    maps_to_hypothesis: [ssrf-redirect-chain]
+
+  - id: FETCH-E-02
+    pillar: FETCH-E
+    name: Redirect authorization
+    cwe: [CWE-918, CWE-863]
+    root_cause: Credentials / scope carried into redirect destination
+    failure: Application treats initial authorization as unrestricted subsequent authority
+    evidence_mode: Authorized initial GET redirects to attacker host with same auth
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-03
+    pillar: FETCH-E
+    name: Relative redirect handling
+    cwe: [CWE-436]
+    root_cause: Relative Location header resolves against unexpected base
+    failure: Redirect resolution produces an unintended resource identity
+    evidence_mode: Relative Location resolves to a destination outside the validator's scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-04
+    pillar: FETCH-E
+    name: Scheme-transition policy
+    cwe: [CWE-918]
+    root_cause: http -> file / gopher / dict transition allowed
+    failure: Redirect changes to a resource scheme outside policy
+    evidence_mode: Redirect from http to unsupported scheme accepted by client
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-05
+    pillar: FETCH-E
+    name: Redirect method semantics
+    cwe: [CWE-841]
+    root_cause: Method handling on 30x deviates from RFC 9110
+    failure: HTTP operation changes in a way that violates application requirements
+    evidence_mode: 307 / 308 method change breaks an application invariant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-06
+    pillar: FETCH-E
+    name: Credential forwarding
+    cwe: [CWE-201, CWE-522]
+    root_cause: Authorization header forwarded on cross-origin redirect
+    failure: Sensitive request credentials are sent to an unintended origin
+    evidence_mode: Authorization header reaches attacker host after redirect
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-07
+    pillar: FETCH-E
+    name: Redirect-chain limits
+    cwe: [CWE-770]
+    root_cause: No upper bound on redirect hops
+    failure: Excessive navigation consumes uncontrolled resources
+    evidence_mode: Infinite 302 loop consumes fetcher resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  - id: FETCH-E-08
+    pillar: FETCH-E
+    name: Redirect consistency
+    cwe: [CWE-918]
+    root_cause: Different components apply different redirect policies
+    failure: Different application components apply incompatible redirect policies
+    evidence_mode: Preview service follows, main fetcher blocks redirect (or vice versa)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-e
+
+  # ───────────── FETCH-F : Protocol and scheme restrictions ─────────────
+
+  - id: FETCH-F-01
+    pillar: FETCH-F
+    name: HTTP scheme policy
+    cwe: [CWE-918]
+    root_cause: HTTP permitted for feature that should use HTTPS only
+    failure: HTTP access exceeds the feature's intended capability
+    evidence_mode: Fetcher connects over cleartext HTTP contrary to documented policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-02
+    pillar: FETCH-F
+    name: HTTPS verification
+    cwe: [CWE-295]
+    root_cause: TLS validation disabled or bypass-able
+    failure: Required server identity or transport verification fails
+    evidence_mode: Fetcher accepts untrusted / mismatched TLS certificate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-03
+    pillar: FETCH-F
+    name: Local resource isolation
+    cwe: [CWE-73, CWE-918]
+    root_cause: "file:// scheme reachable from remote-fetch interface"
+    failure: Remote retrieval interface improperly accesses local resources
+    evidence_mode: "file:// URL reads local filesystem through URL loader"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-04
+    pillar: FETCH-F
+    name: Legacy protocol restrictions
+    cwe: [CWE-918]
+    root_cause: "gopher / dict / ftp / ldap schemes exposed"
+    failure: Unnecessary protocol support violates resource policy
+    evidence_mode: Gopher / dict / ftp scheme usable for internal protocol smuggling
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-05
+    pillar: FETCH-F
+    name: Custom protocol handlers
+    cwe: [CWE-610]
+    root_cause: Application-specific URI handler reaches unexpected code path
+    failure: Application-specific handler grants unintended capabilities
+    evidence_mode: Custom scheme handler invokes a privileged operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-06
+    pillar: FETCH-F
+    name: Protocol delegation
+    cwe: [CWE-918]
+    root_cause: HTTP library delegates to a lower-level resource handler
+    failure: Fetching library delegates to an unauthorized resource handler
+    evidence_mode: Library delegation chain reaches a restricted handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-07
+    pillar: FETCH-F
+    name: Content-to-protocol consistency
+    cwe: [CWE-436]
+    root_cause: Content-Type triggers a different loader than the scheme implies
+    failure: Resource processor selects an unintended retrieval mechanism
+    evidence_mode: Content-type negotiation triggers alternate scheme handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  - id: FETCH-F-08
+    pillar: FETCH-F
+    name: Scheme registration security
+    cwe: [CWE-863, CWE-829]
+    root_cause: Unauthorized caller mutates scheme registration
+    failure: Unauthorized configuration modifies permitted protocol handlers
+    evidence_mode: Unauthorized caller registers or alters a scheme handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-f
+
+  # ───────────── FETCH-G : Request construction and credentials ─────────────
+
+  - id: FETCH-G-01
+    pillar: FETCH-G
+    name: Request-method policy
+    cwe: [CWE-863, CWE-918]
+    root_cause: Fetcher issues methods beyond GET/HEAD contrary to policy
+    failure: Fetcher performs operations outside its intended capability
+    evidence_mode: Fetcher issues POST / PUT / DELETE outside documented capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  - id: FETCH-G-02
+    pillar: FETCH-G
+    name: Header construction
+    cwe: [CWE-113, CWE-93]
+    root_cause: CRLF injection into outbound headers
+    failure: Untrusted data alters security-sensitive request metadata
+    evidence_mode: CRLF in user input splits outbound request headers
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+    relationships: [HTTP]
+
+  - id: FETCH-G-03
+    pillar: FETCH-G
+    name: Request-body restrictions
+    cwe: [CWE-863]
+    root_cause: Outbound body includes data beyond operation scope
+    failure: Outbound body exceeds the operation's approved purpose
+    evidence_mode: Outbound body includes data outside approved event
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  - id: FETCH-G-04
+    pillar: FETCH-G
+    name: Authorization forwarding
+    cwe: [CWE-522, CWE-201]
+    root_cause: Service bearer token sent to attacker-controlled destination
+    failure: Credentials are transmitted to an unauthorized destination
+    evidence_mode: Bearer / service token observed at attacker destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  - id: FETCH-G-05
+    pillar: FETCH-G
+    name: Cookie isolation
+    cwe: [CWE-200]
+    root_cause: Session cookies leak into outbound fetch
+    failure: Session cookies cross their intended outbound trust boundary
+    evidence_mode: Session cookie delivered to a third-party destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+    relationships: [SESS]
+
+  - id: FETCH-G-06
+    pillar: FETCH-G
+    name: Service credential separation
+    cwe: [CWE-250, CWE-441]
+    root_cause: Shared super-identity used across destinations
+    failure: Fetcher uses an identity with excessive privileges
+    evidence_mode: Fetcher uses an over-privileged service identity for external call
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  - id: FETCH-G-07
+    pillar: FETCH-G
+    name: TLS identity validation
+    cwe: [CWE-295]
+    root_cause: Peer verification skipped or weak
+    failure: Client does not adequately authenticate the remote peer
+    evidence_mode: Fetcher does not validate server cert / SPKI pin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  - id: FETCH-G-08
+    pillar: FETCH-G
+    name: Sensitive-data minimization
+    cwe: [CWE-201]
+    root_cause: Outbound request body includes internal fields
+    failure: Outbound request unnecessarily discloses protected information
+    evidence_mode: Internal-only field present in outbound body or query
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-g
+
+  # ───────────── FETCH-H : Response visibility and handling ─────────────
+
+  - id: FETCH-H-01
+    pillar: FETCH-H
+    name: Response-body confidentiality
+    cwe: [CWE-200, CWE-918]
+    root_cause: Fetched response body reflected to caller
+    failure: Unauthorized response content reaches an unintended recipient
+    evidence_mode: Fetched content from restricted destination returned to caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+    uses_capability: [caido]
+
+  - id: FETCH-H-02
+    pillar: FETCH-H
+    name: Response-header confidentiality
+    cwe: [CWE-200]
+    root_cause: Downstream headers exposed to caller
+    failure: Sensitive response metadata is unnecessarily disclosed
+    evidence_mode: Downstream response headers reflected into caller view
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+
+  - id: FETCH-H-03
+    pillar: FETCH-H
+    name: Error-response handling
+    cwe: [CWE-209, CWE-200]
+    root_cause: Remote error body passed through verbatim
+    failure: Remote error details expose protected content
+    evidence_mode: Downstream error body leaks restricted information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+
+  - id: FETCH-H-04
+    pillar: FETCH-H
+    name: Status disclosure
+    cwe: [CWE-203]
+    root_cause: Response status differentiates reachable from unreachable
+    failure: Response status reveals information outside its intended visibility
+    evidence_mode: Status-code difference enables internal host / port enumeration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+
+  - id: FETCH-H-05
+    pillar: FETCH-H
+    name: Timing information
+    cwe: [CWE-208]
+    root_cause: Processing-time differences leak internal state
+    failure: Observable processing differences disclose protected resource state
+    evidence_mode: Response timing differentiates existence / absence of internal resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+
+  - id: FETCH-H-06
+    pillar: FETCH-H
+    name: Response caching
+    cwe: [CWE-524]
+    root_cause: Tenant-scoped fetched content cached under global key
+    failure: Sensitive fetched content is retained or shared inappropriately
+    evidence_mode: Fetched tenant-private content served to another tenant from cache
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+    relationships: [CACHE]
+
+  - id: FETCH-H-07
+    pillar: FETCH-H
+    name: Response parser safety
+    cwe: [CWE-20]
+    root_cause: Downstream payload interpreted in unsafe sink
+    failure: Untrusted response content receives unsafe downstream interpretation
+    evidence_mode: Downstream response parsed into SQL / template / eval sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+    relationships: [INJECT]
+
+  - id: FETCH-H-08
+    pillar: FETCH-H
+    name: Response ownership
+    cwe: [CWE-862, CWE-863]
+    root_cause: Fetched content stored without owner scoping
+    failure: Retrieved content becomes accessible outside its authorized user or tenant context
+    evidence_mode: Fetched artifact becomes accessible to other tenants
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-h
+
+  # ───────────── FETCH-I : Network egress and proxy boundaries ─────────────
+
+  - id: FETCH-I-01
+    pillar: FETCH-I
+    name: Egress policy
+    cwe: [CWE-918]
+    root_cause: Workload lacks egress ACL
+    failure: Workload can initiate network connections beyond its authorized requirements
+    evidence_mode: Workload initiates connections outside documented egress policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-02
+    pillar: FETCH-I
+    name: Network segmentation
+    cwe: [CWE-653]
+    root_cause: Fetcher resides in trust zone with admin infrastructure
+    failure: Fetching component has unnecessary access to protected infrastructure
+    evidence_mode: Fetcher routable to admin / management network
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-03
+    pillar: FETCH-I
+    name: Outbound proxy enforcement
+    cwe: [CWE-918]
+    root_cause: Proxy can be bypassed via direct socket or DNS
+    failure: Proxy does not enforce applicable destination restrictions
+    evidence_mode: Outbound proxy bypass-able via alternate resolver / socket
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-04
+    pillar: FETCH-I
+    name: Proxy identity integrity
+    cwe: [CWE-441]
+    root_cause: Proxy strips / forges identity headers
+    failure: Network intermediary receives or applies incorrect identity context
+    evidence_mode: Downstream receives wrong principal due to proxy header handling
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-05
+    pillar: FETCH-I
+    name: Service-mesh policy
+    cwe: [CWE-863]
+    root_cause: Mesh policy allows unintended service pairs
+    failure: Workload communication exceeds configured service relationships
+    evidence_mode: Mesh ACL permits communication outside documented graph
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-06
+    pillar: FETCH-I
+    name: Environment configuration
+    cwe: [CWE-693]
+    root_cause: Runtime proxy / DNS settings invalidate egress policy
+    failure: Runtime network configuration invalidates intended restrictions
+    evidence_mode: Env-var override routes traffic around egress control
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-07
+    pillar: FETCH-I
+    name: Connection isolation
+    cwe: [CWE-863]
+    root_cause: Shared pool crosses tenant boundaries
+    failure: Network state is inappropriately shared across trust contexts
+    evidence_mode: Reused network state mixes tenants / principals
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  - id: FETCH-I-08
+    pillar: FETCH-I
+    name: Enforcement failure handling
+    cwe: [CWE-636]
+    root_cause: Policy enforcer degrades open on failure
+    failure: Unavailable network-policy component results in unrestricted retrieval
+    evidence_mode: Policy component down leads to permit-all fetches
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-i
+
+  # ───────────── FETCH-J : Cloud and workload identity ─────────────
+
+  - id: FETCH-J-01
+    pillar: FETCH-J
+    name: Metadata-service isolation
+    cwe: [CWE-918]
+    root_cause: IMDS / metadata endpoint reachable from fetcher
+    failure: Fetching functionality violates restrictions protecting infrastructure metadata
+    evidence_mode: Fetcher reaches 169.254.169.254 / fd00:ec2::254 / metadata.google.internal
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+    uses_capability: [caido, oast]
+    maps_to_hypothesis: [ssrf-cloud-metadata]
+    note: "AWS IMDSv2 requires session token; test whether PUT exchange is forced before reporting."
+
+  - id: FETCH-J-02
+    pillar: FETCH-J
+    name: Workload identity boundaries
+    cwe: [CWE-250, CWE-266]
+    root_cause: Workload identity granted authority beyond fetcher scope
+    failure: Fetcher inherits authority beyond its intended workload purpose
+    evidence_mode: Fetcher identity carries privilege beyond its documented purpose
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-03
+    pillar: FETCH-J
+    name: Credential-service protection
+    cwe: [CWE-522]
+    root_cause: Credential-delivery endpoint reachable from fetcher
+    failure: Infrastructure credential delivery lacks required isolation
+    evidence_mode: Credential delivery endpoint reachable from fetcher
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-04
+    pillar: FETCH-J
+    name: Cloud API authorization
+    cwe: [CWE-863]
+    root_cause: Cloud service call accepted outside caller's authority
+    failure: Cloud service operations exceed the originating identity's authority
+    evidence_mode: Cloud SDK call accepted outside caller authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-05
+    pillar: FETCH-J
+    name: Service-account isolation
+    cwe: [CWE-250]
+    root_cause: Multiple workloads share one service account
+    failure: Distinct workloads share excessive service-account privileges
+    evidence_mode: Multiple workloads share one SA with aggregate privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-06
+    pillar: FETCH-J
+    name: Container network isolation
+    cwe: [CWE-653, CWE-918]
+    root_cause: Container reaches peers outside NetworkPolicy
+    failure: Fetcher violates container or workload communication policy
+    evidence_mode: Container reaches peers outside NetworkPolicy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-07
+    pillar: FETCH-J
+    name: Control-plane separation
+    cwe: [CWE-918, CWE-863]
+    root_cause: Fetcher reaches Kubernetes / cloud control plane
+    failure: Resource retrieval crosses an unintended infrastructure-management boundary
+    evidence_mode: Fetcher reaches kube-apiserver or cloud control-plane endpoint
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  - id: FETCH-J-08
+    pillar: FETCH-J
+    name: Cloud response confidentiality
+    cwe: [CWE-200]
+    root_cause: Infrastructure response reflected into app
+    failure: Retrieved infrastructure information reaches an unauthorized audience
+    evidence_mode: IAM / project / instance metadata returned to end user
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-j
+
+  # ───────────── FETCH-K : Webhooks and integrations ─────────────
+
+  - id: FETCH-K-01
+    pillar: FETCH-K
+    name: Webhook destination policy
+    cwe: [CWE-918]
+    root_cause: Webhook destination lacks allowlist / ownership check
+    failure: Callback delivery violates approved destination restrictions
+    evidence_mode: Webhook delivers to restricted internal URL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+    uses_capability: [caido, oast]
+    maps_to_hypothesis: [ssrf-webhook]
+
+  - id: FETCH-K-02
+    pillar: FETCH-K
+    name: Integration ownership
+    cwe: [CWE-862, CWE-863]
+    root_cause: Cross-tenant modification of webhook config
+    failure: Unauthorized identity changes an integration's resource configuration
+    evidence_mode: Attacker A edits tenant B integration config
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-03
+    pillar: FETCH-K
+    name: Destination verification
+    cwe: [CWE-346]
+    root_cause: No proof-of-ownership for callback destination
+    failure: Required destination-ownership assurances are not established
+    evidence_mode: No proof-of-ownership challenge required to register destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-04
+    pillar: FETCH-K
+    name: Event-data restrictions
+    cwe: [CWE-201, CWE-863]
+    root_cause: Callback body includes fields outside documented event
+    failure: Callback exposes information outside its approved event scope
+    evidence_mode: Callback body contains fields outside subscribed event scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-05
+    pillar: FETCH-K
+    name: Webhook credential isolation
+    cwe: [CWE-522]
+    root_cause: Signing key / bearer shared across integrations
+    failure: Integration authentication material crosses its intended trust boundary
+    evidence_mode: Signing key or bearer shared across unrelated integrations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-06
+    pillar: FETCH-K
+    name: Configuration-change validation
+    cwe: [CWE-918]
+    root_cause: Updated destination skips policy check
+    failure: Updated destination is not evaluated under applicable policy
+    evidence_mode: Updated destination not re-validated under current policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-07
+    pillar: FETCH-K
+    name: Retry policy consistency
+    cwe: [CWE-918, CWE-863]
+    root_cause: Retry delivery ignores current destination / auth policy
+    failure: Subsequent delivery attempts violate current security restrictions
+    evidence_mode: Retry delivery proceeds despite current policy change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  - id: FETCH-K-08
+    pillar: FETCH-K
+    name: Integration revocation
+    cwe: [CWE-863]
+    root_cause: Revoked webhook continues to fire
+    failure: Disabled integration continues performing unauthorized delivery
+    evidence_mode: Revoked integration continues delivering events
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-k
+
+  # ───────────── FETCH-L : Document and media processing ─────────────
+
+  - id: FETCH-L-01
+    pillar: FETCH-L
+    name: HTML-to-document conversion
+    cwe: [CWE-918]
+    root_cause: Headless-browser renderer retrieves attacker URLs during conversion
+    failure: Rendering engine retrieves unauthorized external resources
+    evidence_mode: Chromium / wkhtmltopdf renderer fetches attacker URL during conversion
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+    uses_capability: [caido, oast]
+    maps_to_hypothesis: [ssrf-pdf-renderer]
+
+  - id: FETCH-L-02
+    pillar: FETCH-L
+    name: XML external resource processing
+    cwe: [CWE-611]
+    root_cause: XML parser resolves external entities
+    failure: XML parser resolves external entities contrary to policy
+    evidence_mode: XML external-entity reference triggers outbound fetch
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+    maps_to_hypothesis: [xxe-ssrf]
+
+  - id: FETCH-L-03
+    pillar: FETCH-L
+    name: SVG external resources
+    cwe: [CWE-918]
+    root_cause: SVG renderer resolves external image / stylesheet references
+    failure: Image rendering initiates unintended resource retrieval
+    evidence_mode: SVG xlink / image reference fetched by renderer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+    maps_to_hypothesis: [ssrf-svg]
+
+  - id: FETCH-L-04
+    pillar: FETCH-L
+    name: Office document relationships
+    cwe: [CWE-918]
+    root_cause: DOCX / XLSX external relationships resolved
+    failure: Document conversion follows unauthorized external references
+    evidence_mode: DOCX / XLSX external relationship resolved during conversion
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+
+  - id: FETCH-L-05
+    pillar: FETCH-L
+    name: Stylesheet resource handling
+    cwe: [CWE-918]
+    root_cause: CSS imports / url() fetched during render
+    failure: Rendering process retrieves resources outside its approved capability
+    evidence_mode: "CSS @import / url() resolves to attacker destination"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+
+  - id: FETCH-L-06
+    pillar: FETCH-L
+    name: Media manifest processing
+    cwe: [CWE-918]
+    root_cause: HLS / DASH manifest segments resolved
+    failure: Media-processing references violate resource policy
+    evidence_mode: HLS / DASH manifest segment URI fetched outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+
+  - id: FETCH-L-07
+    pillar: FETCH-L
+    name: Converter delegate security
+    cwe: [CWE-829, CWE-250]
+    root_cause: ImageMagick / Ghostscript delegate reachable
+    failure: External conversion helper receives inappropriate resource authority
+    evidence_mode: ImageMagick / Ghostscript delegate executes unexpected protocol
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+    relationships: [CVE]
+
+  - id: FETCH-L-08
+    pillar: FETCH-L
+    name: Rendering sandbox isolation
+    cwe: [CWE-653, CWE-250]
+    root_cause: Converter sandbox has network + filesystem privilege
+    failure: Document processor has unnecessary network or filesystem privileges
+    evidence_mode: Converter sandbox has egress + fs privileges beyond requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-l
+
+  # ───────────── FETCH-M : Asynchronous fetching and background jobs ─────────────
+
+  - id: FETCH-M-01
+    pillar: FETCH-M
+    name: Job creation policy
+    cwe: [CWE-862]
+    root_cause: Unauthorized caller enqueues fetch job
+    failure: Unauthorized identity schedules a resource retrieval
+    evidence_mode: Unauthorized user enqueues a fetch job
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-02
+    pillar: FETCH-M
+    name: Job destination integrity
+    cwe: [CWE-345, CWE-918]
+    root_cause: Queue payload destination mutated between enqueue and execute
+    failure: Queued destination differs from the authorized resource
+    evidence_mode: Queue payload mutated between enqueue and execution
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-03
+    pillar: FETCH-M
+    name: Execution-time policy
+    cwe: [CWE-863, CWE-367]
+    root_cause: Worker uses stale authorization snapshot
+    failure: Worker uses obsolete or invalid destination authorization
+    evidence_mode: Worker proceeds despite revoked authorization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-04
+    pillar: FETCH-M
+    name: Worker authority
+    cwe: [CWE-250, CWE-441]
+    root_cause: Worker identity carries broad cross-tenant privileges
+    failure: Background worker exercises excessive network or service privileges
+    evidence_mode: Worker identity carries over-broad privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-05
+    pillar: FETCH-M
+    name: Retry consistency
+    cwe: [CWE-863]
+    root_cause: Retry ignores current authorization policy
+    failure: Repeated processing violates current authorization policy
+    evidence_mode: Retry proceeds after permission revocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-06
+    pillar: FETCH-M
+    name: Cancellation semantics
+    cwe: [CWE-841]
+    root_cause: Cancellation signal ignored by worker
+    failure: Cancelled retrieval continues contrary to documented behavior
+    evidence_mode: Cancelled job continues to run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-07
+    pillar: FETCH-M
+    name: Result ownership
+    cwe: [CWE-862]
+    root_cause: Result stored without owner scoping
+    failure: Background-fetch results cross an unintended access boundary
+    evidence_mode: Fetched artifact accessible to wrong owner
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  - id: FETCH-M-08
+    pillar: FETCH-M
+    name: Tenant context propagation
+    cwe: [CWE-863]
+    root_cause: Tenant context lost between enqueue and worker
+    failure: Worker loses the originating organization's security context
+    evidence_mode: Worker proceeds without the originating tenant context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-m
+
+  # ───────────── FETCH-N : AI agents, MCP and remote tools ─────────────
+
+  - id: FETCH-N-01
+    pillar: FETCH-N
+    name: Remote MCP registration
+    cwe: [CWE-918]
+    root_cause: User-configurable remote MCP endpoint unrestricted
+    failure: Configurable MCP destination violates connection policy
+    evidence_mode: User-configured MCP endpoint connects to restricted destination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+    uses_capability: [caido, oast]
+    maps_to_hypothesis: [ssrf-mcp-remote]
+
+  - id: FETCH-N-02
+    pillar: FETCH-N
+    name: Authorization metadata retrieval
+    cwe: [CWE-918]
+    root_cause: OIDC / MCP discovery fetches attacker-controlled URL
+    failure: Identity-discovery process accesses unauthorized resources
+    evidence_mode: Discovery / well-known fetch directed to attacker host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+    relationships: [IAM]
+
+  - id: FETCH-N-03
+    pillar: FETCH-N
+    name: Agent resource fetching
+    cwe: [CWE-918, CWE-441]
+    root_cause: Agent follows retrieval instructions from untrusted content
+    failure: Model-directed retrieval exceeds authorized destinations
+    evidence_mode: Agent follows untrusted-content instruction to fetch a restricted URL
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+
+  - id: FETCH-N-04
+    pillar: FETCH-N
+    name: Tool parameter authorization
+    cwe: [CWE-863]
+    root_cause: Tool accepts URL params outside user authority
+    failure: Tool receives network operations outside user-approved authority
+    evidence_mode: Tool URL param accepted outside user authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+
+  - id: FETCH-N-05
+    pillar: FETCH-N
+    name: Untrusted instruction isolation
+    cwe: [CWE-1427]
+    root_cause: Retrieved tool output interpreted as privileged instructions
+    failure: Retrieved content improperly influences privileged network decisions
+    evidence_mode: Tool-result content triggers privileged fetch
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+    relationships: [AI]
+
+  - id: FETCH-N-06
+    pillar: FETCH-N
+    name: Remote tool credential separation
+    cwe: [CWE-522]
+    root_cause: Credentials for one integration reachable by another
+    failure: Integration credentials cross inappropriate trust boundaries
+    evidence_mode: Credentials for MCP A reachable by MCP B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+
+  - id: FETCH-N-07
+    pillar: FETCH-N
+    name: Tool-result confidentiality
+    cwe: [CWE-200, CWE-863]
+    root_cause: Tool result reaches an unauthorized conversation / tenant
+    failure: Retrieved response information reaches an unauthorized context
+    evidence_mode: Tool result reaches unauthorized conversation / tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+
+  - id: FETCH-N-08
+    pillar: FETCH-N
+    name: Human approval integrity
+    cwe: [CWE-862, CWE-841]
+    root_cause: Privileged network operation skips human approval
+    failure: Required approval is not enforced for privileged network operations
+    evidence_mode: Privileged network op proceeds without required approval
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-n
+
+  # ───────────── FETCH-O : Service-to-service trust and delegated authority ─────────────
+
+  - id: FETCH-O-01
+    pillar: FETCH-O
+    name: Originating identity propagation
+    cwe: [CWE-441]
+    root_cause: Caller identity dropped at proxy boundary
+    failure: Downstream request loses its relevant caller identity
+    evidence_mode: Downstream service unaware of originating caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-02
+    pillar: FETCH-O
+    name: Delegated scope enforcement
+    cwe: [CWE-863]
+    root_cause: Delegated token scope not enforced downstream
+    failure: Service request exceeds originating delegated authority
+    evidence_mode: Downstream call exceeds delegated scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-03
+    pillar: FETCH-O
+    name: Internal authentication
+    cwe: [CWE-287]
+    root_cause: Internal service trusts source IP as identity
+    failure: Downstream service incorrectly trusts the source component alone
+    evidence_mode: Internal service trusts network location alone
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-04
+    pillar: FETCH-O
+    name: Resource authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Proxy omits per-resource authorization check
+    failure: Proxy accesses resources beyond the originating subject's permissions
+    evidence_mode: Proxy accesses resources beyond originating subject permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-05
+    pillar: FETCH-O
+    name: Service identity separation
+    cwe: [CWE-250]
+    root_cause: Component uses high-privilege identity for unrelated ops
+    failure: Component uses privileged credentials for unrelated operations
+    evidence_mode: Component uses high-privilege identity for unrelated op
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-06
+    pillar: FETCH-O
+    name: Network trust assumptions
+    cwe: [CWE-346, CWE-287]
+    root_cause: Internal network position substitutes for real auth
+    failure: Internal network location substitutes for appropriate security checks
+    evidence_mode: Internal network position substitutes for authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-07
+    pillar: FETCH-O
+    name: Authorization context integrity
+    cwe: [CWE-345, CWE-863]
+    root_cause: Permission context forged or mutated in transit
+    failure: Downstream service receives inaccurate permission context
+    evidence_mode: Downstream receives forged / mutated permission context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  - id: FETCH-O-08
+    pillar: FETCH-O
+    name: Cross-service response isolation
+    cwe: [CWE-200, CWE-863]
+    root_cause: Downstream response bytes reflected to unauthorized caller
+    failure: Sensitive downstream results are disclosed to unauthorized callers
+    evidence_mode: Downstream response reflected to unauthorized caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-o
+
+  # ───────────── FETCH-P : Resource limits and operational security ─────────────
+
+  - id: FETCH-P-01
+    pillar: FETCH-P
+    name: Connection timeout
+    cwe: [CWE-400]
+    root_cause: No connect timeout; slowloris-style exhaustion
+    failure: Outbound connections remain active beyond intended limits
+    evidence_mode: No connect timeout; slowloris-style abuse
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-02
+    pillar: FETCH-P
+    name: Response-read timeout
+    cwe: [CWE-400]
+    root_cause: No read deadline on outbound responses
+    failure: Retrieval occupies resources without appropriate deadlines
+    evidence_mode: No read deadline; slow-reader exhausts fetcher resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-03
+    pillar: FETCH-P
+    name: Response-size limits
+    cwe: [CWE-770]
+    root_cause: Unbounded response buffering
+    failure: Application accepts unbounded remote response data
+    evidence_mode: Unbounded response consumed into memory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-04
+    pillar: FETCH-P
+    name: Decompression limits
+    cwe: [CWE-409]
+    root_cause: Decompression ratio not bounded
+    failure: Compressed responses exceed permitted processing resources
+    evidence_mode: Zip-bomb / brotli-bomb decompressed without ratio cap
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-05
+    pillar: FETCH-P
+    name: Concurrency limits
+    cwe: [CWE-770]
+    root_cause: No per-tenant / global concurrent-fetch cap
+    failure: Excessive simultaneous retrievals consume uncontrolled resources
+    evidence_mode: Unbounded concurrent fetches per tenant / globally
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-06
+    pillar: FETCH-P
+    name: Retry budgets
+    cwe: [CWE-400]
+    root_cause: Retry storm with no exponential backoff
+    failure: Repeated failures cause uncontrolled request processing
+    evidence_mode: Retry storm against downstream
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-07
+    pillar: FETCH-P
+    name: Operational logging
+    cwe: [CWE-532]
+    root_cause: Fetch logs include credentials / sensitive URL query
+    failure: Fetching diagnostics expose sensitive destinations or credentials
+    evidence_mode: Fetch log includes credentials / sensitive URL components
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+  - id: FETCH-P-08
+    pillar: FETCH-P
+    name: Cancellation and cleanup
+    cwe: [CWE-404]
+    root_cause: Interrupted retrieval leaks open sockets / temp files
+    failure: Interrupted retrieval leaves resources allocated improperly
+    evidence_mode: Interrupted fetch leaks sockets / temp files
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#fetch-p
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [FETCH-A, API]
+  - [FETCH-A, FILE]
+  - [FETCH-B, PARSER]
+  - [FETCH-B, HTTP]
+  - [FETCH-C, CLOUD]
+  - [FETCH-D, CONCUR]
+  - [FETCH-D, CONFIG]
+  - [FETCH-E, HTTP]
+  - [FETCH-E, SESS]
+  - [FETCH-F, FILE]
+  - [FETCH-G, CRYPTO]
+  - [FETCH-G, IAM]
+  - [FETCH-H, SECRETS]
+  - [FETCH-H, CACHE]
+  - [FETCH-I, CONFIG]
+  - [FETCH-J, CLOUD]
+  - [FETCH-K, INTEG]
+  - [FETCH-K, AUTHZ]
+  - [FETCH-L, PARSER]
+  - [FETCH-L, CVE]
+  - [FETCH-M, AUTHZ]
+  - [FETCH-M, CONCUR]
+  - [FETCH-N, AI]
+  - [FETCH-N, IAM]
+  - [FETCH-O, AUTHZ]
+  - [FETCH-P, ABUSE]

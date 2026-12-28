@@ -1,0 +1,1 @@
+# [sidecar-ok: per-tool package dir matching stock tools/<name>/ shape (see tools/nuclei/, tools/npm_audit/); holds the subprocess adapter used by preview.PreviewService for SKOPEO-kind DownloadPlans.]

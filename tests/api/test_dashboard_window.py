@@ -22,6 +22,9 @@ from shared.models.vulnerability import VulnerabilityFilter, VulnerabilityTriage
 
 pytestmark = pytest.mark.api
 
+from shared.models.binary import Binary, BinaryFinding, BinaryTargetLink
+from shared.utils.datetime import utc_now
+
 WEB = SurfaceDimension.WEB_ASSETS.value
 SERVICES = SurfaceDimension.SERVICES.value
 IPS = SurfaceDimension.IPS.value
@@ -193,3 +196,71 @@ async def test_exploitation_counts_read_the_covering_scans(estate, now):
 
     assert coverage.kev == page.total == len(listed) == 1
     assert [f.template_name for f in listed] == ["Kept Kev"]
+
+
+async def test_binary_findings_counted_in_window(estate, now):
+    """Ticket 37 — binary findings land in the 'new findings in window'
+    bucket so operators don't see 0 after an upload.
+
+    No scan needed; binary findings are target-scoped via
+    binary_target_links → targets.project_id.
+    """
+    await estate.scan("example.com", "only", at=now)
+    target_id = estate.targets["example.com"]
+
+    binary = Binary(
+        sha256="cafebabe" * 8,
+        kind="elf",
+        arch="elf64",
+        original_filename="demo.elf",
+        size_bytes=100,
+        detector_confidence=0.9,
+        detector_reasons=[],
+        first_seen=now,
+        last_seen=now,
+    )
+    estate.session.add(binary)
+    await estate.session.flush()
+    estate.session.add(
+        BinaryTargetLink(binary_id=binary.id, target_id=target_id, origin="test")
+    )
+    estate.session.add(
+        BinaryFinding(
+            binary_id=binary.id,
+            capability_name="elf.mitigation_audit",
+            template_id="fork.elf.nx_disabled",
+            severity="high",
+            matched_at=f"elf://{binary.sha256}/.text",
+            fingerprint="aaaabbbbccccdddd",
+            cwe_ids=[],
+            cve_ids=[],
+            description=None,
+            evidence={},
+            first_seen=now,
+            last_seen=now,
+        )
+    )
+    estate.session.add(
+        BinaryFinding(
+            binary_id=binary.id,
+            capability_name="elf.mitigation_audit",
+            template_id="fork.elf.pie_disabled",
+            severity="medium",
+            matched_at=f"elf://{binary.sha256}/.plt",
+            fingerprint="eeeeeeffffffaaaa",
+            cwe_ids=[],
+            cve_ids=[],
+            description=None,
+            evidence={},
+            first_seen=now,
+            last_seen=now,
+        )
+    )
+    await estate.session.flush()
+
+    out = await DashboardWindowService(estate.session).counts(
+        estate.project_id, "7d"
+    )
+    # Severity bucket count found on the VULNERABILITIES tile
+    new_vulns = next(n for n in out.new if n.key == VULNS)
+    assert new_vulns.count == 2

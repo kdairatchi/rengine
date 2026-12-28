@@ -22,6 +22,7 @@ from shared.services.threat_intel import (
     feeds_ready,
     sync_feeds,
 )
+from shared.services import searchsploit
 from shared.services.vulnx import enrich_scan
 from shared.utils.datetime import utc_now
 
@@ -180,9 +181,28 @@ def apply_scan(scan_id: str) -> dict:
 
 @shared_task(name="app.tasks.threat_intel.enrich")
 def enrich(scan_id: str, limit: int = 200) -> dict:
-    """Fill the provider cache for one scan's CVEs, then re-rank on the richer data."""
+    """Fill the provider cache for one scan's CVEs, then re-rank on the richer data.
+
+    Runs vulnx first (remote CVE metadata + PoC URLs), then searchsploit
+    (local exploit-db PoCs appended to the same rows). searchsploit runs
+    every time — not gated on vulnx caching — so a re-enrich inside the
+    vulnx 14-day refresh window still picks up newly cloned exploit-db
+    entries.
+    """
     with get_sync_session() as session:
         result = enrich_scan(session, scan_id, limit=limit)
-        ranked = evaluate_scan(session, scan_id) if result["cached"] else {}
-    logger.info("vulnx enrichment finished", scan_id=scan_id, **result)
-    return {"enrich": result, "ranked": ranked}
+        edb = searchsploit.enrich_scan(session, scan_id)
+        cached = result["cached"] + edb.pocs_added
+        ranked = evaluate_scan(session, scan_id) if cached else {}
+    searchsploit_stats = {
+        "cves_queried": edb.cves_queried,
+        "pocs_added": edb.pocs_added,
+        "failed": edb.failed,
+    }
+    logger.info(
+        "exploitation intel enrichment finished",
+        scan_id=scan_id,
+        vulnx=result,
+        searchsploit=searchsploit_stats,
+    )
+    return {"enrich": result, "searchsploit": searchsploit_stats, "ranked": ranked}

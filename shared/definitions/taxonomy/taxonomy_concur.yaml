@@ -1,0 +1,1298 @@
+# Ars0n Custom Research — CONCUR Taxonomy (Race conditions, concurrent
+# execution and distributed-state integrity)
+#
+# 128 requirements across 16 architectural pillars (CONCUR-A..CONCUR-P).
+# Same shape as the preceding twelve volumes — index only; actions live
+# in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: MITRE CWE 5.0 (CWE-59/287/294/307/362/364/366/367/377/400/
+# 404/410/414/415/416/436/609/636/640/653/662/664/667/672/682/708/754/
+# 770/799/820/821/833/835/841/863/911/1096/1265/1464), OWASP ASVS 5.0
+# V15 + V2, OWASP Race Conditions / Business Logic Security, PortSwigger
+# Smashing the State Machine (James Kettle, August 2023), PortSwigger
+# Race Conditions Academy, PostgreSQL transaction-isolation docs, Redis
+# distributed-locks docs, transactional outbox pattern, Clang
+# ThreadSanitizer.
+#
+# uses_capability names the operator's existing concurrency-aware
+# arsenal — caido, noir, reaStudio, httpx, axbi — so the taxonomy is
+# actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs. Note: httpx single-packet
+# attack / caido turbo-replace underlies CONCUR-D races in web
+# applications; reaStudio + sanitizers underlie CONCUR-O native races.
+
+version: 1
+family: CONCUR
+family_name: Race conditions, concurrent execution and distributed-state integrity
+source_authorities:
+  - MITRE CWE 5.0
+  - OWASP ASVS 5.0 V15 + V2
+  - OWASP Race Conditions
+  - OWASP Business Logic Security
+  - PortSwigger Smashing the State Machine (James Kettle, August 2023)
+  - PortSwigger Race Conditions Academy
+  - PostgreSQL transaction isolation documentation
+  - Redis distributed-locks documentation
+  - Transactional outbox pattern
+  - Clang ThreadSanitizer documentation
+
+pillars:
+  - id: CONCUR-A
+    name: Shared state and synchronization
+    objective: Ensure concurrent operations cannot modify shared resources in ways that violate established security or consistency requirements.
+  - id: CONCUR-B
+    name: Time-of-check/time-of-use (TOCTOU)
+    objective: Ensure the resource used by an operation remains consistent with the resource and state that were previously validated.
+  - id: CONCUR-C
+    name: Limit-overrun and uniqueness races
+    objective: Ensure concurrent operations preserve resource limits, one-time use requirements and uniqueness constraints.
+  - id: CONCUR-D
+    name: Single-operation concurrency
+    objective: Ensure overlapping executions of the same logical operation preserve its required security properties.
+  - id: CONCUR-E
+    name: Multi-operation and transient-state races
+    objective: Ensure different application operations cannot interact with partially established security state in prohibited ways.
+  - id: CONCUR-F
+    name: Database transaction isolation
+    objective: Ensure concurrent database transactions preserve security-sensitive application invariants.
+  - id: CONCUR-G
+    name: Atomicity and transaction integrity
+    objective: Ensure logically indivisible application operations preserve their intended effects across completion, interruption and recovery.
+  - id: CONCUR-H
+    name: Locks and synchronization primitives
+    objective: Ensure synchronization mechanisms protect the intended resources consistently and remain valid throughout protected operations.
+  - id: CONCUR-I
+    name: Distributed locks and leases
+    objective: Maintain exclusive or otherwise appropriately coordinated resource ownership across independent processes, machines and services.
+  - id: CONCUR-J
+    name: Asynchronous jobs and task queues
+    objective: Ensure independently scheduled work maintains correct ownership, execution authority and lifecycle state.
+  - id: CONCUR-K
+    name: Event ordering and idempotency
+    objective: Ensure repeated, delayed and out-of-order application events preserve their intended effects.
+  - id: CONCUR-L
+    name: Authentication and session concurrency
+    objective: Ensure concurrent authentication and credential-lifecycle operations preserve identity assurance, session restrictions and one-time challenge semantics.
+  - id: CONCUR-M
+    name: Authorization and permission concurrency
+    objective: Ensure permission changes and protected operations maintain a consistent and appropriately current authorization context.
+  - id: CONCUR-N
+    name: Filesystem and resource-lifecycle races
+    objective: Maintain correct file and resource identity throughout validation, modification, processing and cleanup.
+  - id: CONCUR-O
+    name: Native memory and object-lifetime races
+    objective: Ensure concurrent native-code execution preserves memory ownership, object lifetime and the applicable programming-language memory model.
+  - id: CONCUR-P
+    name: Deadlocks, recovery and regression security
+    objective: Ensure concurrent applications recover safely from contention, interrupted execution, synchronization failures and unavailable dependencies.
+
+requirements:
+
+  # ───────────── CONCUR-A : Shared state and synchronization ─────────────
+
+  - id: CONCUR-A-01
+    pillar: CONCUR-A
+    name: Shared-resource synchronization
+    cwe: [CWE-362]
+    root_cause: Independent operations access shared mutable state without adequate coordination
+    failure: Independent operations access shared mutable state without adequate coordination
+    evidence_mode: Independent operations access shared mutable state without adequate coordination
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-02
+    pillar: CONCUR-A
+    name: Critical-section integrity
+    cwe: [CWE-667]
+    root_cause: Protected operation extends outside its synchronization boundary
+    failure: Protected operation extends outside its synchronization boundary
+    evidence_mode: Protected operation extends outside its synchronization boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-03
+    pillar: CONCUR-A
+    name: Read-modify-write integrity
+    cwe: [CWE-362]
+    root_cause: Concurrent updates produce inconsistent final state
+    failure: Concurrent updates produce inconsistent final state
+    evidence_mode: Concurrent read-modify-write updates produce inconsistent final state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-04
+    pillar: CONCUR-A
+    name: Shared-counter integrity
+    cwe: [CWE-362]
+    root_cause: Counter updates do not accurately reflect completed operations
+    failure: Counter updates do not accurately reflect completed operations
+    evidence_mode: Counter updates do not reflect completed operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-05
+    pillar: CONCUR-A
+    name: Object-publication safety
+    cwe: [CWE-362, CWE-609]
+    root_cause: Other execution contexts observe incompletely initialized objects
+    failure: Other execution contexts observe incompletely initialized objects
+    evidence_mode: Other execution contexts observe an incompletely initialized object
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-06
+    pillar: CONCUR-A
+    name: Memory-visibility guarantees
+    cwe: [CWE-821]
+    root_cause: Execution contexts observe inappropriate stale memory state
+    failure: Execution contexts observe inappropriate stale memory state
+    evidence_mode: Execution contexts observe stale memory state contrary to the memory model
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-07
+    pillar: CONCUR-A
+    name: Shared-context isolation
+    cwe: [CWE-653, CWE-362]
+    root_cause: Independent requests incorrectly share mutable application context
+    failure: Independent requests incorrectly share mutable application context
+    evidence_mode: Independent requests share mutable application context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  - id: CONCUR-A-08
+    pillar: CONCUR-A
+    name: Synchronization coverage
+    cwe: [CWE-820]
+    root_cause: Some execution paths access resources without required synchronization
+    failure: Some execution paths access resources without required synchronization
+    evidence_mode: Execution path accesses shared resource without required synchronization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-a
+
+  # ───────────── CONCUR-B : Time-of-check/time-of-use (TOCTOU) ─────────────
+
+  - id: CONCUR-B-01
+    pillar: CONCUR-B
+    name: Resource-state consistency
+    cwe: [CWE-367]
+    root_cause: Validated resource changes before execution
+    failure: Validated resource changes before execution
+    evidence_mode: Validated resource state changes before execution
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+    uses_capability: [caido]
+    maps_to_hypothesis: [toctou-resource-state]
+
+  - id: CONCUR-B-02
+    pillar: CONCUR-B
+    name: Authorization freshness
+    cwe: [CWE-367, CWE-863]
+    root_cause: Permission changes between evaluation and protected operation
+    failure: Permission changes between evaluation and protected operation
+    evidence_mode: Permission changes between evaluation and protected operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+    maps_to_hypothesis: [toctou-authorization]
+
+  - id: CONCUR-B-03
+    pillar: CONCUR-B
+    name: Resource-identity consistency
+    cwe: [CWE-367]
+    root_cause: Operation uses a different resource from the one checked
+    failure: Operation uses a different resource from the one checked
+    evidence_mode: Operation uses a different resource from the one checked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  - id: CONCUR-B-04
+    pillar: CONCUR-B
+    name: Eligibility consistency
+    cwe: [CWE-367, CWE-841]
+    root_cause: Business eligibility changes before the transaction commits
+    failure: Business eligibility changes before the transaction commits
+    evidence_mode: Business eligibility changes before transaction commits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  - id: CONCUR-B-05
+    pillar: CONCUR-B
+    name: Validated-content integrity
+    cwe: [CWE-367]
+    root_cause: Inspected data changes before downstream processing
+    failure: Inspected data changes before downstream processing
+    evidence_mode: Inspected data changes before downstream processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  - id: CONCUR-B-06
+    pillar: CONCUR-B
+    name: Ownership consistency
+    cwe: [CWE-367, CWE-863]
+    root_cause: Resource ownership changes before a protected operation
+    failure: Resource ownership changes before a protected operation
+    evidence_mode: Resource ownership changes before protected operation completes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  - id: CONCUR-B-07
+    pillar: CONCUR-B
+    name: Version consistency
+    cwe: [CWE-367]
+    root_cause: Operation proceeds using an obsolete validated version
+    failure: Operation proceeds using an obsolete validated version
+    evidence_mode: Operation proceeds using obsolete validated version
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  - id: CONCUR-B-08
+    pillar: CONCUR-B
+    name: External-state consistency
+    cwe: [CWE-367]
+    root_cause: Remote dependency changes after a local security decision
+    failure: Remote dependency changes after a local security decision
+    evidence_mode: Remote dependency changes after a local security decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-b
+
+  # ───────────── CONCUR-C : Limit-overrun and uniqueness races ─────────────
+
+  - id: CONCUR-C-01
+    pillar: CONCUR-C
+    name: Finite-resource allocation
+    cwe: [CWE-362]
+    root_cause: Concurrent commitments exceed available capacity
+    failure: Concurrent commitments exceed available capacity
+    evidence_mode: Concurrent commitments exceed available capacity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+    uses_capability: [caido, httpx]
+    maps_to_hypothesis: [limit-overrun-race]
+
+  - id: CONCUR-C-02
+    pillar: CONCUR-C
+    name: One-time action consumption
+    cwe: [CWE-362, CWE-841]
+    root_cause: An operation designated for single use is processed repeatedly
+    failure: An operation designated for single use is processed repeatedly
+    evidence_mode: Operation designated for single use is processed repeatedly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+    maps_to_hypothesis: [one-time-action-replay]
+
+  - id: CONCUR-C-03
+    pillar: CONCUR-C
+    name: Balance conservation
+    cwe: [CWE-362, CWE-682]
+    root_cause: Concurrent accounting violates available-value requirements
+    failure: Concurrent accounting violates available-value requirements
+    evidence_mode: Concurrent accounting violates available-value requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+    maps_to_hypothesis: [double-spend-race]
+
+  - id: CONCUR-C-04
+    pillar: CONCUR-C
+    name: Redemption consistency
+    cwe: [CWE-362]
+    root_cause: Concurrent processing violates approved redemption limits
+    failure: Concurrent processing violates approved redemption limits
+    evidence_mode: Concurrent processing violates approved redemption limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+
+  - id: CONCUR-C-05
+    pillar: CONCUR-C
+    name: Quota accounting
+    cwe: [CWE-362, CWE-799]
+    root_cause: Shared usage limits do not reflect concurrent operations
+    failure: Shared usage limits do not reflect concurrent operations
+    evidence_mode: Shared usage limits fail to reflect concurrent operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+
+  - id: CONCUR-C-06
+    pillar: CONCUR-C
+    name: Uniqueness enforcement
+    cwe: [CWE-362]
+    root_cause: Concurrent creation produces prohibited duplicate records
+    failure: Concurrent creation produces prohibited duplicate records
+    evidence_mode: Concurrent creation produces prohibited duplicate record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+
+  - id: CONCUR-C-07
+    pillar: CONCUR-C
+    name: Membership allocation
+    cwe: [CWE-362, CWE-841]
+    root_cause: Concurrent assignments exceed authorized membership limits
+    failure: Concurrent assignments exceed authorized membership limits
+    evidence_mode: Concurrent assignments exceed authorized membership limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+
+  - id: CONCUR-C-08
+    pillar: CONCUR-C
+    name: Attempt-counter consistency
+    cwe: [CWE-362, CWE-307]
+    root_cause: Concurrent security checks violate applicable attempt limits
+    failure: Concurrent security checks violate applicable attempt limits
+    evidence_mode: Concurrent security checks violate applicable attempt limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-c
+
+  # ───────────── CONCUR-D : Single-operation concurrency ─────────────
+
+  - id: CONCUR-D-01
+    pillar: CONCUR-D
+    name: Creation consistency
+    cwe: [CWE-362]
+    root_cause: Concurrent creation violates uniqueness requirements
+    failure: Concurrent creation violates uniqueness requirements
+    evidence_mode: Concurrent creation violates uniqueness requirement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+    uses_capability: [caido, httpx]
+
+  - id: CONCUR-D-02
+    pillar: CONCUR-D
+    name: Update consistency
+    cwe: [CWE-362]
+    root_cause: Concurrent updates overwrite unrelated committed changes
+    failure: Concurrent updates overwrite unrelated committed changes
+    evidence_mode: Concurrent updates overwrite unrelated committed changes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+    maps_to_hypothesis: [single-endpoint-race]
+
+  - id: CONCUR-D-03
+    pillar: CONCUR-D
+    name: Deletion consistency
+    cwe: [CWE-362, CWE-672]
+    root_cause: Repeated concurrent deletion leaves invalid dependent state
+    failure: Repeated concurrent deletion leaves invalid dependent state
+    evidence_mode: Repeated concurrent deletion leaves invalid dependent state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  - id: CONCUR-D-04
+    pillar: CONCUR-D
+    name: Completion consistency
+    cwe: [CWE-362, CWE-841]
+    root_cause: One logical operation completes more than permitted
+    failure: One logical operation completes more than permitted
+    evidence_mode: One logical operation completes more than permitted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  - id: CONCUR-D-05
+    pillar: CONCUR-D
+    name: Counter-update consistency
+    cwe: [CWE-362]
+    root_cause: Repeated operations produce incorrect accounting
+    failure: Repeated operations produce incorrect accounting
+    evidence_mode: Repeated operations produce incorrect accounting
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  - id: CONCUR-D-06
+    pillar: CONCUR-D
+    name: Resource-claim consistency
+    cwe: [CWE-362, CWE-708]
+    root_cause: Multiple operations establish incompatible ownership
+    failure: Multiple operations establish incompatible ownership
+    evidence_mode: Multiple operations establish incompatible ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  - id: CONCUR-D-07
+    pillar: CONCUR-D
+    name: Concurrent initialization
+    cwe: [CWE-609, CWE-1096]
+    root_cause: Shared object is initialized inconsistently or repeatedly
+    failure: Shared object is initialized inconsistently or repeatedly
+    evidence_mode: Shared object is initialized inconsistently or repeatedly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  - id: CONCUR-D-08
+    pillar: CONCUR-D
+    name: Operation-result consistency
+    cwe: [CWE-841, CWE-362]
+    root_cause: Returned success state disagrees with the actual committed outcome
+    failure: Returned success state disagrees with the actual committed outcome
+    evidence_mode: Returned success state disagrees with the actual committed outcome
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-d
+
+  # ───────────── CONCUR-E : Multi-operation and transient-state races ─────────────
+
+  - id: CONCUR-E-01
+    pillar: CONCUR-E
+    name: Creation/publication consistency
+    cwe: [CWE-362, CWE-841]
+    root_cause: Resource becomes visible before required initialization completes
+    failure: Resource becomes visible before required initialization completes
+    evidence_mode: Resource becomes visible before required initialization completes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+    uses_capability: [caido]
+
+  - id: CONCUR-E-02
+    pillar: CONCUR-E
+    name: Update/approval consistency
+    cwe: [CWE-367, CWE-841]
+    root_cause: Approval and modification produce incompatible final state
+    failure: Approval and modification produce incompatible final state
+    evidence_mode: Approval and modification produce incompatible final state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+
+  - id: CONCUR-E-03
+    pillar: CONCUR-E
+    name: Membership/permission consistency
+    cwe: [CWE-362, CWE-863]
+    root_cause: Identity changes and resource decisions use inconsistent state
+    failure: Identity changes and resource decisions use inconsistent state
+    evidence_mode: Identity change and resource decision use inconsistent state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+
+  - id: CONCUR-E-04
+    pillar: CONCUR-E
+    name: Reservation/cancellation consistency
+    cwe: [CWE-362]
+    root_cause: Independent lifecycle operations produce incorrect allocation
+    failure: Independent lifecycle operations produce incorrect allocation
+    evidence_mode: Independent lifecycle operations produce incorrect allocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+
+  - id: CONCUR-E-05
+    pillar: CONCUR-E
+    name: Issuance/revocation consistency
+    cwe: [CWE-362, CWE-863]
+    root_cause: Credential lifecycle operations produce invalid authority
+    failure: Credential lifecycle operations produce invalid authority
+    evidence_mode: Credential lifecycle operations produce invalid authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+
+  - id: CONCUR-E-06
+    pillar: CONCUR-E
+    name: Processing/deletion consistency
+    cwe: [CWE-362, CWE-672]
+    root_cause: Background processing continues against an invalid resource
+    failure: Background processing continues against an invalid resource
+    evidence_mode: Background processing continues against invalid resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+
+  - id: CONCUR-E-07
+    pillar: CONCUR-E
+    name: Cross-service transitional state
+    cwe: [CWE-362, CWE-841]
+    root_cause: Another service observes incompletely committed business state
+    failure: Another service observes incompletely committed business state
+    evidence_mode: Downstream service observes incompletely committed business state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+    maps_to_hypothesis: [transient-state-leak]
+
+  - id: CONCUR-E-08
+    pillar: CONCUR-E
+    name: Temporary-state authorization
+    cwe: [CWE-863, CWE-841]
+    root_cause: Intermediate application state receives inappropriate authority
+    failure: Intermediate application state receives inappropriate authority
+    evidence_mode: Intermediate application state receives inappropriate authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-e
+    maps_to_hypothesis: [sub-state-authz-bypass]
+
+  # ───────────── CONCUR-F : Database transaction isolation ─────────────
+
+  - id: CONCUR-F-01
+    pillar: CONCUR-F
+    name: Dirty-read prevention
+    cwe: [CWE-362]
+    root_cause: Operation relies on uncommitted state contrary to policy
+    failure: Operation relies on uncommitted state contrary to policy
+    evidence_mode: Operation relies on uncommitted database state contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  - id: CONCUR-F-02
+    pillar: CONCUR-F
+    name: Nonrepeatable-read consistency
+    cwe: [CWE-362]
+    root_cause: Repeated reads produce incompatible security decisions
+    failure: Repeated reads produce incompatible security decisions
+    evidence_mode: Repeated reads produce incompatible security decisions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  - id: CONCUR-F-03
+    pillar: CONCUR-F
+    name: Phantom-read consistency
+    cwe: [CWE-362]
+    root_cause: Changing result sets violate an application invariant
+    failure: Changing result sets violate an application invariant
+    evidence_mode: Changing result sets violate an application invariant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  - id: CONCUR-F-04
+    pillar: CONCUR-F
+    name: Lost-update prevention
+    cwe: [CWE-362]
+    root_cause: Concurrent modification discards another committed update
+    failure: Concurrent modification discards another committed update
+    evidence_mode: Concurrent modification discards another committed update
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+    maps_to_hypothesis: [lost-update]
+
+  - id: CONCUR-F-05
+    pillar: CONCUR-F
+    name: Write-skew prevention
+    cwe: [CWE-362]
+    root_cause: Independent updates jointly violate a shared invariant
+    failure: Independent updates jointly violate a shared invariant
+    evidence_mode: Independent updates jointly violate a shared invariant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+    maps_to_hypothesis: [write-skew]
+
+  - id: CONCUR-F-06
+    pillar: CONCUR-F
+    name: Predicate consistency
+    cwe: [CWE-362]
+    root_cause: Conditions over multiple records are not preserved during execution
+    failure: Conditions over multiple records are not preserved during execution
+    evidence_mode: Conditions over multiple records are not preserved during execution
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  - id: CONCUR-F-07
+    pillar: CONCUR-F
+    name: Serialization-failure handling
+    cwe: [CWE-754, CWE-841]
+    root_cause: Failed transaction receives incorrect retry or completion behavior
+    failure: Failed transaction receives incorrect retry or completion behavior
+    evidence_mode: Failed transaction receives incorrect retry or completion behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  - id: CONCUR-F-08
+    pillar: CONCUR-F
+    name: Replica-read consistency
+    cwe: [CWE-863, CWE-664]
+    root_cause: Stale replica information establishes invalid security authority
+    failure: Stale replica information establishes invalid security authority
+    evidence_mode: Stale replica read establishes invalid security authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-f
+
+  # ───────────── CONCUR-G : Atomicity and transaction integrity ─────────────
+
+  - id: CONCUR-G-01
+    pillar: CONCUR-G
+    name: Atomic state updates
+    cwe: [CWE-841, CWE-362]
+    root_cause: Required grouped changes are committed separately
+    failure: Required grouped changes are committed separately
+    evidence_mode: Required grouped changes are committed separately
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-02
+    pillar: CONCUR-G
+    name: Multi-record consistency
+    cwe: [CWE-841]
+    root_cause: Related records disagree after a transaction
+    failure: Related records disagree after a transaction
+    evidence_mode: Related records disagree after a transaction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-03
+    pillar: CONCUR-G
+    name: Debit-credit integrity
+    cwe: [CWE-682, CWE-841]
+    root_cause: Corresponding ledger updates become inconsistent
+    failure: Corresponding ledger updates become inconsistent
+    evidence_mode: Corresponding ledger updates become inconsistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-04
+    pillar: CONCUR-G
+    name: Database-constraint enforcement
+    cwe: [CWE-362, CWE-841]
+    root_cause: Application relies on incomplete checks instead of required durable constraints
+    failure: Application relies on incomplete checks instead of required durable constraints
+    evidence_mode: Application relies on incomplete checks instead of durable constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-05
+    pillar: CONCUR-G
+    name: Rollback integrity
+    cwe: [CWE-841]
+    root_cause: Failed transaction leaves prohibited committed effects
+    failure: Failed transaction leaves prohibited committed effects
+    evidence_mode: Failed transaction leaves prohibited committed effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-06
+    pillar: CONCUR-G
+    name: Side-effect coordination
+    cwe: [CWE-841]
+    root_cause: External side effect disagrees with database transaction outcome
+    failure: External side effect disagrees with database transaction outcome
+    evidence_mode: External side effect disagrees with database transaction outcome
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-07
+    pillar: CONCUR-G
+    name: Transaction-retry integrity
+    cwe: [CWE-841]
+    root_cause: Retried transaction produces unintended additional effects
+    failure: Retried transaction produces unintended additional effects
+    evidence_mode: Retried transaction produces unintended additional effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  - id: CONCUR-G-08
+    pillar: CONCUR-G
+    name: Distributed compensation
+    cwe: [CWE-841]
+    root_cause: Failed multi-service operation leaves unreconciled security-sensitive state
+    failure: Failed multi-service operation leaves unreconciled security-sensitive state
+    evidence_mode: Failed multi-service operation leaves unreconciled security-sensitive state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-g
+
+  # ───────────── CONCUR-H : Locks and synchronization primitives ─────────────
+
+  - id: CONCUR-H-01
+    pillar: CONCUR-H
+    name: Lock acquisition
+    cwe: [CWE-414, CWE-667]
+    root_cause: Sensitive operation proceeds without acquiring its required lock
+    failure: Sensitive operation proceeds without acquiring its required lock
+    evidence_mode: Sensitive operation proceeds without acquiring required lock
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-02
+    pillar: CONCUR-H
+    name: Lock release
+    cwe: [CWE-667]
+    root_cause: Lock is not released correctly during completion or failure
+    failure: Lock is not released correctly during completion or failure
+    evidence_mode: Lock is not released correctly on completion or failure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-03
+    pillar: CONCUR-H
+    name: Lock granularity
+    cwe: [CWE-667]
+    root_cause: Selected lock does not cover the actual shared resource
+    failure: Selected lock does not cover the actual shared resource
+    evidence_mode: Selected lock does not cover the actual shared resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-04
+    pillar: CONCUR-H
+    name: Lock ownership
+    cwe: [CWE-667]
+    root_cause: Execution context incorrectly releases or modifies another owner's lock
+    failure: Execution context incorrectly releases or modifies another owner's lock
+    evidence_mode: Execution context releases or modifies another owner's lock
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-05
+    pillar: CONCUR-H
+    name: Lock-order consistency
+    cwe: [CWE-833]
+    root_cause: Inconsistent acquisition order produces deadlock
+    failure: Inconsistent acquisition order produces deadlock
+    evidence_mode: Inconsistent lock acquisition order produces deadlock
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-06
+    pillar: CONCUR-H
+    name: Double-checked initialization
+    cwe: [CWE-609]
+    root_cause: Initialization uses inadequate synchronization guarantees
+    failure: Initialization uses inadequate synchronization guarantees
+    evidence_mode: Initialization uses inadequate synchronization guarantees
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-07
+    pillar: CONCUR-H
+    name: Semaphore accounting
+    cwe: [CWE-821]
+    root_cause: Permit management violates the allowed concurrency level
+    failure: Permit management violates the allowed concurrency level
+    evidence_mode: Semaphore permit management violates allowed concurrency level
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  - id: CONCUR-H-08
+    pillar: CONCUR-H
+    name: Lock-scope consistency
+    cwe: [CWE-820, CWE-667]
+    root_cause: Separate processes rely on an ineffective process-local lock
+    failure: Separate processes rely on an ineffective process-local lock
+    evidence_mode: Separate processes rely on ineffective process-local lock
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-h
+
+  # ───────────── CONCUR-I : Distributed locks and leases ─────────────
+
+  - id: CONCUR-I-01
+    pillar: CONCUR-I
+    name: Distributed acquisition
+    cwe: [CWE-667, CWE-362]
+    root_cause: Multiple workers receive incompatible ownership
+    failure: Multiple workers receive incompatible ownership
+    evidence_mode: Multiple workers receive incompatible distributed-lock ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-02
+    pillar: CONCUR-I
+    name: Lease lifetime
+    cwe: [CWE-667, CWE-672]
+    root_cause: Expired owner retains authority over a protected operation
+    failure: Expired owner retains authority over a protected operation
+    evidence_mode: Expired lease owner retains authority over protected operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-03
+    pillar: CONCUR-I
+    name: Lease renewal
+    cwe: [CWE-667]
+    root_cause: Failed or obsolete renewal establishes incorrect ownership
+    failure: Failed or obsolete renewal establishes incorrect ownership
+    evidence_mode: Failed lease renewal establishes incorrect ownership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-04
+    pillar: CONCUR-I
+    name: Fencing enforcement
+    cwe: [CWE-362, CWE-863]
+    root_cause: Obsolete owner can commit operations after ownership changes
+    failure: Obsolete owner can commit operations after ownership changes
+    evidence_mode: Obsolete owner commits operation after ownership changed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+    maps_to_hypothesis: [missing-fencing-token]
+
+  - id: CONCUR-I-05
+    pillar: CONCUR-I
+    name: Clock assumptions
+    cwe: [CWE-821]
+    root_cause: Incorrect timing assumptions invalidate synchronization guarantees
+    failure: Incorrect timing assumptions invalidate synchronization guarantees
+    evidence_mode: Incorrect timing assumptions invalidate synchronization guarantees
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-06
+    pillar: CONCUR-I
+    name: Partition handling
+    cwe: [CWE-362]
+    root_cause: Network separation produces incompatible resource decisions
+    failure: Network separation produces incompatible resource decisions
+    evidence_mode: Network partition produces incompatible resource decisions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-07
+    pillar: CONCUR-I
+    name: Failover consistency
+    cwe: [CWE-362, CWE-667]
+    root_cause: Replacement coordinator loses required ownership state
+    failure: Replacement coordinator loses required ownership state
+    evidence_mode: Replacement coordinator loses required ownership state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  - id: CONCUR-I-08
+    pillar: CONCUR-I
+    name: Release association
+    cwe: [CWE-667]
+    root_cause: Former owner incorrectly releases another worker's active lease
+    failure: Former owner incorrectly releases another worker's active lease
+    evidence_mode: Former owner releases another worker's active lease
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-i
+
+  # ───────────── CONCUR-J : Asynchronous jobs and task queues ─────────────
+
+  - id: CONCUR-J-01
+    pillar: CONCUR-J
+    name: Job-claim integrity
+    cwe: [CWE-362]
+    root_cause: Multiple workers establish incompatible ownership of one job
+    failure: Multiple workers establish incompatible ownership of one job
+    evidence_mode: Multiple workers establish incompatible ownership of one job
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+    uses_capability: [noir]
+
+  - id: CONCUR-J-02
+    pillar: CONCUR-J
+    name: Job-execution uniqueness
+    cwe: [CWE-841]
+    root_cause: One logical task produces unintended repeated effects
+    failure: One logical task produces unintended repeated effects
+    evidence_mode: One logical task produces unintended repeated effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-03
+    pillar: CONCUR-J
+    name: Execution-context integrity
+    cwe: [CWE-863]
+    root_cause: Worker loses required originating identity or permission context
+    failure: Worker loses required originating identity or permission context
+    evidence_mode: Worker loses required originating identity or permission context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-04
+    pillar: CONCUR-J
+    name: Cancellation consistency
+    cwe: [CWE-841, CWE-367]
+    root_cause: Cancelled job performs effects beyond its permitted lifecycle
+    failure: Cancelled job performs effects beyond its permitted lifecycle
+    evidence_mode: Cancelled job performs effects beyond permitted lifecycle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-05
+    pillar: CONCUR-J
+    name: Timeout recovery
+    cwe: [CWE-362]
+    root_cause: Timed-out execution and replacement execution interfere
+    failure: Timed-out execution and replacement execution interfere
+    evidence_mode: Timed-out execution and replacement execution interfere
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-06
+    pillar: CONCUR-J
+    name: Acknowledgment integrity
+    cwe: [CWE-841]
+    root_cause: Completion acknowledgment disagrees with committed application state
+    failure: Completion acknowledgment disagrees with committed application state
+    evidence_mode: Completion acknowledgment disagrees with committed application state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-07
+    pillar: CONCUR-J
+    name: Job-result publication
+    cwe: [CWE-841]
+    root_cause: Incomplete or obsolete output becomes authoritative
+    failure: Incomplete or obsolete output becomes authoritative
+    evidence_mode: Incomplete or obsolete job output becomes authoritative
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  - id: CONCUR-J-08
+    pillar: CONCUR-J
+    name: Retry ownership
+    cwe: [CWE-863, CWE-362]
+    root_cause: Retried job uses an obsolete or incorrect execution context
+    failure: Retried job uses an obsolete or incorrect execution context
+    evidence_mode: Retried job uses obsolete or incorrect execution context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-j
+
+  # ───────────── CONCUR-K : Event ordering and idempotency ─────────────
+
+  - id: CONCUR-K-01
+    pillar: CONCUR-K
+    name: Event-identity integrity
+    cwe: [CWE-436, CWE-841]
+    root_cause: Different logical events receive incorrect common identity
+    failure: Different logical events receive incorrect common identity
+    evidence_mode: Different logical events receive incorrect common identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  - id: CONCUR-K-02
+    pillar: CONCUR-K
+    name: Deduplication consistency
+    cwe: [CWE-841]
+    root_cause: Repeated delivery produces unauthorized additional effects
+    failure: Repeated delivery produces unauthorized additional effects
+    evidence_mode: Repeated event delivery produces unauthorized additional effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+    maps_to_hypothesis: [missing-idempotency]
+
+  - id: CONCUR-K-03
+    pillar: CONCUR-K
+    name: Idempotency-key association
+    cwe: [CWE-863, CWE-841]
+    root_cause: Logical operation is associated with an incorrect key context
+    failure: Logical operation is associated with an incorrect key context
+    evidence_mode: Idempotency key is associated with an incorrect context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+    uses_capability: [axbi]
+
+  - id: CONCUR-K-04
+    pillar: CONCUR-K
+    name: Event-order enforcement
+    cwe: [CWE-841]
+    root_cause: Events are applied outside required causal order
+    failure: Events are applied outside required causal order
+    evidence_mode: Events are applied outside required causal order
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  - id: CONCUR-K-05
+    pillar: CONCUR-K
+    name: Sequence-version consistency
+    cwe: [CWE-841]
+    root_cause: Obsolete event replaces more recent authoritative state
+    failure: Obsolete event replaces more recent authoritative state
+    evidence_mode: Obsolete event replaces more recent authoritative state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  - id: CONCUR-K-06
+    pillar: CONCUR-K
+    name: Deduplication atomicity
+    cwe: [CWE-362, CWE-841]
+    root_cause: Processed-event record and application effect become inconsistent
+    failure: Processed-event record and application effect become inconsistent
+    evidence_mode: Processed-event record and application effect become inconsistent
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  - id: CONCUR-K-07
+    pillar: CONCUR-K
+    name: Replay-window consistency
+    cwe: [CWE-841, CWE-294]
+    root_cause: Event retains processing authority outside its intended lifetime
+    failure: Event retains processing authority outside its intended lifetime
+    evidence_mode: Event retains processing authority outside its intended lifetime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  - id: CONCUR-K-08
+    pillar: CONCUR-K
+    name: Event-recovery integrity
+    cwe: [CWE-841]
+    root_cause: Recovery repeats or omits security-sensitive effects
+    failure: Recovery repeats or omits security-sensitive effects
+    evidence_mode: Event recovery repeats or omits security-sensitive effects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-k
+
+  # ───────────── CONCUR-L : Authentication and session concurrency ─────────────
+
+  - id: CONCUR-L-01
+    pillar: CONCUR-L
+    name: Challenge-consumption atomicity
+    cwe: [CWE-362, CWE-294]
+    root_cause: Concurrent verification violates required single-use policy
+    failure: Concurrent verification violates required single-use policy
+    evidence_mode: Concurrent verification violates required single-use policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+    uses_capability: [caido, httpx]
+    maps_to_hypothesis: [otp-race-reuse]
+
+  - id: CONCUR-L-02
+    pillar: CONCUR-L
+    name: Session-state synchronization
+    cwe: [CWE-362, CWE-287]
+    root_cause: Concurrent requests observe incompatible authentication states
+    failure: Concurrent requests observe incompatible authentication states
+    evidence_mode: Concurrent requests observe incompatible authentication states
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-03
+    pillar: CONCUR-L
+    name: Authentication-elevation integrity
+    cwe: [CWE-287, CWE-841]
+    root_cause: Session receives authority before required verification completes
+    failure: Session receives authority before required verification completes
+    evidence_mode: Session receives authority before required verification completes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-04
+    pillar: CONCUR-L
+    name: Credential-rotation consistency
+    cwe: [CWE-362, CWE-863]
+    root_cause: Old and new credentials retain incompatible authority
+    failure: Old and new credentials retain incompatible authority
+    evidence_mode: Old and new credentials retain incompatible authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-05
+    pillar: CONCUR-L
+    name: Refresh-token lifecycle
+    cwe: [CWE-362, CWE-294]
+    root_cause: Concurrent token processing violates applicable rotation or reuse policy
+    failure: Concurrent token processing violates applicable rotation or reuse policy
+    evidence_mode: Concurrent refresh-token processing violates rotation or reuse policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-06
+    pillar: CONCUR-L
+    name: Logout consistency
+    cwe: [CWE-1464]
+    root_cause: Concurrent session operations undermine required invalidation
+    failure: Concurrent session operations undermine required invalidation
+    evidence_mode: Concurrent session operations undermine required invalidation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-07
+    pillar: CONCUR-L
+    name: Recovery-state consistency
+    cwe: [CWE-640, CWE-362]
+    root_cause: Account recovery produces conflicting credential or identity state
+    failure: Account recovery produces conflicting credential or identity state
+    evidence_mode: Account recovery produces conflicting credential or identity state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  - id: CONCUR-L-08
+    pillar: CONCUR-L
+    name: Authentication-limit integrity
+    cwe: [CWE-307, CWE-362]
+    root_cause: Concurrent verification operations exceed applicable attempt constraints
+    failure: Concurrent verification operations exceed applicable attempt constraints
+    evidence_mode: Concurrent verification operations exceed applicable attempt constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-l
+
+  # ───────────── CONCUR-M : Authorization and permission concurrency ─────────────
+
+  - id: CONCUR-M-01
+    pillar: CONCUR-M
+    name: Role-change consistency
+    cwe: [CWE-863, CWE-367]
+    root_cause: Protected operation uses an invalid role association
+    failure: Protected operation uses an invalid role association
+    evidence_mode: Protected operation uses an invalid role association
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-02
+    pillar: CONCUR-M
+    name: Membership-change consistency
+    cwe: [CWE-863, CWE-367]
+    root_cause: Operation violates current organizational membership policy
+    failure: Operation violates current organizational membership policy
+    evidence_mode: Operation violates current organizational membership policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-03
+    pillar: CONCUR-M
+    name: Ownership-transfer consistency
+    cwe: [CWE-708, CWE-863]
+    root_cause: Old and new owners receive incorrect simultaneous authority
+    failure: Old and new owners receive incorrect simultaneous authority
+    evidence_mode: Old and new owners receive incorrect simultaneous authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-04
+    pillar: CONCUR-M
+    name: Permission-revocation consistency
+    cwe: [CWE-863]
+    root_cause: Obsolete permission remains effective beyond the applicable window
+    failure: Obsolete permission remains effective beyond the applicable window
+    evidence_mode: Obsolete permission remains effective beyond applicable window
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+    maps_to_hypothesis: [race-revocation]
+
+  - id: CONCUR-M-05
+    pillar: CONCUR-M
+    name: Approval-change consistency
+    cwe: [CWE-367, CWE-863]
+    root_cause: Revoked or obsolete approval authorizes an inappropriate operation
+    failure: Revoked or obsolete approval authorizes an inappropriate operation
+    evidence_mode: Revoked approval authorizes an inappropriate operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-06
+    pillar: CONCUR-M
+    name: Authorization-cache consistency
+    cwe: [CWE-362, CWE-863]
+    root_cause: Concurrent invalidation and reuse produce stale access decisions
+    failure: Concurrent invalidation and reuse produce stale access decisions
+    evidence_mode: Concurrent authorization-cache invalidation and reuse produce stale decisions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-07
+    pillar: CONCUR-M
+    name: Delegated-authority consistency
+    cwe: [CWE-863]
+    root_cause: Concurrent grant and revocation violate the approved authority lifecycle
+    failure: Concurrent grant and revocation violate the approved authority lifecycle
+    evidence_mode: Concurrent grant and revocation violate the approved authority lifecycle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  - id: CONCUR-M-08
+    pillar: CONCUR-M
+    name: Policy-publication integrity
+    cwe: [CWE-362, CWE-863]
+    root_cause: Services evaluate partially updated security policies
+    failure: Services evaluate partially updated security policies
+    evidence_mode: Services evaluate partially updated security policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-m
+
+  # ───────────── CONCUR-N : Filesystem and resource-lifecycle races ─────────────
+
+  - id: CONCUR-N-01
+    pillar: CONCUR-N
+    name: File check/use integrity
+    cwe: [CWE-367]
+    root_cause: File changes between validation and operation
+    failure: File changes between validation and operation
+    evidence_mode: File changes between validation and operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-02
+    pillar: CONCUR-N
+    name: Directory-entry integrity
+    cwe: [CWE-367, CWE-59]
+    root_cause: Concurrent modification changes the resolved resource
+    failure: Concurrent modification changes the resolved resource
+    evidence_mode: Concurrent modification changes the resolved resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+    maps_to_hypothesis: [symlink-race]
+
+  - id: CONCUR-N-03
+    pillar: CONCUR-N
+    name: Temporary-file ownership
+    cwe: [CWE-377]
+    root_cause: Concurrent creation associates a temporary resource with the wrong operation
+    failure: Concurrent creation associates a temporary resource with the wrong operation
+    evidence_mode: Concurrent creation associates a temporary resource with the wrong operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-04
+    pillar: CONCUR-N
+    name: Atomic file publication
+    cwe: [CWE-362, CWE-841]
+    root_cause: Incomplete output is published or replaces protected content
+    failure: Incomplete output is published or replaces protected content
+    evidence_mode: Incomplete output is published or replaces protected content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-05
+    pillar: CONCUR-N
+    name: File-cleanup consistency
+    cwe: [CWE-362]
+    root_cause: Cleanup interferes with an active processing operation
+    failure: Cleanup interferes with an active processing operation
+    evidence_mode: Cleanup interferes with an active processing operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-06
+    pillar: CONCUR-N
+    name: Resource-release integrity
+    cwe: [CWE-672]
+    root_cause: Released resource remains in active use
+    failure: Released resource remains in active use
+    evidence_mode: Released resource remains in active use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-07
+    pillar: CONCUR-N
+    name: File-lock integrity
+    cwe: [CWE-667]
+    root_cause: Concurrent modification bypasses applicable synchronization
+    failure: Concurrent modification bypasses applicable synchronization
+    evidence_mode: Concurrent modification bypasses applicable file-lock synchronization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+
+  - id: CONCUR-N-08
+    pillar: CONCUR-N
+    name: Scan-to-processing consistency
+    cwe: [CWE-367]
+    root_cause: Previously inspected content changes before processing
+    failure: Previously inspected content changes before processing
+    evidence_mode: Previously inspected content changes before processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-n
+    maps_to_hypothesis: [toctou-upload-scan]
+
+  # ───────────── CONCUR-O : Native memory and object-lifetime races ─────────────
+
+  - id: CONCUR-O-01
+    pillar: CONCUR-O
+    name: Concurrent memory access
+    cwe: [CWE-362]
+    root_cause: Conflicting memory accesses lack required synchronization
+    failure: Conflicting memory accesses lack required synchronization
+    evidence_mode: Conflicting memory accesses lack required synchronization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+    uses_capability: [reaStudio]
+
+  - id: CONCUR-O-02
+    pillar: CONCUR-O
+    name: Concurrent object destruction
+    cwe: [CWE-416]
+    root_cause: Memory is released while still in use
+    failure: Memory is released while still in use
+    evidence_mode: Memory is released while still in use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+    maps_to_hypothesis: [use-after-free-race]
+
+  - id: CONCUR-O-03
+    pillar: CONCUR-O
+    name: Duplicate resource release
+    cwe: [CWE-415]
+    root_cause: Multiple execution contexts release the same memory
+    failure: Multiple execution contexts release the same memory
+    evidence_mode: Multiple execution contexts release the same memory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  - id: CONCUR-O-04
+    pillar: CONCUR-O
+    name: Reference-count integrity
+    cwe: [CWE-911]
+    root_cause: Concurrent ownership updates produce incorrect reference counts
+    failure: Concurrent ownership updates produce incorrect reference counts
+    evidence_mode: Concurrent ownership updates produce incorrect reference counts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  - id: CONCUR-O-05
+    pillar: CONCUR-O
+    name: Signal-handler safety
+    cwe: [CWE-364]
+    root_cause: Signal processing interacts unsafely with shared execution state
+    failure: Signal processing interacts unsafely with shared execution state
+    evidence_mode: Signal processing interacts unsafely with shared execution state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  - id: CONCUR-O-06
+    pillar: CONCUR-O
+    name: Reentrancy integrity
+    cwe: [CWE-1265]
+    root_cause: Nested execution violates assumptions about shared state
+    failure: Nested execution violates assumptions about shared state
+    evidence_mode: Nested execution violates assumptions about shared state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  - id: CONCUR-O-07
+    pillar: CONCUR-O
+    name: Atomic-memory ordering
+    cwe: [CWE-821]
+    root_cause: Incorrect ordering exposes inconsistent shared memory state
+    failure: Incorrect ordering exposes inconsistent shared memory state
+    evidence_mode: Incorrect memory ordering exposes inconsistent shared state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  - id: CONCUR-O-08
+    pillar: CONCUR-O
+    name: Native initialization integrity
+    cwe: [CWE-609, CWE-362]
+    root_cause: Concurrent execution observes or creates incompletely initialized state
+    failure: Concurrent execution observes or creates incompletely initialized state
+    evidence_mode: Concurrent execution observes or creates incompletely initialized state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-o
+
+  # ───────────── CONCUR-P : Deadlocks, recovery and regression security ─────────────
+
+  - id: CONCUR-P-01
+    pillar: CONCUR-P
+    name: Deadlock prevention
+    cwe: [CWE-833]
+    root_cause: Execution contexts wait on incompatible lock dependencies
+    failure: Execution contexts wait on incompatible lock dependencies
+    evidence_mode: Execution contexts wait on incompatible lock dependencies
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-02
+    pillar: CONCUR-P
+    name: Livelock prevention
+    cwe: [CWE-835]
+    root_cause: Repeated retries prevent useful progress
+    failure: Repeated retries prevent useful progress
+    evidence_mode: Repeated retries prevent useful progress
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-03
+    pillar: CONCUR-P
+    name: Starvation prevention
+    cwe: [CWE-410]
+    root_cause: Necessary operations cannot obtain execution resources
+    failure: Necessary operations cannot obtain execution resources
+    evidence_mode: Necessary operations cannot obtain execution resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-04
+    pillar: CONCUR-P
+    name: Lock-timeout integrity
+    cwe: [CWE-667]
+    root_cause: Timeout leaves incorrect ownership or transaction state
+    failure: Timeout leaves incorrect ownership or transaction state
+    evidence_mode: Lock timeout leaves incorrect ownership or transaction state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-05
+    pillar: CONCUR-P
+    name: Cancellation cleanup
+    cwe: [CWE-404]
+    root_cause: Interrupted operation fails to release required resources
+    failure: Interrupted operation fails to release required resources
+    evidence_mode: Interrupted operation fails to release required resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-06
+    pillar: CONCUR-P
+    name: Bounded retry policy
+    cwe: [CWE-400, CWE-770]
+    root_cause: Repeated failures consume uncontrolled resources
+    failure: Repeated failures consume uncontrolled resources
+    evidence_mode: Repeated failures consume uncontrolled resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-07
+    pillar: CONCUR-P
+    name: Failure-state security
+    cwe: [CWE-636]
+    root_cause: Synchronization or dependency failure produces inappropriate authority
+    failure: Synchronization or dependency failure produces inappropriate authority
+    evidence_mode: Synchronization or dependency failure produces inappropriate authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p
+
+  - id: CONCUR-P-08
+    pillar: CONCUR-P
+    name: Concurrency regression coverage
+    cwe: [CWE-693]
+    root_cause: Implementation changes invalidate established synchronization guarantees
+    failure: Implementation changes invalidate established synchronization guarantees
+    evidence_mode: Implementation change invalidates established synchronization guarantee
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#concur-p

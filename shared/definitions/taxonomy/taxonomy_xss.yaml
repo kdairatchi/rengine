@@ -1,0 +1,1326 @@
+# Ars0n Custom Research — XSS Taxonomy (Cross-site scripting, browser execution and rendering security)
+#
+# 128 requirements across 16 architectural pillars (XSS-A..XSS-P).
+# Same shape as taxonomy_auth / _authz / _sess / _iam — index only; actions
+# live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP ASVS 5.0 V1, OWASP XSS Prevention Cheat Sheet,
+# OWASP DOM XSS Prevention, OWASP DOM Clobbering Prevention,
+# OWASP HTML5 Security Cheat Sheet, PortSwigger XSS Academy +
+# DOM security track, MDN Content Security Policy, W3C Trusted Types,
+# React / Angular / Vue security references, MITRE CWE 5.0.
+#
+# uses_capability names existing local tools in the operator's arsenal
+# (rscan, xss-loader, jsattack, dalfox, noir, caido, rs0n-knowledge MCP).
+# Build-on-top rule: zero new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: XSS
+family_name: Cross-site scripting, browser execution and rendering security
+source_authorities:
+  - OWASP ASVS 5.0 V1
+  - OWASP XSS Prevention Cheat Sheet
+  - OWASP DOM XSS Prevention
+  - OWASP DOM Clobbering Prevention
+  - OWASP HTML5 Security Cheat Sheet
+  - PortSwigger XSS Academy
+  - PortSwigger DOM-based vulnerabilities
+  - MDN Content Security Policy
+  - W3C Trusted Types
+  - React / Angular / Vue security references
+  - MITRE CWE 5.0
+
+pillars:
+  - id: XSS-A
+    name: Sources and data provenance
+    objective: Identify where untrusted data enters a browser application and preserve its trust classification throughout processing.
+  - id: XSS-B
+    name: Reflected rendering
+    objective: Ensure data originating from the current request cannot alter the executable structure of the returned page.
+  - id: XSS-C
+    name: Stored and delayed rendering
+    objective: Prevent stored untrusted content from becoming executable when displayed to another application user or component.
+  - id: XSS-D
+    name: DOM sinks and client-side execution
+    objective: Ensure JavaScript uses safe browser APIs when processing untrusted values.
+  - id: XSS-E
+    name: HTML and attribute contexts
+    objective: Preserve the syntactic boundaries of HTML documents and element attributes.
+  - id: XSS-F
+    name: JavaScript and URL contexts
+    objective: Prevent untrusted values from altering executable JavaScript or entering unsafe navigation and resource-loading contexts.
+  - id: XSS-G
+    name: Encoding and canonicalization
+    objective: Ensure applications decode, normalize, validate and render data consistently.
+  - id: XSS-H
+    name: Sanitization integrity
+    objective: Ensure HTML sanitization preserves only the markup and capabilities explicitly allowed by application policy.
+  - id: XSS-I
+    name: Mutation and parser inconsistencies
+    objective: Ensure markup remains safe after browser parsing, serialization, reparsing and DOM transformations (mXSS).
+  - id: XSS-J
+    name: DOM clobbering and object integrity
+    objective: Ensure untrusted document elements cannot replace or interfere with security-sensitive JavaScript references.
+  - id: XSS-K
+    name: JavaScript framework rendering
+    objective: Ensure modern and legacy frontend frameworks maintain their intended rendering protections.
+  - id: XSS-L
+    name: Rich text, Markdown and document rendering
+    objective: Preserve safe interpretation when users create, import, preview and publish formatted content.
+  - id: XSS-M
+    name: SVG, media and embedded documents
+    objective: Ensure user-supplied files and embedded content cannot acquire unintended browser execution authority.
+  - id: XSS-N
+    name: Messaging and cross-origin communication
+    objective: Ensure browser messages and embedded application communications do not convey untrusted data into executable contexts.
+  - id: XSS-O
+    name: CSP, Trusted Types and browser protections
+    objective: Ensure browser-enforced security policies provide meaningful defense in depth against unsafe rendering and code execution.
+  - id: XSS-P
+    name: Asynchronous and third-party rendering
+    objective: Ensure security properties remain intact when application content is updated by asynchronous components, external integrations and shared frontend dependencies.
+
+requirements:
+
+  # ───────────── XSS-A : Sources and provenance ─────────────
+
+  - id: XSS-A-01
+    pillar: XSS-A
+    name: Query-parameter provenance
+    cwe: [CWE-79]
+    root_cause: URL query values reach an unsafe sink without context-aware protection
+    failure: URL-supplied data enters an unsafe rendering context
+    evidence_mode: Request-supplied query value appears in document markup without encoding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+    uses_capability: [jsattack, rscan, caido]
+
+  - id: XSS-A-02
+    pillar: XSS-A
+    name: URL-fragment provenance
+    cwe: [CWE-79]
+    root_cause: location.hash / search parsed into HTML sink client-side
+    failure: Client-only URL data reaches unsafe DOM processing
+    evidence_mode: location.hash value lands in innerHTML / outerHTML / insertAdjacentHTML
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+    uses_capability: [jsattack, xss-loader]
+
+  - id: XSS-A-03
+    pillar: XSS-A
+    name: Path and routing data
+    cwe: [CWE-79, CWE-116]
+    root_cause: Route params rendered without encoding
+    failure: Route values influence executable rendering
+    evidence_mode: Path segment echoed into attribute or script context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+
+  - id: XSS-A-04
+    pillar: XSS-A
+    name: Form input
+    cwe: [CWE-79]
+    root_cause: Form values re-displayed as active content
+    failure: Submitted values are interpreted as active content
+    evidence_mode: Form field echoed on validation error reaches an HTML sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+    uses_capability: [dalfox, rscan]
+
+  - id: XSS-A-05
+    pillar: XSS-A
+    name: API-response provenance
+    cwe: [CWE-79]
+    root_cause: Client assumes own-API response is trusted markup
+    failure: Client incorrectly assumes server-returned data is trusted markup
+    evidence_mode: JSON field rendered via innerHTML despite being user-generated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+    relationships: [API]
+
+  - id: XSS-A-06
+    pillar: XSS-A
+    name: Browser storage
+    cwe: [CWE-79]
+    root_cause: localStorage / sessionStorage values rendered as HTML
+    failure: Previously stored untrusted values reach unsafe rendering
+    evidence_mode: Attacker-planted storage value triggers execution on next visit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+
+  - id: XSS-A-07
+    pillar: XSS-A
+    name: Integration data
+    cwe: [CWE-79, CWE-346]
+    root_cause: Third-party feed rendered without re-sanitization
+    failure: External feeds or imported records receive inappropriate trust
+    evidence_mode: External webhook payload rendered as markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+    relationships: [INTEG]
+
+  - id: XSS-A-08
+    pillar: XSS-A
+    name: Metadata and identity attributes
+    cwe: [CWE-79]
+    root_cause: Display name, filename or label rendered as markup
+    failure: Filenames, profile attributes or labels are rendered without proper protection
+    evidence_mode: Display-name markup executes in the viewer's origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-a
+
+  # ───────────── XSS-B : Reflected rendering ─────────────
+
+  - id: XSS-B-01
+    pillar: XSS-B
+    name: Search-result reflection
+    cwe: [CWE-79]
+    root_cause: Search term echoed without encoding
+    failure: Search terms are rendered without contextual encoding
+    evidence_mode: Request-supplied query reflected as markup in the response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+    uses_capability: [dalfox, rscan]
+    maps_to_hypothesis: [reflected-xss-generic]
+
+  - id: XSS-B-02
+    pillar: XSS-B
+    name: Error-message reflection
+    cwe: [CWE-79]
+    root_cause: Error page echoes user input verbatim
+    failure: User-influenced errors produce unsafe markup
+    evidence_mode: Server-side error message contains unescaped input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-03
+    pillar: XSS-B
+    name: Form-validation reflection
+    cwe: [CWE-79]
+    root_cause: Rejected input echoed in form re-render
+    failure: Rejected input is displayed unsafely
+    evidence_mode: Rejected value rendered as HTML in next request's form response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-04
+    pillar: XSS-B
+    name: Route reflection
+    cwe: [CWE-79]
+    root_cause: Path value inserted into template unescaped
+    failure: Request-path values enter unsafe page templates
+    evidence_mode: Path segment appears unescaped on an error or redirect page
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-05
+    pillar: XSS-B
+    name: Header-derived rendering
+    cwe: [CWE-79]
+    root_cause: Referer / Host / User-Agent rendered in page
+    failure: Untrusted request metadata is interpreted as active content
+    evidence_mode: Request header value appears in an admin or debug page
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-06
+    pillar: XSS-B
+    name: Redirect-page rendering
+    cwe: [CWE-79]
+    root_cause: Interstitial page renders callback params unescaped
+    failure: Navigation parameters enter unsafe interstitial pages
+    evidence_mode: Redirect target echoed as markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-07
+    pillar: XSS-B
+    name: Authentication-page reflection
+    cwe: [CWE-79]
+    root_cause: Login-flow messages echo unescaped input
+    failure: Login-related messages contain unneutralized input
+    evidence_mode: Login error page echoes username as markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  - id: XSS-B-08
+    pillar: XSS-B
+    name: Response-format consistency
+    cwe: [CWE-79, CWE-116]
+    root_cause: HTML / XML / JSON responses apply different escaping policies
+    failure: Different response representations apply inconsistent protection
+    evidence_mode: Same field renders safely in one format, unsafely in another
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-b
+
+  # ───────────── XSS-C : Stored and delayed rendering ─────────────
+
+  - id: XSS-C-01
+    pillar: XSS-C
+    name: Profile and account content
+    cwe: [CWE-79]
+    root_cause: Profile field rendered as markup
+    failure: Persistent identity attributes are rendered unsafely
+    evidence_mode: Owned profile field triggers execution for another viewer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+    maps_to_hypothesis: [stored-xss-profile]
+
+  - id: XSS-C-02
+    pillar: XSS-C
+    name: User-generated content
+    cwe: [CWE-79]
+    root_cause: Comment / post / message rendered with unsafe sink
+    failure: Comments, posts or messages become active content
+    evidence_mode: Payload posted by A executes in B's session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+    uses_capability: [xss-loader, dalfox]
+
+  - id: XSS-C-03
+    pillar: XSS-C
+    name: Document and project metadata
+    cwe: [CWE-79]
+    root_cause: Stored labels rendered differently in listing vs detail view
+    failure: Stored labels or document fields alter later rendering
+    evidence_mode: Title reflected as markup in one of several views
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+
+  - id: XSS-C-04
+    pillar: XSS-C
+    name: Administrative rendering
+    cwe: [CWE-79]
+    root_cause: Admin dashboard trusts user-supplied data
+    failure: Management interfaces interpret stored untrusted values as code
+    evidence_mode: Attacker-controlled data executes in admin session
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+    maps_to_hypothesis: [stored-xss-admin]
+
+  - id: XSS-C-05
+    pillar: XSS-C
+    name: Notification rendering
+    cwe: [CWE-79]
+    root_cause: Notification template substitutes untrusted content without encoding
+    failure: Stored data becomes executable in a notification interface
+    evidence_mode: Push / in-app notification renders attacker markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+
+  - id: XSS-C-06
+    pillar: XSS-C
+    name: Support and operational records
+    cwe: [CWE-79]
+    root_cause: Support ticket content rendered unsafely in staff view
+    failure: Ticket or activity data enters unsafe internal views
+    evidence_mode: Ticket body executes in staff / helpdesk UI
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+
+  - id: XSS-C-07
+    pillar: XSS-C
+    name: Import and synchronization
+    cwe: [CWE-79]
+    root_cause: Imported CSV / JSON values rendered as HTML
+    failure: Imported content retains an unsafe rendering representation
+    evidence_mode: Imported record executes on first display
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+
+  - id: XSS-C-08
+    pillar: XSS-C
+    name: Historical and alternate views
+    cwe: [CWE-79]
+    root_cause: Audit / history / mobile view applies different escaping policy
+    failure: Previously stored content receives inconsistent protection across views
+    evidence_mode: Audit log executes stored payload that main view redacts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-c
+
+  # ───────────── XSS-D : DOM sinks ─────────────
+
+  - id: XSS-D-01
+    pillar: XSS-D
+    name: HTML insertion
+    cwe: [CWE-79]
+    root_cause: Untrusted strings reach innerHTML / outerHTML / insertAdjacentHTML
+    failure: Untrusted strings are passed to HTML-parsing APIs
+    evidence_mode: Source-to-sink trace with executed payload in a controlled fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+    uses_capability: [jsattack, noir]
+    maps_to_hypothesis: [dom-xss-innerhtml]
+
+  - id: XSS-D-02
+    pillar: XSS-D
+    name: Element replacement
+    cwe: [CWE-79]
+    root_cause: outerHTML assigned from user data
+    failure: Unsafe markup replaces existing document elements
+    evidence_mode: outerHTML sink reached with controllable source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  - id: XSS-D-03
+    pillar: XSS-D
+    name: Document writing
+    cwe: [CWE-79]
+    root_cause: document.write / writeln called with untrusted data
+    failure: Untrusted data becomes part of dynamically parsed documents
+    evidence_mode: document.write sink reached with payload
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  - id: XSS-D-04
+    pillar: XSS-D
+    name: Fragment creation
+    cwe: [CWE-79]
+    root_cause: Range.createContextualFragment / DOMParser output appended to live DOM
+    failure: Untrusted input is converted into active DOM structures
+    evidence_mode: Parsed fragment appended with attacker payload intact
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  - id: XSS-D-05
+    pillar: XSS-D
+    name: Dynamic code evaluation
+    cwe: [CWE-95, CWE-79]
+    root_cause: eval / Function / setTimeout(string) accepts untrusted code
+    failure: Data is interpreted as JavaScript instructions
+    evidence_mode: Evaluated source contains attacker-controlled input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+    uses_capability: [jsattack, noir]
+
+  - id: XSS-D-06
+    pillar: XSS-D
+    name: String-based callbacks
+    cwe: [CWE-95]
+    root_cause: Callback APIs that accept strings (setInterval, scheduler.postTask) receive untrusted values
+    failure: Untrusted strings enter APIs that interpret code
+    evidence_mode: String-form callback executes attacker code
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  - id: XSS-D-07
+    pillar: XSS-D
+    name: Dynamic script configuration
+    cwe: [CWE-79, CWE-829]
+    root_cause: script.src / import() accepts attacker-controlled URL
+    failure: Untrusted values influence script-resource selection
+    evidence_mode: Loaded script URL contains attacker-controlled component
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  - id: XSS-D-08
+    pillar: XSS-D
+    name: DOM attribute assignment
+    cwe: [CWE-83, CWE-79]
+    root_cause: setAttribute on security-sensitive attributes without allowlist
+    failure: Security-sensitive attributes receive inadequately constrained values
+    evidence_mode: setAttribute('onerror', ...) or href='javascript:' accepted with user data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-d
+
+  # ───────────── XSS-E : HTML and attribute contexts ─────────────
+
+  - id: XSS-E-01
+    pillar: XSS-E
+    name: HTML text encoding
+    cwe: [CWE-79, CWE-80]
+    root_cause: Text context lacks entity encoding
+    failure: Untrusted text becomes document markup
+    evidence_mode: <, >, & characters not entity-encoded on a text sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-02
+    pillar: XSS-E
+    name: Quoted attribute encoding
+    cwe: [CWE-79, CWE-83]
+    root_cause: Attribute context lacks quote encoding
+    failure: Attribute value alters the surrounding HTML structure
+    evidence_mode: Quote character in input breaks attribute boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-03
+    pillar: XSS-E
+    name: Unquoted attribute handling
+    cwe: [CWE-79, CWE-83]
+    root_cause: Attribute written unquoted; whitespace ends attribute
+    failure: Input influences attribute boundaries
+    evidence_mode: Whitespace in input introduces a new attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-04
+    pillar: XSS-E
+    name: Attribute-name restrictions
+    cwe: [CWE-79]
+    root_cause: Attribute name derived from untrusted input
+    failure: Untrusted data controls security-sensitive attribute names
+    evidence_mode: Attribute name under attacker control becomes an event handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-05
+    pillar: XSS-E
+    name: Event-handler separation
+    cwe: [CWE-83]
+    root_cause: Data placed into onclick / onerror / onload context
+    failure: Data is placed into executable event-handler context
+    evidence_mode: Input ends up inside an event-handler attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-06
+    pillar: XSS-E
+    name: HTML comment handling
+    cwe: [CWE-79, CWE-116]
+    root_cause: Data in HTML comment can close the comment
+    failure: Unsafe data changes intended document-comment structure
+    evidence_mode: --> sequence in input terminates comment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-07
+    pillar: XSS-E
+    name: Raw-text element handling
+    cwe: [CWE-79]
+    root_cause: Encoding applied for HTML text inside <script> or <style>
+    failure: Encoding is inappropriate for the element's parser context
+    evidence_mode: HTML entity in script context does not neutralize payload
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  - id: XSS-E-08
+    pillar: XSS-E
+    name: Nested-context protection
+    cwe: [CWE-116, CWE-79]
+    root_cause: Protection for one context reused in another
+    failure: Encoding suitable for one context is incorrectly reused in another
+    evidence_mode: "HTML-encoded value embedded in javascript: URL still executes"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-e
+
+  # ───────────── XSS-F : JavaScript and URL contexts ─────────────
+
+  - id: XSS-F-01
+    pillar: XSS-F
+    name: JavaScript string serialization
+    cwe: [CWE-79, CWE-116]
+    root_cause: String-interpolation into inline <script>
+    failure: Untrusted values alter surrounding script syntax
+    evidence_mode: Quote or </script> in value breaks script context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  - id: XSS-F-02
+    pillar: XSS-F
+    name: Inline JSON embedding
+    cwe: [CWE-79, CWE-116]
+    root_cause: JSON serialized into HTML without </ escaping
+    failure: Serialized data fails to preserve the enclosing document context
+    evidence_mode: </script> in JSON string closes script element
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  - id: XSS-F-03
+    pillar: XSS-F
+    name: Dynamic expressions
+    cwe: [CWE-95]
+    root_cause: User data evaluated as expression
+    failure: User-controlled data is interpreted as executable expressions
+    evidence_mode: Template or evaluator produces execution with attacker value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+    maps_to_hypothesis: [csti-client-template]
+
+  - id: XSS-F-04
+    pillar: XSS-F
+    name: JavaScript template integrity
+    cwe: [CWE-95, CWE-79]
+    root_cause: Server builds script source from untrusted parts
+    failure: Application constructs executable templates from untrusted values
+    evidence_mode: Generated script contains attacker string that becomes code
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  - id: XSS-F-05
+    pillar: XSS-F
+    name: Navigation URL policy
+    cwe: [CWE-601, CWE-79]
+    root_cause: href / location set from untrusted URL without scheme allowlist
+    failure: Untrusted destinations violate permitted URL policy
+    evidence_mode: "javascript: scheme in user URL executes on click"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+    maps_to_hypothesis: [javascript-scheme-url]
+
+  - id: XSS-F-06
+    pillar: XSS-F
+    name: Resource URL policy
+    cwe: [CWE-829, CWE-79]
+    root_cause: Script / stylesheet src loaded from attacker-controlled origin
+    failure: Script-capable resources originate from untrusted locations
+    evidence_mode: Loaded resource executes from attacker origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  - id: XSS-F-07
+    pillar: XSS-F
+    name: Base URL integrity
+    cwe: [CWE-79, CWE-346]
+    root_cause: Untrusted content can inject <base href>
+    failure: Untrusted document state changes relative resource resolution
+    evidence_mode: Injected base element redirects relative script to attacker host
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  - id: XSS-F-08
+    pillar: XSS-F
+    name: URL interpretation consistency
+    cwe: [CWE-436, CWE-180]
+    root_cause: Parser and browser disagree on URL destination
+    failure: Validation and browser interpretation disagree on destination or scheme
+    evidence_mode: Parser sees https, browser follows javascript
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-f
+
+  # ───────────── XSS-G : Encoding and canonicalization ─────────────
+
+  - id: XSS-G-01
+    pillar: XSS-G
+    name: Canonicalization order
+    cwe: [CWE-180]
+    root_cause: Validation runs before canonicalization
+    failure: Validation occurs before required canonicalization
+    evidence_mode: Payload survives validation and canonicalizes to an unsafe form
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-02
+    pillar: XSS-G
+    name: Double-decoding controls
+    cwe: [CWE-174]
+    root_cause: Two decoders applied sequentially
+    failure: Data is decoded more than intended
+    evidence_mode: "%2522 -> %22 -> quote survives into attribute context"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-03
+    pillar: XSS-G
+    name: Character-set consistency
+    cwe: [CWE-436, CWE-172]
+    root_cause: Server-declared charset differs from meta / document charset
+    failure: Components interpret the same bytes using different encodings
+    evidence_mode: UTF-7 or alt-charset payload executes due to disagreement
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-04
+    pillar: XSS-G
+    name: Unicode normalization
+    cwe: [CWE-176, CWE-436]
+    root_cause: Validation disagrees with final normalization
+    failure: Security-sensitive processing disagrees about equivalent representations
+    evidence_mode: NFKC collapse produces unsafe character after validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-05
+    pillar: XSS-G
+    name: HTML entity handling
+    cwe: [CWE-116, CWE-79]
+    root_cause: Entity decoding runs after sanitization
+    failure: Entity processing changes data after protection is applied
+    evidence_mode: "entity-encoded script tag decoded post-sanitize into real tag"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-06
+    pillar: XSS-G
+    name: URL encoding consistency
+    cwe: [CWE-180, CWE-436]
+    root_cause: URL encoded in validation, decoded by browser
+    failure: URL processing produces a different representation than validation expected
+    evidence_mode: Percent-encoded quote decodes into attribute break
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-07
+    pillar: XSS-G
+    name: Serialization boundaries
+    cwe: [CWE-116]
+    root_cause: Serializer strips existing protections
+    failure: Deserialization or string conversion removes required protections
+    evidence_mode: JSON-encoded value loses escaping after re-serialization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  - id: XSS-G-08
+    pillar: XSS-G
+    name: Final-context encoding
+    cwe: [CWE-116, CWE-79]
+    root_cause: Encoded for intermediate representation, not final sink
+    failure: Protection is applied to an intermediate representation rather than its actual destination
+    evidence_mode: URL-encoded value lands in HTML and executes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-g
+
+  # ───────────── XSS-H : Sanitization integrity ─────────────
+
+  - id: XSS-H-01
+    pillar: XSS-H
+    name: Allowed-element policy
+    cwe: [CWE-79]
+    root_cause: Sanitizer allows elements outside intended policy
+    failure: Sanitizer permits elements outside the intended content policy
+    evidence_mode: Sanitized output retains <object> / <iframe> / <form> contrary to policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+    uses_capability: [noir]
+
+  - id: XSS-H-02
+    pillar: XSS-H
+    name: Allowed-attribute policy
+    cwe: [CWE-83, CWE-79]
+    root_cause: Sanitizer permits onX / style / srcdoc attributes
+    failure: Security-sensitive attributes survive sanitization
+    evidence_mode: Sanitized output retains an event-handler attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  - id: XSS-H-03
+    pillar: XSS-H
+    name: URL policy enforcement
+    cwe: [CWE-79, CWE-601]
+    root_cause: Sanitizer accepts javascript / data / vbscript URLs
+    failure: Sanitized markup contains disallowed resource or navigation URLs
+    evidence_mode: "javascript: href survives sanitization"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  - id: XSS-H-04
+    pillar: XSS-H
+    name: Namespace restrictions
+    cwe: [CWE-79]
+    root_cause: Sanitizer does not restrict SVG / MathML
+    failure: HTML, SVG or other namespace handling violates content policy
+    evidence_mode: SVG <use xlink:href=data:> survives sanitization
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  - id: XSS-H-05
+    pillar: XSS-H
+    name: Sanitizer configuration integrity
+    cwe: [CWE-79]
+    root_cause: Overly permissive sanitizer config
+    failure: Application uses an overly permissive or inappropriate configuration
+    evidence_mode: ALLOW_UNKNOWN_PROTOCOLS / ADD_TAGS misconfiguration present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  - id: XSS-H-06
+    pillar: XSS-H
+    name: Post-sanitization modification
+    cwe: [CWE-79]
+    root_cause: Code manipulates sanitized DOM after sanitize
+    failure: Later processing invalidates the sanitized representation
+    evidence_mode: Downstream DOM transform re-introduces unsafe attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  - id: XSS-H-07
+    pillar: XSS-H
+    name: Sanitizer dependency security
+    cwe: [CWE-1104, CWE-79]
+    root_cause: Unpatched / EOL sanitizer in use
+    failure: Vulnerable or unsupported sanitizer version affects protection
+    evidence_mode: Known-vulnerable sanitizer version active in bundle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+    relationships: [SUPPLY]
+
+  - id: XSS-H-08
+    pillar: XSS-H
+    name: Sanitization consistency
+    cwe: [CWE-79, CWE-436]
+    root_cause: Server and client enforce different sanitization policies
+    failure: Different application components enforce incompatible markup policies
+    evidence_mode: Content safe in one component executes in another
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-h
+
+  # ───────────── XSS-I : Mutation and parser inconsistencies ─────────────
+
+  - id: XSS-I-01
+    pillar: XSS-I
+    name: Parse-serialize consistency
+    cwe: [CWE-79, CWE-436]
+    root_cause: Serializer emits markup the parser re-interprets unsafely
+    failure: Serialization changes the security properties of parsed markup
+    evidence_mode: Sanitized-and-serialized value reparses as executable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+    maps_to_hypothesis: [mxss-serialization]
+
+  - id: XSS-I-02
+    pillar: XSS-I
+    name: Browser reparsing
+    cwe: [CWE-79]
+    root_cause: Browser reparses previously sanitized content differently
+    failure: Reparsed content differs from the representation previously assessed
+    evidence_mode: DOMPurify-cleaned value executes after reparse via innerHTML
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  - id: XSS-I-03
+    pillar: XSS-I
+    name: Namespace transitions
+    cwe: [CWE-436, CWE-79]
+    root_cause: Element reinterpreted when moved between HTML / SVG / MathML
+    failure: Markup changes interpretation between document namespaces
+    evidence_mode: <svg>-embedded element executes after HTML-context move
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  - id: XSS-I-04
+    pillar: XSS-I
+    name: Malformed-markup normalization
+    cwe: [CWE-79, CWE-436]
+    root_cause: Parser error recovery rebuilds attacker intent
+    failure: Parser error recovery changes the intended content structure
+    evidence_mode: Unclosed tags rebuilt into executable DOM
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  - id: XSS-I-05
+    pillar: XSS-I
+    name: Sanitizer-browser consistency
+    cwe: [CWE-79]
+    root_cause: Sanitizer parser model differs from browser parser model
+    failure: Sanitizer and browser construct different relevant DOM structures
+    evidence_mode: Tag or attribute survives sanitize AND executes in browser
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+    maps_to_hypothesis: [mxss-sanitizer-divergence]
+
+  - id: XSS-I-06
+    pillar: XSS-I
+    name: Inert-to-active document transition
+    cwe: [CWE-79]
+    root_cause: Content moved from template / detached document to live DOM
+    failure: Previously inactive content receives executable interpretation
+    evidence_mode: Template content executes when adopted into document
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  - id: XSS-I-07
+    pillar: XSS-I
+    name: Cross-browser consistency
+    cwe: [CWE-79]
+    root_cause: Browser-specific parser quirks change interpretation
+    failure: Browser-specific interpretation changes the security behavior of content
+    evidence_mode: Payload executes in one engine but not another
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  - id: XSS-I-08
+    pillar: XSS-I
+    name: Parser regression management
+    cwe: [CWE-79, CWE-1104]
+    root_cause: Dependency or parser update changes security semantics
+    failure: Security guarantees change after parser or dependency updates
+    evidence_mode: Previously safe fixture becomes unsafe after update
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-i
+
+  # ───────────── XSS-J : DOM clobbering ─────────────
+
+  - id: XSS-J-01
+    pillar: XSS-J
+    name: Global reference integrity
+    cwe: [CWE-79]
+    root_cause: Window / document named-element lookup trusted for sensitive refs
+    failure: Named document elements interfere with expected global references
+    evidence_mode: Named element overrides expected window property
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-02
+    pillar: XSS-J
+    name: Document property integrity
+    cwe: [CWE-79]
+    root_cause: document.body / head properties mutated by named elements
+    failure: Untrusted DOM state affects security-sensitive document properties
+    evidence_mode: Named-element clobber changes a document property used in code
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-03
+    pillar: XSS-J
+    name: Identifier isolation
+    cwe: [CWE-79]
+    root_cause: User-chosen element id collides with trusted ids
+    failure: User-generated element IDs conflict with trusted application elements
+    evidence_mode: Attacker-defined id masks a trusted element reference
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-04
+    pillar: XSS-J
+    name: Named-element restrictions
+    cwe: [CWE-79]
+    root_cause: name= and id= attributes not filtered
+    failure: Untrusted element names influence application object resolution
+    evidence_mode: Attacker-set name resolves window.APP_CONFIG
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+    maps_to_hypothesis: [dom-clobbering]
+
+  - id: XSS-J-05
+    pillar: XSS-J
+    name: Configuration-object integrity
+    cwe: [CWE-346, CWE-79]
+    root_cause: App reads configuration from a lookup that DOM can shadow
+    failure: DOM-derived objects are mistaken for trusted configuration
+    evidence_mode: Clobbered config property changes application behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-06
+    pillar: XSS-J
+    name: Element type validation
+    cwe: [CWE-843]
+    root_cause: Code casts unexpected DOM object to expected type
+    failure: Application accepts an unexpected DOM object type
+    evidence_mode: Code assumes string but receives HTMLElement with toString override
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-07
+    pillar: XSS-J
+    name: Initialization integrity
+    cwe: [CWE-79]
+    root_cause: Code initializes from DOM state at an untrusted moment
+    failure: Untrusted document content affects application initialization assumptions
+    evidence_mode: Pre-script injected elements influence app start state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+
+  - id: XSS-J-08
+    pillar: XSS-J
+    name: Prototype and object isolation
+    cwe: [CWE-1321, CWE-79]
+    root_cause: Prototype pollution gadget feeds a rendering sink
+    failure: Unsafe object construction allows inherited properties to influence rendering
+    evidence_mode: Polluted Object.prototype property reaches an HTML sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-j
+    maps_to_hypothesis: [prototype-pollution-xss]
+
+  # ───────────── XSS-K : JavaScript framework rendering ─────────────
+
+  - id: XSS-K-01
+    pillar: XSS-K
+    name: React raw HTML rendering
+    cwe: [CWE-79]
+    root_cause: dangerouslySetInnerHTML with user-controlled value
+    failure: Untrusted HTML reaches a raw-markup rendering interface
+    evidence_mode: dSIH call site with controllable source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+    uses_capability: [noir, jsattack]
+
+  - id: XSS-K-02
+    pillar: XSS-K
+    name: Vue raw HTML rendering
+    cwe: [CWE-79]
+    root_cause: v-html bound to user-controlled value
+    failure: Content bypasses ordinary text interpolation protections
+    evidence_mode: v-html binding reaches controllable source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  - id: XSS-K-03
+    pillar: XSS-K
+    name: Angular trusted-value handling
+    cwe: [CWE-79]
+    root_cause: bypassSecurityTrustHtml / Script / Url on user input
+    failure: Untrusted data is incorrectly marked safe for a rendering context
+    evidence_mode: bypassSecurityTrust* applied to user-reachable value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  - id: XSS-K-04
+    pillar: XSS-K
+    name: Legacy AngularJS templates
+    cwe: [CWE-95, CWE-79]
+    root_cause: $sanitize / sce bypass or sandbox escape
+    failure: Untrusted data is interpreted as template source
+    evidence_mode: AngularJS sandbox bypass payload executes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+    maps_to_hypothesis: [angularjs-sandbox-escape]
+
+  - id: XSS-K-05
+    pillar: XSS-K
+    name: Svelte raw HTML rendering
+    cwe: [CWE-79]
+    root_cause: "{@html} directive with user value"
+    failure: Untrusted values enter explicitly unescaped rendering
+    evidence_mode: "{@html} binding reached by attacker-controlled source"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  - id: XSS-K-06
+    pillar: XSS-K
+    name: Server-side rendering
+    cwe: [CWE-79, CWE-116]
+    root_cause: SSR template lacks context-aware escaping
+    failure: Server-generated markup lacks appropriate contextual protection
+    evidence_mode: SSR output contains unescaped user input
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  - id: XSS-K-07
+    pillar: XSS-K
+    name: Client hydration
+    cwe: [CWE-79, CWE-436]
+    root_cause: Hydration trusts SSR markup it should re-validate
+    failure: Client-side interpretation disagrees with the security assumptions of server rendering
+    evidence_mode: Hydration preserves attacker-supplied active markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  - id: XSS-K-08
+    pillar: XSS-K
+    name: Component abstraction integrity
+    cwe: [CWE-79]
+    root_cause: Wrapper component defeats framework escaping
+    failure: Custom wrappers or plugins defeat framework rendering protections
+    evidence_mode: Reusable component renders user HTML as markup across callers
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-k
+
+  # ───────────── XSS-L : Rich text, Markdown, documents ─────────────
+
+  - id: XSS-L-01
+    pillar: XSS-L
+    name: Markdown conversion
+    cwe: [CWE-79]
+    root_cause: Markdown-to-HTML converter emits unsafe elements
+    failure: Converted document output violates the intended markup policy
+    evidence_mode: Markdown payload produces executable HTML after convert
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+    maps_to_hypothesis: [markdown-xss]
+
+  - id: XSS-L-02
+    pillar: XSS-L
+    name: Raw HTML restrictions
+    cwe: [CWE-79]
+    root_cause: Markdown allows raw HTML passthrough
+    failure: Document format permits active content outside the allowed policy
+    evidence_mode: Raw HTML embedded in Markdown passes through unsanitized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-03
+    pillar: XSS-L
+    name: Rich-text editor output
+    cwe: [CWE-79]
+    root_cause: Editor output trusted without server-side sanitization
+    failure: Editor-produced HTML is incorrectly considered trusted
+    evidence_mode: Editor-authored markup saved unsanitized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-04
+    pillar: XSS-L
+    name: Link processing
+    cwe: [CWE-79, CWE-601]
+    root_cause: Rich-text link allows javascript / data URLs
+    failure: Rich-text links violate navigation or resource policies
+    evidence_mode: "javascript: href stored and rendered as a clickable link"
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-05
+    pillar: XSS-L
+    name: Plugin-generated markup
+    cwe: [CWE-79]
+    root_cause: Editor plugin emits markup outside sanitize scope
+    failure: Extension output bypasses the document renderer's protections
+    evidence_mode: Plugin-specific element renders executable content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-06
+    pillar: XSS-L
+    name: Preview and publish consistency
+    cwe: [CWE-79]
+    root_cause: Preview and published view run different sanitizers
+    failure: Preview, saved document and published views enforce unequal policies
+    evidence_mode: Payload neutered in preview but executes on publish (or vice versa)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-07
+    pillar: XSS-L
+    name: Import and export conversion
+    cwe: [CWE-79, CWE-436]
+    root_cause: Format round-trip reintroduces unsafe elements
+    failure: Content conversion introduces unsafe executable interpretation
+    evidence_mode: Converted import file executes when displayed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  - id: XSS-L-08
+    pillar: XSS-L
+    name: Collaborative rendering
+    cwe: [CWE-79]
+    root_cause: Realtime edits applied without sanitization
+    failure: Remote edits or synchronized content receive incorrect trust
+    evidence_mode: CRDT-synced edit introduces executable markup for other collaborators
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-l
+
+  # ───────────── XSS-M : SVG, media and embedded documents ─────────────
+
+  - id: XSS-M-01
+    pillar: XSS-M
+    name: SVG active-content policy
+    cwe: [CWE-79]
+    root_cause: SVG served inline with <script> or event handlers
+    failure: SVG content receives capabilities outside its intended image policy
+    evidence_mode: Uploaded SVG executes in the application's origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+    maps_to_hypothesis: [svg-xss]
+
+  - id: XSS-M-02
+    pillar: XSS-M
+    name: Inline SVG rendering
+    cwe: [CWE-79]
+    root_cause: User SVG inlined into application DOM
+    failure: Untrusted SVG markup enters the host application's document
+    evidence_mode: Inlined SVG with event handler executes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  - id: XSS-M-03
+    pillar: XSS-M
+    name: Uploaded HTML documents
+    cwe: [CWE-79, CWE-434]
+    root_cause: Upload of .html / .htm served inline from app origin
+    failure: User-controlled documents execute within an inappropriate origin
+    evidence_mode: Uploaded HTML executes under the application origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  - id: XSS-M-04
+    pillar: XSS-M
+    name: MIME interpretation
+    cwe: [CWE-430, CWE-79]
+    root_cause: Content-Type omitted; browser sniffs to HTML
+    failure: Response content type does not preserve intended document interpretation
+    evidence_mode: Non-HTML upload executes after MIME sniff
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  - id: XSS-M-05
+    pillar: XSS-M
+    name: Content-disposition policy
+    cwe: [CWE-79]
+    root_cause: User docs served inline rather than as attachment
+    failure: Untrusted documents are displayed inline contrary to policy
+    evidence_mode: Content-Disposition absent / inline for untrusted content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+    note: Contextual; depends on documented inline vs attachment policy.
+
+  - id: XSS-M-06
+    pillar: XSS-M
+    name: Embedded document isolation
+    cwe: [CWE-829, CWE-79]
+    root_cause: iframe / object loads untrusted doc in sensitive context
+    failure: Frames or embeds receive excessive authority
+    evidence_mode: Iframe lacks sandbox and loads untrusted content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  - id: XSS-M-07
+    pillar: XSS-M
+    name: Media conversion
+    cwe: [CWE-79, CWE-434]
+    root_cause: Thumbnail / preview generator emits unsafe output
+    failure: Generated previews contain unsafe active content
+    evidence_mode: Server-generated preview contains executable fragment
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  - id: XSS-M-08
+    pillar: XSS-M
+    name: Content-origin isolation
+    cwe: [CWE-79, CWE-863]
+    root_cause: User content served from same origin as protected UI
+    failure: User-controlled files share a security origin with protected application resources
+    evidence_mode: Payload hosted on user-upload path executes against app origin
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-m
+
+  # ───────────── XSS-N : Messaging and cross-origin ─────────────
+
+  - id: XSS-N-01
+    pillar: XSS-N
+    name: Message origin validation
+    cwe: [CWE-346]
+    root_cause: postMessage receiver accepts any origin
+    failure: Receiver accepts messages outside the trusted origin policy
+    evidence_mode: Message from attacker origin processed by handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  - id: XSS-N-02
+    pillar: XSS-N
+    name: Message sender association
+    cwe: [CWE-346]
+    root_cause: Receiver does not validate message source window
+    failure: Receiver accepts messages from an unintended browsing context
+    evidence_mode: Sibling frame triggers protected handler
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  - id: XSS-N-03
+    pillar: XSS-N
+    name: Message schema validation
+    cwe: [CWE-20, CWE-79]
+    root_cause: Malformed message influences branch of handler with sink
+    failure: Malformed message structures influence unsafe processing
+    evidence_mode: Crafted message object reaches an HTML sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  - id: XSS-N-04
+    pillar: XSS-N
+    name: Message-to-DOM handling
+    cwe: [CWE-79]
+    root_cause: Handler assigns message data to innerHTML
+    failure: Message data is interpreted as executable markup
+    evidence_mode: Sent message executes as markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+    maps_to_hypothesis: [postmessage-xss]
+
+  - id: XSS-N-05
+    pillar: XSS-N
+    name: Message-to-code handling
+    cwe: [CWE-95, CWE-79]
+    root_cause: Handler evaluates message data
+    failure: Message data enters a code-evaluation mechanism
+    evidence_mode: Sent message executes via eval / Function
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  - id: XSS-N-06
+    pillar: XSS-N
+    name: Target-origin restrictions
+    cwe: [CWE-200, CWE-346]
+    root_cause: postMessage sender uses '*' for sensitive payload
+    failure: Sensitive messages are delivered outside their intended origin
+    evidence_mode: Credential-bearing message captured by sibling frame
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  - id: XSS-N-07
+    pillar: XSS-N
+    name: Message action authorization
+    cwe: [CWE-862, CWE-863]
+    root_cause: Message-driven actions lack authorization check
+    failure: Message requests trigger actions without applicable authorization
+    evidence_mode: Message performs mutation without session verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+    relationships: [AUTHZ]
+
+  - id: XSS-N-08
+    pillar: XSS-N
+    name: Embedded application trust
+    cwe: [CWE-829, CWE-346]
+    root_cause: Widget iframe granted excessive postMessage authority
+    failure: Widget or frame integration grants inappropriate browser authority
+    evidence_mode: Embedded widget message can mutate host application state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-n
+
+  # ───────────── XSS-O : CSP and Trusted Types ─────────────
+
+  - id: XSS-O-01
+    pillar: XSS-O
+    name: Script execution policy
+    cwe: [CWE-693]
+    root_cause: CSP allows unsafe-inline or unsafe-eval
+    failure: CSP permits script execution outside the intended security policy
+    evidence_mode: Inline script executes against stated policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+    uses_capability: [caido]
+
+  - id: XSS-O-02
+    pillar: XSS-O
+    name: Nonce integrity
+    cwe: [CWE-693]
+    root_cause: Nonce reused across requests or predictable
+    failure: Script authorization nonces do not provide their intended per-response guarantee
+    evidence_mode: Captured nonce reused for attacker script
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-03
+    pillar: XSS-O
+    name: Hash policy integrity
+    cwe: [CWE-693]
+    root_cause: Script-src hash list includes unintended content
+    failure: Script hash policy incorrectly authorizes unintended content
+    evidence_mode: Attacker payload hash coincides with an allowed hash
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-04
+    pillar: XSS-O
+    name: Dynamic script trust
+    cwe: [CWE-829]
+    root_cause: strict-dynamic transitively trusts injected scripts
+    failure: Script-loading behavior exceeds the intended trust configuration
+    evidence_mode: Injected trusted script loads attacker script via strict-dynamic
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-05
+    pillar: XSS-O
+    name: Base URI restrictions
+    cwe: [CWE-693]
+    root_cause: base-uri not set; attacker can inject <base>
+    failure: Document base configuration permits inappropriate resource resolution
+    evidence_mode: Injected base redirects relative script loads
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-06
+    pillar: XSS-O
+    name: Trusted Types enforcement
+    cwe: [CWE-693]
+    root_cause: require-trusted-types-for absent on an app that opts in otherwise
+    failure: Required browser enforcement is absent or incomplete
+    evidence_mode: TT violation permitted that documented policy required
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-07
+    pillar: XSS-O
+    name: Trusted Types policy quality
+    cwe: [CWE-79]
+    root_cause: Trusted-type policy returns unsanitized HTML
+    failure: A trusted-value policy returns unsafe content without appropriate protection
+    evidence_mode: Policy accepts attacker payload as TrustedHTML
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  - id: XSS-O-08
+    pillar: XSS-O
+    name: Security-policy consistency
+    cwe: [CWE-693]
+    root_cause: Different routes serve different CSPs
+    failure: Different document routes or environments enforce incompatible browser protections
+    evidence_mode: Payload neutered on /app succeeds on /legacy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-o
+
+  # ───────────── XSS-P : Asynchronous and third-party ─────────────
+
+  - id: XSS-P-01
+    pillar: XSS-P
+    name: Asynchronous API rendering
+    cwe: [CWE-79]
+    root_cause: fetch result rendered via innerHTML
+    failure: Dynamically retrieved data enters unsafe markup processing
+    evidence_mode: XHR / fetch response data rendered as markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-02
+    pillar: XSS-P
+    name: Live-event rendering
+    cwe: [CWE-79]
+    root_cause: WebSocket / SSE messages rendered as HTML
+    failure: WebSocket or SSE messages receive unsafe interpretation
+    evidence_mode: WS push message triggers execution in listener
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-03
+    pillar: XSS-P
+    name: Deferred component rendering
+    cwe: [CWE-79]
+    root_cause: Lazy-loaded component uses different rendering path
+    failure: Content rendered later bypasses the normal protection path
+    evidence_mode: Lazy component executes payload the main view neutralizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-04
+    pillar: XSS-P
+    name: Shared component consistency
+    cwe: [CWE-79]
+    root_cause: Shared component renders trusted and untrusted alike
+    failure: Reusable frontend component renders different trust classes identically
+    evidence_mode: Component used with untrusted data produces executable markup
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-05
+    pillar: XSS-P
+    name: Third-party script trust
+    cwe: [CWE-829]
+    root_cause: Analytics / tag scripts receive excessive authority
+    failure: External executable resources are granted excessive application authority
+    evidence_mode: Third-party script can read protected app state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+    relationships: [SUPPLY]
+
+  - id: XSS-P-06
+    pillar: XSS-P
+    name: Micro-frontend isolation
+    cwe: [CWE-829, CWE-863]
+    root_cause: Shared module federation violates trust separation
+    failure: Independently deployed components cross their intended trust boundaries
+    evidence_mode: MFE-A mutates host-A DOM or data outside policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-07
+    pillar: XSS-P
+    name: Dependency integrity
+    cwe: [CWE-1104, CWE-829]
+    root_cause: Compromised npm / CDN dependency executes
+    failure: Compromised or vulnerable frontend dependencies undermine rendering safety
+    evidence_mode: Known-vulnerable version active, or CDN integrity missing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+
+  - id: XSS-P-08
+    pillar: XSS-P
+    name: Offline and cached rendering
+    cwe: [CWE-79]
+    root_cause: Service-worker / IndexedDB cache renders stale untrusted content
+    failure: Persisted client-side content bypasses current rendering policy
+    evidence_mode: Cached stored-payload executes after sanitizer update
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#xss-p
+    relationships: [CACHE]
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [XSS-A, API]
+  - [XSS-B, HTTP]
+  - [XSS-C, AUTHZ]
+  - [XSS-C, DATA]
+  - [XSS-C, INTEG]
+  - [XSS-D, CLIENT]
+  - [XSS-D, INJECT]
+  - [XSS-E, PARSER]
+  - [XSS-F, IAM]
+  - [XSS-F, HTTP]
+  - [XSS-G, PARSER]
+  - [XSS-H, CVE]
+  - [XSS-I, SUPPLY]
+  - [XSS-J, INJECT]
+  - [XSS-K, SUPPLY]
+  - [XSS-L, FILE]
+  - [XSS-M, FILE]
+  - [XSS-M, CLIENT]
+  - [XSS-N, IAM]
+  - [XSS-N, AUTHZ]
+  - [XSS-O, CONFIG]
+  - [XSS-O, SESS]
+  - [XSS-P, CACHE]
+  - [XSS-P, INTEG]

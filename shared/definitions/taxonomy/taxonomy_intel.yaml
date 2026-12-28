@@ -1,0 +1,1269 @@
+# Ars0n Custom Research — INTEL Taxonomy (security intelligence
+# collection, validation, correlation, detection engineering,
+# telemetry, threat hunting, intelligence sharing and decision
+# automation).
+#
+# 128 requirements across 16 architectural pillars (INTEL-A..INTEL-P).
+# Same shape as the preceding twenty-seven volumes. Boundary:
+#   CVE owns known-vulnerability intelligence + patch analysis
+#   RECON owns target + attack-surface discovery
+#   LOG / observability lives under API-M / HTTP-P / CONFIG-G
+#   INTEL owns how security intelligence is COLLECTED, VALIDATED,
+#         CORRELATED, TRUSTED, SHARED and CONVERTED into detection
+# An intelligence match is not a vulnerability finding — INTEL
+# weaknesses demonstrate unauthorized access to intelligence, false
+# detections, decision integrity failures or incident-response
+# evidence loss.
+#
+# Sources: MITRE ATT&CK, OASIS STIX 2.1 / TAXII 2.1, NIST CSF 2.0,
+# NIST SP 800-53 Rev 5, NIST SP 800-61 Rev 3, FIRST TLP 2.0,
+# SigmaHQ, MITRE CAR, MITRE Atomic Red Team, MITRE CWE 5.0
+# (CWE-20/200/269/284/345/346/359/444/489/532/639/693/697/754/755/
+# 778/829/841/862/863).
+#
+# uses_capability names the operator's existing arsenal — Semgrep,
+# caido, nuclei, reaStudio, kcaido. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: INTEL
+family_name: Security intelligence and detection engineering — collection + source assurance, validation + confidence, attribution, TTP mapping, indicator lifecycle, correlation, detection rule integrity + coverage, telemetry source integrity, threat hunting, intelligence sharing, platform isolation, automated response decisions, retention + historical integrity, operational quality and governance
+source_authorities:
+  - MITRE ATT&CK
+  - OASIS STIX 2.1 / TAXII 2.1
+  - NIST CSF 2.0
+  - NIST SP 800-53 Rev 5
+  - NIST SP 800-61 Rev 3
+  - FIRST Traffic Light Protocol 2.0
+  - SigmaHQ
+  - MITRE CAR
+  - MITRE Atomic Red Team
+  - MITRE CWE 5.0
+
+pillars:
+  - id: INTEL-A
+    name: Intelligence collection and source assurance
+    objective: Verify source authenticity, provenance, collection authorization and reliability.
+  - id: INTEL-B
+    name: Intelligence validation and confidence
+    objective: Verify indicator validity, confidence calculation, corroboration and expiration.
+  - id: INTEL-C
+    name: Threat actor and attribution integrity
+    objective: Require evidence for attribution; preserve uncertainty; audit actor profile updates.
+  - id: INTEL-D
+    name: TTP mapping and behavioral intelligence
+    objective: Map ATT&CK techniques accurately; verify behavior-to-detection mapping and coverage.
+  - id: INTEL-E
+    name: Indicator lifecycle and enrichment
+    objective: Normalize + enrich + relate indicators without silently overwriting verified intelligence.
+  - id: INTEL-F
+    name: Threat intelligence correlation
+    objective: Correlate entities + campaigns + infrastructure + time safely without false merges.
+  - id: INTEL-G
+    name: Detection rule integrity
+    objective: Protect detection rules from unauthorized modification; version + audit; require testing.
+  - id: INTEL-H
+    name: Detection coverage and effectiveness
+    objective: Measure coverage with real simulations, not spreadsheets; track precision + recall.
+  - id: INTEL-I
+    name: Telemetry source integrity
+    objective: Authenticate telemetry producers; preserve provenance, timestamps + schema integrity.
+  - id: INTEL-J
+    name: Threat hunting methodology
+    objective: Drive hunts by hypothesis + evidence; separate no-detection from evidence-of-absence.
+  - id: INTEL-K
+    name: Intelligence sharing and distribution
+    objective: Enforce recipient authorization, classification, TLP + redaction with full audit.
+  - id: INTEL-L
+    name: Intelligence platform access and isolation
+    objective: Isolate tenants + investigations; enforce feed + export + API authorization.
+  - id: INTEL-M
+    name: Automated intelligence and response decisions
+    objective: Enforce confidence thresholds + human approval + rollback for automated actions.
+  - id: INTEL-N
+    name: Intelligence retention and historical integrity
+    objective: Preserve historical evidence + version history; detect record modification.
+  - id: INTEL-O
+    name: Intelligence quality and operational reliability
+    objective: Monitor freshness + availability + pipeline health; prevent stale from reading current.
+  - id: INTEL-P
+    name: Intelligence governance and continuous improvement
+    objective: Assign ownership + quality standards + review cycles; close feedback loops.
+
+requirements:
+  # ─────────── INTEL-A — Collection + source assurance ───────────
+  - id: INTEL-A-01
+    pillar: INTEL-A
+    name: Intelligence source authenticity
+    cwe: [CWE-345]
+    root_cause: Intelligence source not authenticated
+    failure: Intelligence source not authenticated
+    evidence_mode: Source authenticity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+    maps_to_hypothesis: [untrusted-intel-feed]
+
+  - id: INTEL-A-02
+    pillar: INTEL-A
+    name: Source provenance preservation
+    cwe: [CWE-345]
+    root_cause: Source provenance not preserved
+    failure: Source provenance not preserved
+    evidence_mode: Provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-03
+    pillar: INTEL-A
+    name: Collection authorization
+    cwe: [CWE-862]
+    root_cause: Collection authorization not enforced
+    failure: Collection authorization not enforced
+    evidence_mode: Collection authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-04
+    pillar: INTEL-A
+    name: Source reliability assessment
+    cwe: [CWE-693]
+    root_cause: Source reliability not assessed
+    failure: Source reliability not assessed
+    evidence_mode: Source reliability assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-05
+    pillar: INTEL-A
+    name: Collection completeness
+    cwe: [CWE-754]
+    root_cause: Collection completeness unverified
+    failure: Collection completeness unverified
+    evidence_mode: Collection completeness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-06
+    pillar: INTEL-A
+    name: Collection timestamp integrity
+    cwe: [CWE-345]
+    root_cause: Collection timestamp integrity missing
+    failure: Collection timestamp integrity missing
+    evidence_mode: Collection timestamp integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-07
+    pillar: INTEL-A
+    name: Collection deduplication
+    cwe: [CWE-697]
+    root_cause: Duplicate intelligence records retained
+    failure: Duplicate intelligence records retained
+    evidence_mode: Collection deduplication enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  - id: INTEL-A-08
+    pillar: INTEL-A
+    name: Source availability monitoring
+    cwe: [CWE-778]
+    root_cause: Source availability not monitored
+    failure: Source availability not monitored
+    evidence_mode: Source availability monitored
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-a
+
+  # ─────────── INTEL-B — Validation + confidence ───────────
+  - id: INTEL-B-01
+    pillar: INTEL-B
+    name: Indicator validity verification
+    cwe: [CWE-345]
+    root_cause: Indicator validity not verified
+    failure: Indicator validity not verified
+    evidence_mode: Indicator validity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-02
+    pillar: INTEL-B
+    name: Confidence score integrity
+    cwe: [CWE-345]
+    root_cause: Confidence score integrity missing
+    failure: Confidence score integrity missing
+    evidence_mode: Confidence score integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-03
+    pillar: INTEL-B
+    name: Evidence-backed attribution
+    cwe: [CWE-345]
+    root_cause: Attribution without evidence
+    failure: Attribution without evidence
+    evidence_mode: Attribution backed by evidence
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-04
+    pillar: INTEL-B
+    name: False-positive classification
+    cwe: [CWE-697]
+    root_cause: False-positive classification missing
+    failure: False-positive classification missing
+    evidence_mode: False-positive classification recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-05
+    pillar: INTEL-B
+    name: Indicator expiration
+    cwe: [CWE-404]
+    root_cause: Indicator expiration not enforced
+    failure: Indicator expiration not enforced
+    evidence_mode: Indicator expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+    maps_to_hypothesis: [stale-indicator-alert]
+
+  - id: INTEL-B-06
+    pillar: INTEL-B
+    name: Independent source corroboration
+    cwe: [CWE-345]
+    root_cause: Independent corroboration missing
+    failure: Independent corroboration missing
+    evidence_mode: Independent corroboration verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-07
+    pillar: INTEL-B
+    name: Confidence downgrade handling
+    cwe: [CWE-755]
+    root_cause: Confidence downgrade not handled
+    failure: Confidence downgrade not handled
+    evidence_mode: Confidence downgrade handled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  - id: INTEL-B-08
+    pillar: INTEL-B
+    name: Validation history preservation
+    cwe: [CWE-778]
+    root_cause: Validation history not preserved
+    failure: Validation history not preserved
+    evidence_mode: Validation history preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-b
+
+  # ─────────── INTEL-C — Attribution ───────────
+  - id: INTEL-C-01
+    pillar: INTEL-C
+    name: Attribution evidence requirements
+    cwe: [CWE-345]
+    root_cause: Attribution lacks evidence requirements
+    failure: Attribution lacks evidence requirements
+    evidence_mode: Attribution evidence requirements enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-02
+    pillar: INTEL-C
+    name: Actor identity confidence
+    cwe: [CWE-345]
+    root_cause: Actor identity confidence inflated
+    failure: Actor identity confidence inflated
+    evidence_mode: Actor identity confidence measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-03
+    pillar: INTEL-C
+    name: Campaign relationship validation
+    cwe: [CWE-697]
+    root_cause: Campaign relationships not validated
+    failure: Campaign relationships not validated
+    evidence_mode: Campaign relationship validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-04
+    pillar: INTEL-C
+    name: Infrastructure attribution integrity
+    cwe: [CWE-345]
+    root_cause: Infrastructure attribution integrity missing
+    failure: Infrastructure attribution integrity missing
+    evidence_mode: Infrastructure attribution integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-05
+    pillar: INTEL-C
+    name: TTP association validation
+    cwe: [CWE-345]
+    root_cause: TTP associations unvalidated
+    failure: TTP associations unvalidated
+    evidence_mode: TTP associations validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-06
+    pillar: INTEL-C
+    name: Attribution uncertainty preservation
+    cwe: [CWE-693]
+    root_cause: Attribution uncertainty collapsed to certainty
+    failure: Attribution uncertainty collapsed to certainty
+    evidence_mode: Attribution uncertainty preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-07
+    pillar: INTEL-C
+    name: Actor profile update integrity
+    cwe: [CWE-345]
+    root_cause: Actor profile updates tamperable
+    failure: Actor profile updates tamperable
+    evidence_mode: Actor profile update integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  - id: INTEL-C-08
+    pillar: INTEL-C
+    name: Attribution auditability
+    cwe: [CWE-778]
+    root_cause: Attribution not auditable
+    failure: Attribution not auditable
+    evidence_mode: Attribution auditable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-c
+
+  # ─────────── INTEL-D — TTP mapping ───────────
+  - id: INTEL-D-01
+    pillar: INTEL-D
+    name: ATT&CK technique mapping accuracy
+    cwe: [CWE-697]
+    root_cause: ATT&CK technique mapping inaccurate
+    failure: ATT&CK technique mapping inaccurate
+    evidence_mode: Technique mapping accuracy verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-02
+    pillar: INTEL-D
+    name: Sub-technique classification
+    cwe: [CWE-697]
+    root_cause: Sub-technique classification wrong
+    failure: Sub-technique classification wrong
+    evidence_mode: Sub-technique classification verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-03
+    pillar: INTEL-D
+    name: Tactic relationship integrity
+    cwe: [CWE-345]
+    root_cause: Tactic relationship integrity missing
+    failure: Tactic relationship integrity missing
+    evidence_mode: Tactic relationship integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-04
+    pillar: INTEL-D
+    name: Behavioral evidence preservation
+    cwe: [CWE-778]
+    root_cause: Behavioral evidence lost
+    failure: Behavioral evidence lost
+    evidence_mode: Behavioral evidence preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-05
+    pillar: INTEL-D
+    name: TTP version consistency
+    cwe: [CWE-1104]
+    root_cause: TTP versions inconsistent
+    failure: TTP versions inconsistent
+    evidence_mode: TTP version consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-06
+    pillar: INTEL-D
+    name: Technique applicability validation
+    cwe: [CWE-20]
+    root_cause: Technique applicability not validated
+    failure: Technique applicability not validated
+    evidence_mode: Technique applicability validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  - id: INTEL-D-07
+    pillar: INTEL-D
+    name: Behavior-to-detection mapping
+    cwe: [CWE-697]
+    root_cause: Behaviors lack mapped detections
+    failure: Behaviors lack mapped detections
+    evidence_mode: Behavior-to-detection mapping verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+    maps_to_hypothesis: [paper-coverage-no-detection]
+
+  - id: INTEL-D-08
+    pillar: INTEL-D
+    name: Technique coverage measurement
+    cwe: [CWE-693]
+    root_cause: Technique coverage not measured
+    failure: Technique coverage not measured
+    evidence_mode: Technique coverage measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-d
+
+  # ─────────── INTEL-E — Indicator lifecycle ───────────
+  - id: INTEL-E-01
+    pillar: INTEL-E
+    name: Indicator creation integrity
+    cwe: [CWE-345]
+    root_cause: Indicator creation integrity missing
+    failure: Indicator creation integrity missing
+    evidence_mode: Indicator creation integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-02
+    pillar: INTEL-E
+    name: Indicator normalization
+    cwe: [CWE-20]
+    root_cause: Indicator normalization inconsistent
+    failure: Indicator normalization inconsistent
+    evidence_mode: Indicator normalization verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-03
+    pillar: INTEL-E
+    name: Indicator enrichment provenance
+    cwe: [CWE-345]
+    root_cause: Enrichment provenance not preserved
+    failure: Enrichment provenance not preserved
+    evidence_mode: Enrichment provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-04
+    pillar: INTEL-E
+    name: Indicator relationship integrity
+    cwe: [CWE-345]
+    root_cause: Indicator relationship integrity missing
+    failure: Indicator relationship integrity missing
+    evidence_mode: Indicator relationship integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-05
+    pillar: INTEL-E
+    name: Expiration and revocation
+    cwe: [CWE-404]
+    root_cause: Indicator expiration / revocation missing
+    failure: Indicator expiration / revocation missing
+    evidence_mode: Expiration + revocation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-06
+    pillar: INTEL-E
+    name: Indicator version history
+    cwe: [CWE-778]
+    root_cause: Indicator version history not kept
+    failure: Indicator version history not kept
+    evidence_mode: Indicator version history preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-07
+    pillar: INTEL-E
+    name: Enrichment source validation
+    cwe: [CWE-345]
+    root_cause: Enrichment source unvalidated
+    failure: Enrichment source unvalidated
+    evidence_mode: Enrichment source validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  - id: INTEL-E-08
+    pillar: INTEL-E
+    name: Indicator lifecycle auditability
+    cwe: [CWE-778]
+    root_cause: Indicator lifecycle not auditable
+    failure: Indicator lifecycle not auditable
+    evidence_mode: Indicator lifecycle audit trail present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-e
+
+  # ─────────── INTEL-F — Correlation ───────────
+  - id: INTEL-F-01
+    pillar: INTEL-F
+    name: Cross-source correlation integrity
+    cwe: [CWE-345]
+    root_cause: Cross-source correlation integrity missing
+    failure: Cross-source correlation integrity missing
+    evidence_mode: Cross-source correlation integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-02
+    pillar: INTEL-F
+    name: Entity relationship validation
+    cwe: [CWE-20]
+    root_cause: Entity relationships not validated
+    failure: Entity relationships not validated
+    evidence_mode: Entity relationship validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-03
+    pillar: INTEL-F
+    name: Campaign correlation accuracy
+    cwe: [CWE-697]
+    root_cause: Campaign correlation inaccurate
+    failure: Campaign correlation inaccurate
+    evidence_mode: Campaign correlation accuracy verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-04
+    pillar: INTEL-F
+    name: Temporal correlation
+    cwe: [CWE-345]
+    root_cause: Temporal correlation incorrect
+    failure: Temporal correlation incorrect
+    evidence_mode: Temporal correlation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-05
+    pillar: INTEL-F
+    name: Infrastructure relationship validation
+    cwe: [CWE-20]
+    root_cause: Infrastructure relationships not validated
+    failure: Infrastructure relationships not validated
+    evidence_mode: Infrastructure relationship validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-06
+    pillar: INTEL-F
+    name: Duplicate intelligence resolution
+    cwe: [CWE-697]
+    root_cause: Duplicate intelligence not resolved
+    failure: Duplicate intelligence not resolved
+    evidence_mode: Duplicate intelligence resolution enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-07
+    pillar: INTEL-F
+    name: Conflicting intelligence handling
+    cwe: [CWE-755]
+    root_cause: Conflicting intelligence not handled
+    failure: Conflicting intelligence not handled
+    evidence_mode: Conflicting intelligence handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  - id: INTEL-F-08
+    pillar: INTEL-F
+    name: Correlation provenance
+    cwe: [CWE-345]
+    root_cause: Correlation provenance missing
+    failure: Correlation provenance missing
+    evidence_mode: Correlation provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-f
+
+  # ─────────── INTEL-G — Detection rule integrity ───────────
+  - id: INTEL-G-01
+    pillar: INTEL-G
+    name: Detection rule provenance
+    cwe: [CWE-345]
+    root_cause: Detection rule provenance missing
+    failure: Detection rule provenance missing
+    evidence_mode: Detection rule provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-02
+    pillar: INTEL-G
+    name: Rule authorization
+    cwe: [CWE-862]
+    root_cause: Detection rule modification unauthorized
+    failure: Detection rule modification unauthorized
+    evidence_mode: Rule authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+    maps_to_hypothesis: [unauthorized-rule-modification]
+
+  - id: INTEL-G-03
+    pillar: INTEL-G
+    name: Rule modification integrity
+    cwe: [CWE-345]
+    root_cause: Rule modification integrity missing
+    failure: Rule modification integrity missing
+    evidence_mode: Rule modification integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-04
+    pillar: INTEL-G
+    name: Rule execution consistency
+    cwe: [CWE-697]
+    root_cause: Rule execution inconsistent
+    failure: Rule execution inconsistent
+    evidence_mode: Rule execution consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-05
+    pillar: INTEL-G
+    name: Rule version control
+    cwe: [CWE-1104]
+    root_cause: Rule version control absent
+    failure: Rule version control absent
+    evidence_mode: Rule version control enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-06
+    pillar: INTEL-G
+    name: Rule testing requirements
+    cwe: [CWE-693]
+    root_cause: Rule testing requirements missing
+    failure: Rule testing requirements missing
+    evidence_mode: Rule testing requirements enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-07
+    pillar: INTEL-G
+    name: Rule retirement
+    cwe: [CWE-404]
+    root_cause: Rule retirement handled unsafely
+    failure: Rule retirement handled unsafely
+    evidence_mode: Rule retirement handled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  - id: INTEL-G-08
+    pillar: INTEL-G
+    name: Rule auditability
+    cwe: [CWE-778]
+    root_cause: Rule auditability missing
+    failure: Rule auditability missing
+    evidence_mode: Rule auditability enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-g
+
+  # ─────────── INTEL-H — Coverage + effectiveness ───────────
+  - id: INTEL-H-01
+    pillar: INTEL-H
+    name: Detection coverage measurement
+    cwe: [CWE-693]
+    root_cause: Detection coverage not measured
+    failure: Detection coverage not measured
+    evidence_mode: Detection coverage measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-02
+    pillar: INTEL-H
+    name: Detection gap identification
+    cwe: [CWE-693]
+    root_cause: Detection gaps not identified
+    failure: Detection gaps not identified
+    evidence_mode: Detection gaps identified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-03
+    pillar: INTEL-H
+    name: Detection precision
+    cwe: [CWE-697]
+    root_cause: Detection precision degraded
+    failure: Detection precision degraded
+    evidence_mode: Detection precision measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-04
+    pillar: INTEL-H
+    name: Detection recall
+    cwe: [CWE-697]
+    root_cause: Detection recall degraded
+    failure: Detection recall degraded
+    evidence_mode: Detection recall measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-05
+    pillar: INTEL-H
+    name: False-positive measurement
+    cwe: [CWE-697]
+    root_cause: False-positive rate not measured
+    failure: False-positive rate not measured
+    evidence_mode: False-positive rate measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-06
+    pillar: INTEL-H
+    name: False-negative assessment
+    cwe: [CWE-697]
+    root_cause: False-negative assessment missing
+    failure: False-negative assessment missing
+    evidence_mode: False-negative assessment conducted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-07
+    pillar: INTEL-H
+    name: Detection regression testing
+    cwe: [CWE-1104]
+    root_cause: Detection regression testing absent
+    failure: Detection regression testing absent
+    evidence_mode: Detection regression testing enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  - id: INTEL-H-08
+    pillar: INTEL-H
+    name: Coverage evidence preservation
+    cwe: [CWE-778]
+    root_cause: Coverage evidence not preserved
+    failure: Coverage evidence not preserved
+    evidence_mode: Coverage evidence preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-h
+
+  # ─────────── INTEL-I — Telemetry source integrity ───────────
+  - id: INTEL-I-01
+    pillar: INTEL-I
+    name: Telemetry source authentication
+    cwe: [CWE-346]
+    root_cause: Telemetry source not authenticated
+    failure: Telemetry source not authenticated
+    evidence_mode: Telemetry source authentication enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+    maps_to_hypothesis: [spoofed-telemetry]
+
+  - id: INTEL-I-02
+    pillar: INTEL-I
+    name: Event provenance
+    cwe: [CWE-345]
+    root_cause: Event provenance not preserved
+    failure: Event provenance not preserved
+    evidence_mode: Event provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-03
+    pillar: INTEL-I
+    name: Timestamp integrity
+    cwe: [CWE-345]
+    root_cause: Timestamp integrity missing
+    failure: Timestamp integrity missing
+    evidence_mode: Timestamp integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-04
+    pillar: INTEL-I
+    name: Event sequence consistency
+    cwe: [CWE-444]
+    root_cause: Event sequence inconsistent
+    failure: Event sequence inconsistent
+    evidence_mode: Event sequence consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-05
+    pillar: INTEL-I
+    name: Telemetry schema validation
+    cwe: [CWE-20]
+    root_cause: Telemetry schema not validated
+    failure: Telemetry schema not validated
+    evidence_mode: Telemetry schema validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-06
+    pillar: INTEL-I
+    name: Source identity preservation
+    cwe: [CWE-345]
+    root_cause: Source identity not preserved
+    failure: Source identity not preserved
+    evidence_mode: Source identity preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-07
+    pillar: INTEL-I
+    name: Telemetry tampering detection
+    cwe: [CWE-345]
+    root_cause: Telemetry tampering not detected
+    failure: Telemetry tampering not detected
+    evidence_mode: Telemetry tampering detection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  - id: INTEL-I-08
+    pillar: INTEL-I
+    name: Collection failure visibility
+    cwe: [CWE-778]
+    root_cause: Collection failures invisible
+    failure: Collection failures invisible
+    evidence_mode: Collection failure visibility enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-i
+
+  # ─────────── INTEL-J — Threat hunting ───────────
+  - id: INTEL-J-01
+    pillar: INTEL-J
+    name: Hypothesis-driven hunting
+    cwe: [CWE-693]
+    root_cause: Hunts lack hypotheses
+    failure: Hunts lack hypotheses
+    evidence_mode: Hypothesis-driven hunting enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-02
+    pillar: INTEL-J
+    name: Evidence-based investigation
+    cwe: [CWE-693]
+    root_cause: Investigation lacks evidence basis
+    failure: Investigation lacks evidence basis
+    evidence_mode: Evidence-based investigation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-03
+    pillar: INTEL-J
+    name: Hunting scope enforcement
+    cwe: [CWE-862]
+    root_cause: Hunting scope not enforced
+    failure: Hunting scope not enforced
+    evidence_mode: Hunting scope enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-04
+    pillar: INTEL-J
+    name: Data-source suitability
+    cwe: [CWE-20]
+    root_cause: Data source unsuitable for hunt
+    failure: Data source unsuitable for hunt
+    evidence_mode: Data-source suitability verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-05
+    pillar: INTEL-J
+    name: Query correctness
+    cwe: [CWE-697]
+    root_cause: Hunt query incorrect
+    failure: Hunt query incorrect
+    evidence_mode: Query correctness verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-06
+    pillar: INTEL-J
+    name: Investigation reproducibility
+    cwe: [CWE-693]
+    root_cause: Investigation not reproducible
+    failure: Investigation not reproducible
+    evidence_mode: Investigation reproducibility verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  - id: INTEL-J-07
+    pillar: INTEL-J
+    name: Negative-result interpretation
+    cwe: [CWE-754]
+    root_cause: Negative result misinterpreted as proof
+    failure: Negative result misinterpreted as proof
+    evidence_mode: Negative-result interpretation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+    maps_to_hypothesis: [missing-telemetry-false-clean]
+
+  - id: INTEL-J-08
+    pillar: INTEL-J
+    name: Hunting outcome documentation
+    cwe: [CWE-778]
+    root_cause: Hunt outcomes undocumented
+    failure: Hunt outcomes undocumented
+    evidence_mode: Hunt outcome documentation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-j
+
+  # ─────────── INTEL-K — Sharing + distribution ───────────
+  - id: INTEL-K-01
+    pillar: INTEL-K
+    name: Recipient authorization
+    cwe: [CWE-862]
+    root_cause: Recipient authorization not enforced
+    failure: Recipient authorization not enforced
+    evidence_mode: Recipient authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-02
+    pillar: INTEL-K
+    name: Sharing classification
+    cwe: [CWE-693]
+    root_cause: Sharing classification missing
+    failure: Sharing classification missing
+    evidence_mode: Sharing classification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-03
+    pillar: INTEL-K
+    name: TLP enforcement
+    cwe: [CWE-359]
+    root_cause: TLP not enforced
+    failure: TLP not enforced
+    evidence_mode: TLP enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-04
+    pillar: INTEL-K
+    name: Distribution destination validation
+    cwe: [CWE-20]
+    root_cause: Distribution destination not validated
+    failure: Distribution destination not validated
+    evidence_mode: Distribution destination validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-05
+    pillar: INTEL-K
+    name: Sensitive intelligence redaction
+    cwe: [CWE-359]
+    root_cause: Sensitive intelligence not redacted
+    failure: Sensitive intelligence not redacted
+    evidence_mode: Sensitive intelligence redacted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-06
+    pillar: INTEL-K
+    name: Recipient identity verification
+    cwe: [CWE-287]
+    root_cause: Recipient identity not verified
+    failure: Recipient identity not verified
+    evidence_mode: Recipient identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-07
+    pillar: INTEL-K
+    name: Distribution expiration
+    cwe: [CWE-404]
+    root_cause: Distribution does not expire
+    failure: Distribution does not expire
+    evidence_mode: Distribution expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  - id: INTEL-K-08
+    pillar: INTEL-K
+    name: Sharing auditability
+    cwe: [CWE-778]
+    root_cause: Sharing not auditable
+    failure: Sharing not auditable
+    evidence_mode: Sharing auditable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-k
+
+  # ─────────── INTEL-L — Platform access + isolation ───────────
+  - id: INTEL-L-01
+    pillar: INTEL-L
+    name: Intelligence tenant isolation
+    cwe: [CWE-284]
+    root_cause: Tenant isolation missing
+    failure: Tenant isolation missing
+    evidence_mode: Tenant isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+    maps_to_hypothesis: [cross-tenant-intel-leak]
+
+  - id: INTEL-L-02
+    pillar: INTEL-L
+    name: Feed access restrictions
+    cwe: [CWE-862]
+    root_cause: Feed access unrestricted
+    failure: Feed access unrestricted
+    evidence_mode: Feed access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-03
+    pillar: INTEL-L
+    name: Investigation ownership enforcement
+    cwe: [CWE-639]
+    root_cause: Investigation ownership not enforced
+    failure: Investigation ownership not enforced
+    evidence_mode: Investigation ownership enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-04
+    pillar: INTEL-L
+    name: Search-result authorization
+    cwe: [CWE-863]
+    root_cause: Search results leak across tenants
+    failure: Search results leak across tenants
+    evidence_mode: Search-result authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-05
+    pillar: INTEL-L
+    name: Intelligence export authorization
+    cwe: [CWE-862]
+    root_cause: Intelligence export unauthorized
+    failure: Intelligence export unauthorized
+    evidence_mode: Intelligence export authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-06
+    pillar: INTEL-L
+    name: API access consistency
+    cwe: [CWE-863]
+    root_cause: API and UI authorization inconsistent
+    failure: API and UI authorization inconsistent
+    evidence_mode: API + UI authorization consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-07
+    pillar: INTEL-L
+    name: Administrative privilege separation
+    cwe: [CWE-269]
+    root_cause: Admin privilege separation missing
+    failure: Admin privilege separation missing
+    evidence_mode: Admin privilege separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  - id: INTEL-L-08
+    pillar: INTEL-L
+    name: Cross-organization isolation
+    cwe: [CWE-284]
+    root_cause: Cross-organization isolation missing
+    failure: Cross-organization isolation missing
+    evidence_mode: Cross-organization isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-l
+
+  # ─────────── INTEL-M — Automated decisions ───────────
+  - id: INTEL-M-01
+    pillar: INTEL-M
+    name: Automated action authorization
+    cwe: [CWE-862]
+    root_cause: Automated action authorization missing
+    failure: Automated action authorization missing
+    evidence_mode: Automated action authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-02
+    pillar: INTEL-M
+    name: Confidence threshold enforcement
+    cwe: [CWE-693]
+    root_cause: Confidence thresholds not enforced
+    failure: Confidence thresholds not enforced
+    evidence_mode: Confidence thresholds enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+    maps_to_hypothesis: [low-confidence-autoblock]
+
+  - id: INTEL-M-03
+    pillar: INTEL-M
+    name: Human approval requirements
+    cwe: [CWE-693]
+    root_cause: Human approval bypassed
+    failure: Human approval bypassed
+    evidence_mode: Human approval enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-04
+    pillar: INTEL-M
+    name: Automated response scope
+    cwe: [CWE-693]
+    root_cause: Automated response scope too broad
+    failure: Automated response scope too broad
+    evidence_mode: Automated response scope restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-05
+    pillar: INTEL-M
+    name: Action rollback capability
+    cwe: [CWE-755]
+    root_cause: Automated action cannot roll back
+    failure: Automated action cannot roll back
+    evidence_mode: Rollback capability verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-06
+    pillar: INTEL-M
+    name: Decision provenance
+    cwe: [CWE-345]
+    root_cause: Automated decision provenance missing
+    failure: Automated decision provenance missing
+    evidence_mode: Decision provenance preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-07
+    pillar: INTEL-M
+    name: Failure and exception handling
+    cwe: [CWE-755]
+    root_cause: Automated-response failure handled unsafely
+    failure: Automated-response failure handled unsafely
+    evidence_mode: Failure + exception handling verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  - id: INTEL-M-08
+    pillar: INTEL-M
+    name: Response decision auditability
+    cwe: [CWE-778]
+    root_cause: Response decisions not auditable
+    failure: Response decisions not auditable
+    evidence_mode: Response decisions auditable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-m
+
+  # ─────────── INTEL-N — Retention + historical integrity ───────────
+  - id: INTEL-N-01
+    pillar: INTEL-N
+    name: Intelligence retention enforcement
+    cwe: [CWE-693]
+    root_cause: Retention policy not enforced
+    failure: Retention policy not enforced
+    evidence_mode: Retention policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-02
+    pillar: INTEL-N
+    name: Historical evidence integrity
+    cwe: [CWE-345]
+    root_cause: Historical evidence integrity missing
+    failure: Historical evidence integrity missing
+    evidence_mode: Historical evidence integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-03
+    pillar: INTEL-N
+    name: Record modification detection
+    cwe: [CWE-778]
+    root_cause: Record modification not detected
+    failure: Record modification not detected
+    evidence_mode: Record modification detection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-04
+    pillar: INTEL-N
+    name: Deletion authorization
+    cwe: [CWE-862]
+    root_cause: Deletion authorization missing
+    failure: Deletion authorization missing
+    evidence_mode: Deletion authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-05
+    pillar: INTEL-N
+    name: Historical version preservation
+    cwe: [CWE-778]
+    root_cause: Historical versions not preserved
+    failure: Historical versions not preserved
+    evidence_mode: Historical versions preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-06
+    pillar: INTEL-N
+    name: Audit retention
+    cwe: [CWE-778]
+    root_cause: Audit records not retained
+    failure: Audit records not retained
+    evidence_mode: Audit retention enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-07
+    pillar: INTEL-N
+    name: Evidence-chain integrity
+    cwe: [CWE-345]
+    root_cause: Evidence-chain integrity broken
+    failure: Evidence-chain integrity broken
+    evidence_mode: Evidence-chain integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  - id: INTEL-N-08
+    pillar: INTEL-N
+    name: Retention expiration
+    cwe: [CWE-404]
+    root_cause: Retention expiration not enforced
+    failure: Retention expiration not enforced
+    evidence_mode: Retention expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-n
+
+  # ─────────── INTEL-O — Quality + ops reliability ───────────
+  - id: INTEL-O-01
+    pillar: INTEL-O
+    name: Intelligence freshness measurement
+    cwe: [CWE-778]
+    root_cause: Intelligence freshness not measured
+    failure: Intelligence freshness not measured
+    evidence_mode: Intelligence freshness measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-02
+    pillar: INTEL-O
+    name: Feed availability monitoring
+    cwe: [CWE-778]
+    root_cause: Feed availability not monitored
+    failure: Feed availability not monitored
+    evidence_mode: Feed availability monitored
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-03
+    pillar: INTEL-O
+    name: Processing failure visibility
+    cwe: [CWE-754]
+    root_cause: Processing failures invisible
+    failure: Processing failures invisible
+    evidence_mode: Processing failure visibility enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-04
+    pillar: INTEL-O
+    name: Enrichment reliability
+    cwe: [CWE-693]
+    root_cause: Enrichment reliability not measured
+    failure: Enrichment reliability not measured
+    evidence_mode: Enrichment reliability measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-05
+    pillar: INTEL-O
+    name: Pipeline backlog monitoring
+    cwe: [CWE-778]
+    root_cause: Pipeline backlog not monitored
+    failure: Pipeline backlog not monitored
+    evidence_mode: Pipeline backlog monitored
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-06
+    pillar: INTEL-O
+    name: Data-quality measurement
+    cwe: [CWE-697]
+    root_cause: Data quality not measured
+    failure: Data quality not measured
+    evidence_mode: Data quality measured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  - id: INTEL-O-07
+    pillar: INTEL-O
+    name: Service degradation handling
+    cwe: [CWE-754]
+    root_cause: Service degradation unhandled
+    failure: Service degradation unhandled
+    evidence_mode: Service degradation handled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+    maps_to_hypothesis: [stale-feed-false-current]
+
+  - id: INTEL-O-08
+    pillar: INTEL-O
+    name: Intelligence recovery verification
+    cwe: [CWE-693]
+    root_cause: Intelligence recovery unverified
+    failure: Intelligence recovery unverified
+    evidence_mode: Intelligence recovery verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-o
+
+  # ─────────── INTEL-P — Governance + improvement ───────────
+  - id: INTEL-P-01
+    pillar: INTEL-P
+    name: Intelligence ownership
+    cwe: [CWE-693]
+    root_cause: Intelligence ownership undefined
+    failure: Intelligence ownership undefined
+    evidence_mode: Intelligence ownership defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-02
+    pillar: INTEL-P
+    name: Intelligence quality standards
+    cwe: [CWE-693]
+    root_cause: Intelligence quality standards undefined
+    failure: Intelligence quality standards undefined
+    evidence_mode: Intelligence quality standards defined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-03
+    pillar: INTEL-P
+    name: Intelligence review cycles
+    cwe: [CWE-1104]
+    root_cause: Intelligence review cycles missing
+    failure: Intelligence review cycles missing
+    evidence_mode: Intelligence review cycles scheduled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-04
+    pillar: INTEL-P
+    name: Detection improvement tracking
+    cwe: [CWE-778]
+    root_cause: Detection improvements not tracked
+    failure: Detection improvements not tracked
+    evidence_mode: Detection improvement tracking enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-05
+    pillar: INTEL-P
+    name: Analyst feedback integrity
+    cwe: [CWE-345]
+    root_cause: Analyst feedback integrity missing
+    failure: Analyst feedback integrity missing
+    evidence_mode: Analyst feedback integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-06
+    pillar: INTEL-P
+    name: Outcome measurement
+    cwe: [CWE-693]
+    root_cause: Outcome measurement missing
+    failure: Outcome measurement missing
+    evidence_mode: Outcome measurement enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-07
+    pillar: INTEL-P
+    name: Intelligence policy enforcement
+    cwe: [CWE-693]
+    root_cause: Intelligence policy not enforced
+    failure: Intelligence policy not enforced
+    evidence_mode: Intelligence policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p
+
+  - id: INTEL-P-08
+    pillar: INTEL-P
+    name: Continuous improvement verification
+    cwe: [CWE-693]
+    root_cause: Continuous improvement unverified
+    failure: Continuous improvement unverified
+    evidence_mode: Continuous improvement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#intel-p

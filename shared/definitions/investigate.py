@@ -66,11 +66,15 @@ class PlanKind(StrEnum):
     REPLAY = "replay"
     # a named check on an in-scope host the agent reasoned toward
     CHECK = "check"
+    # a named capability wrapper re-run against the finding's binary blob
+    # (ticket 19b) — e.g. rea_audit_release_exposure on the same sha256
+    CAPABILITY_RERUN = "capability_rerun"
 
 
 PLAN_LABELS: dict[str, str] = {
     PlanKind.REPLAY.value: "Replay the check",
     PlanKind.CHECK.value: "Run a check",
+    PlanKind.CAPABILITY_RERUN.value: "Rerun a capability",
 }
 
 

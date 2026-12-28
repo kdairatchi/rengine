@@ -7,8 +7,18 @@ export enum TargetType {
 	IP = 'ip',
 	IP_RANGE = 'ip_range',
 	ASN = 'asn',
-	URL = 'url'
+	URL = 'url',
+	BINARY = 'binary',
+	APK = 'apk'
 }
+
+export const ARTIFACT_TARGET_TYPES: readonly TargetType[] = [
+	TargetType.BINARY,
+	TargetType.APK
+];
+
+export const isArtifactTargetType = (t: TargetType | string): boolean =>
+	(ARTIFACT_TARGET_TYPES as readonly string[]).includes(t);
 
 export interface WhoisSummaryData {
 	id: string;
@@ -245,7 +255,9 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
 	[TargetType.IP]: 'IP',
 	[TargetType.IP_RANGE]: 'IP range',
 	[TargetType.ASN]: 'ASN',
-	[TargetType.URL]: 'URL'
+	[TargetType.URL]: 'URL',
+	[TargetType.BINARY]: 'Executable',
+	[TargetType.APK]: 'Android APK'
 };
 
 export function formatTargetType(type: TargetType | string): string {
@@ -257,7 +269,9 @@ const TARGET_TYPE_PLURALS: Record<string, string> = {
 	[TargetType.IP]: 'IPs',
 	[TargetType.IP_RANGE]: 'IP ranges',
 	[TargetType.ASN]: 'ASNs',
-	[TargetType.URL]: 'URLs'
+	[TargetType.URL]: 'URLs',
+	[TargetType.BINARY]: 'Executables',
+	[TargetType.APK]: 'Android APKs'
 };
 
 export function formatTargetTypePlural(type: TargetType): string {

@@ -1,0 +1,1307 @@
+# Ars0n Custom Research — CVE Taxonomy (Known-vulnerability research,
+# component fingerprinting, advisory correlation, patch archaeology,
+# reachability, variant analysis, mitigation and remediation validation)
+#
+# 128 requirements across 16 architectural pillars (CVE-A..CVE-P).
+# Same shape as the preceding seventeen volumes — index only; actions
+# live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: MITRE CWE 5.0, NIST National Vulnerability Database (NVD),
+# CISA Known Exploited Vulnerabilities (KEV) Catalog, OSV.dev schema,
+# GitHub Security Advisory Database (GHSA), CVE List V5 (cvelistV5),
+# FIRST CVSS v3.1/v4.0, OWASP Dependency-Check, OWASP Top 10 A06:2021
+# Vulnerable and Outdated Components, NIST SP 800-40 Patch Management,
+# Semver 2.0 ranges, CycloneDX + SPDX SBOM.
+#
+# uses_capability names the operator's existing CVE+binary arsenal —
+# nuclei (templates), searchsploit (exploit-db offline), semgrep
+# (patch-diff rule authoring), reaStudio (binary diff + image layer
+# archaeology), noir (live fingerprinting). Build-on-top rule: zero
+# new scanners, zero new DBs, zero new MCPs. All advisory enrichment
+# routes through existing tools/reports_db.py + tools/cve_surface_mapper.py
+# + cve-intel-rules skill. maps_to_hypothesis names the catalog entry a
+# requirement flows into (e.g., "cve-nday-reachability", "patch-diff-variant").
+
+version: 1
+family: CVE
+family_name: Known-vulnerability research, advisory correlation, patch archaeology, variant analysis and remediation validation
+source_authorities:
+  - MITRE CWE 5.0
+  - NIST National Vulnerability Database (NVD)
+  - CISA Known Exploited Vulnerabilities (KEV) Catalog
+  - OSV.dev schema
+  - GitHub Security Advisory Database (GHSA)
+  - CVE List V5 (cvelistV5)
+  - FIRST CVSS v3.1 / v4.0
+  - OWASP Top 10 A06:2021 Vulnerable and Outdated Components
+  - OWASP Dependency-Check
+  - NIST SP 800-40 Patch Management
+  - Semver 2.0 version ranges
+  - CycloneDX and SPDX SBOM specifications
+
+pillars:
+  - id: CVE-A
+    name: Component fingerprinting
+    objective: Identify the exact product, version, build and runtime of every component present on an authorized target.
+  - id: CVE-B
+    name: Advisory intelligence
+    objective: Correlate fingerprinted components to authoritative advisory sources with recorded provenance.
+  - id: CVE-C
+    name: Version applicability
+    objective: Determine whether a deployed version actually falls inside a published affected range, accounting for backports and forks.
+  - id: CVE-D
+    name: Patch archaeology
+    objective: Locate the security commit, reconstruct the vulnerable code, inspect the diff and detect incomplete fixes or regressions.
+  - id: CVE-E
+    name: Attack-surface reachability
+    objective: Confirm that attacker-controlled input can actually reach the vulnerable function on the deployed target.
+  - id: CVE-F
+    name: Exploit preconditions
+    objective: Reproduce every mandatory precondition independently and document which conditions are optional.
+  - id: CVE-G
+    name: Known-exploited vulnerability intelligence
+    objective: Separate evidence of real-world exploitation from applicability to the specific target in scope.
+  - id: CVE-H
+    name: Variant analysis
+    objective: Identify related code paths, alternate inputs and incomplete patches that share the vulnerable root cause.
+  - id: CVE-I
+    name: Dependency and transitive exposure
+    objective: Map direct, transitive and bundled dependencies and confirm their runtime presence.
+  - id: CVE-J
+    name: Runtime and deployment discrepancies
+    objective: Detect divergence between build-time inventory and the actual running deployment, including stale containers and cached artifacts.
+  - id: CVE-K
+    name: Mitigation effectiveness
+    objective: Verify that vendor-recommended workarounds, configurations and compensating controls actually block the vulnerable execution path.
+  - id: CVE-L
+    name: Exploitability and impact validation
+    objective: Confirm the vulnerability trigger, demonstrate the security-boundary violation and establish evidence-backed impact.
+  - id: CVE-M
+    name: Cross-component vulnerability chains
+    objective: Establish each vulnerability independently and demonstrate combined impact where separate CVEs chain through controlled fixtures.
+  - id: CVE-N
+    name: Duplicate and historical correlation
+    objective: Compare root cause, patches and disclosure history to distinguish aliases, regressions and prior reports.
+  - id: CVE-O
+    name: Remediation verification
+    objective: Confirm that the running deployment — not just the package manifest — actually carries the fix and that related paths were patched too.
+  - id: CVE-P
+    name: Vulnerability intelligence lifecycle
+    objective: Ingest, normalize, correlate, enrich and refresh advisory intelligence against the authorized asset inventory.
+
+requirements:
+  # ──────────────── CVE-A — Component fingerprinting ─────────────────
+  - id: CVE-A-01
+    pillar: CVE-A
+    name: Product identification
+    cwe: [CWE-1104]
+    root_cause: Component vendor and product cannot be uniquely identified
+    failure: Component vendor and product cannot be uniquely identified
+    evidence_mode: Component vendor/product recorded with source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+    uses_capability: [noir]
+    maps_to_hypothesis: [cve-component-fingerprint]
+
+  - id: CVE-A-02
+    pillar: CVE-A
+    name: Exact version identification
+    cwe: [CWE-1104]
+    root_cause: Exact deployed version is unknown or guessed
+    failure: Exact deployed version is unknown or guessed
+    evidence_mode: Deployed version read from authoritative source
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+    uses_capability: [noir]
+    maps_to_hypothesis: [cve-component-fingerprint]
+
+  - id: CVE-A-03
+    pillar: CVE-A
+    name: Build and release identification
+    cwe: [CWE-1104]
+    root_cause: Build number or release channel is not recorded
+    failure: Build number or release channel is not recorded
+    evidence_mode: Build/release channel recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+
+  - id: CVE-A-04
+    pillar: CVE-A
+    name: Runtime component fingerprinting
+    cwe: [CWE-1104]
+    root_cause: Runtime component differs from declared manifest
+    failure: Runtime component differs from declared manifest
+    evidence_mode: Runtime component captured from live process
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+    uses_capability: [reaStudio]
+
+  - id: CVE-A-05
+    pillar: CVE-A
+    name: Transitive dependency identification
+    cwe: [CWE-937]
+    root_cause: Transitive dependencies not enumerated
+    failure: Transitive dependencies not enumerated
+    evidence_mode: Full transitive tree captured from lockfile
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+
+  - id: CVE-A-06
+    pillar: CVE-A
+    name: Embedded library identification
+    cwe: [CWE-1104]
+    root_cause: Statically-linked or bundled library not identified
+    failure: Statically-linked or bundled library not identified
+    evidence_mode: Embedded library identified via binary signature
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+    uses_capability: [reaStudio]
+
+  - id: CVE-A-07
+    pillar: CVE-A
+    name: Operating-system package identification
+    cwe: [CWE-1104]
+    root_cause: Distribution-specific package not identified
+    failure: Distribution-specific package not identified
+    evidence_mode: OS package identifier captured (deb/rpm/apk)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+
+  - id: CVE-A-08
+    pillar: CVE-A
+    name: Version confidence and provenance
+    cwe: [CWE-1104]
+    root_cause: Version has no provenance trail
+    failure: Version has no provenance trail
+    evidence_mode: Version source documented (SBOM/manifest/runtime)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-a
+
+  # ────────────────── CVE-B — Advisory intelligence ──────────────────
+  - id: CVE-B-01
+    pillar: CVE-B
+    name: NVD advisory correlation
+    cwe: [CWE-1035]
+    root_cause: Component not correlated against NVD CVE records
+    failure: Component not correlated against NVD CVE records
+    evidence_mode: NVD JSON record captured and pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+    maps_to_hypothesis: [cve-nday-reachability]
+
+  - id: CVE-B-02
+    pillar: CVE-B
+    name: CISA KEV correlation
+    cwe: [CWE-1035]
+    root_cause: Component not correlated against CISA KEV catalog
+    failure: Component not correlated against CISA KEV catalog
+    evidence_mode: KEV record captured with date-added
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+    maps_to_hypothesis: [cve-kev-priority]
+
+  - id: CVE-B-03
+    pillar: CVE-B
+    name: Vendor security advisory correlation
+    cwe: [CWE-1035]
+    root_cause: Vendor advisory not consulted
+    failure: Vendor advisory not consulted
+    evidence_mode: Vendor advisory URL + affected-range captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+
+  - id: CVE-B-04
+    pillar: CVE-B
+    name: GitHub Security Advisory correlation
+    cwe: [CWE-1035]
+    root_cause: GHSA not consulted for affected ecosystem
+    failure: GHSA not consulted for affected ecosystem
+    evidence_mode: GHSA identifier recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+
+  - id: CVE-B-05
+    pillar: CVE-B
+    name: OSV database correlation
+    cwe: [CWE-1035]
+    root_cause: OSV.dev not queried for ecosystem-specific coverage
+    failure: OSV.dev not queried for ecosystem-specific coverage
+    evidence_mode: OSV JSON record captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+
+  - id: CVE-B-06
+    pillar: CVE-B
+    name: Exploit publication correlation
+    cwe: [CWE-1035]
+    root_cause: Public exploit availability not checked
+    failure: Public exploit availability not checked
+    evidence_mode: Exploit URL + publication date captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+    uses_capability: [searchsploit]
+
+  - id: CVE-B-07
+    pillar: CVE-B
+    name: Vulnerability disclosure timeline
+    cwe: [CWE-1035]
+    root_cause: Disclosure timeline not reconstructed
+    failure: Disclosure timeline not reconstructed
+    evidence_mode: Disclosure-to-fix-to-public timeline recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+
+  - id: CVE-B-08
+    pillar: CVE-B
+    name: Advisory source confidence
+    cwe: [CWE-1035]
+    root_cause: Conflicting advisories not reconciled
+    failure: Conflicting advisories not reconciled
+    evidence_mode: Conflicting ranges documented with authority weighting
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-b
+
+  # ──────────────── CVE-C — Version applicability ────────────────────
+  - id: CVE-C-01
+    pillar: CVE-C
+    name: Affected-version range verification
+    cwe: [CWE-1104]
+    root_cause: Deployed version not verified inside affected range
+    failure: Deployed version not verified inside affected range
+    evidence_mode: Semver comparison recorded against affected range
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+    maps_to_hypothesis: [cve-version-applicability]
+
+  - id: CVE-C-02
+    pillar: CVE-C
+    name: Fixed-version boundary verification
+    cwe: [CWE-1104]
+    root_cause: Fix-boundary version not verified
+    failure: Fix-boundary version not verified
+    evidence_mode: Fixed-in version captured and compared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  - id: CVE-C-03
+    pillar: CVE-C
+    name: Semantic version comparison
+    cwe: [CWE-1104]
+    root_cause: Pre-release and build-metadata suffixes misparsed
+    failure: Pre-release and build-metadata suffixes misparsed
+    evidence_mode: Semver 2.0-compliant comparison performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  - id: CVE-C-04
+    pillar: CVE-C
+    name: Vendor backport recognition
+    cwe: [CWE-1104]
+    root_cause: Backported patch misclassified as vulnerable
+    failure: Backported patch misclassified as vulnerable
+    evidence_mode: Distribution changelog consulted for backport
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+    maps_to_hypothesis: [cve-backport-check]
+
+  - id: CVE-C-05
+    pillar: CVE-C
+    name: Distribution-specific patch recognition
+    cwe: [CWE-1104]
+    root_cause: Distro security tracker not consulted
+    failure: Distro security tracker not consulted
+    evidence_mode: Distro security tracker reference captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  - id: CVE-C-06
+    pillar: CVE-C
+    name: Build-specific applicability
+    cwe: [CWE-1104]
+    root_cause: Build-time flags affecting vulnerability not considered
+    failure: Build-time flags affecting vulnerability not considered
+    evidence_mode: Build configuration reviewed against CVE preconditions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  - id: CVE-C-07
+    pillar: CVE-C
+    name: Fork and derivative applicability
+    cwe: [CWE-1104]
+    root_cause: Fork relationship to upstream not established
+    failure: Fork relationship to upstream not established
+    evidence_mode: Fork lineage traced to upstream commit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  - id: CVE-C-08
+    pillar: CVE-C
+    name: Version uncertainty classification
+    cwe: [CWE-1104]
+    root_cause: Version uncertainty not recorded with the finding
+    failure: Version uncertainty not recorded with the finding
+    evidence_mode: Confidence level attached to version claim
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-c
+
+  # ──────────────────── CVE-D — Patch archaeology ────────────────────
+  - id: CVE-D-01
+    pillar: CVE-D
+    name: Security commit identification
+    cwe: [CWE-1277]
+    root_cause: Security commit SHA not identified
+    failure: Security commit SHA not identified
+    evidence_mode: Security commit SHA pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+    maps_to_hypothesis: [patch-diff-variant]
+
+  - id: CVE-D-02
+    pillar: CVE-D
+    name: Vulnerable-code identification
+    cwe: [CWE-1277]
+    root_cause: Vulnerable function and line range not located
+    failure: Vulnerable function and line range not located
+    evidence_mode: Vulnerable function/line range quoted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+    uses_capability: [semgrep]
+
+  - id: CVE-D-03
+    pillar: CVE-D
+    name: Patch-diff analysis
+    cwe: [CWE-1277]
+    root_cause: Diff not analyzed for semantic change
+    failure: Diff not analyzed for semantic change
+    evidence_mode: Before/after diff hunks captured and annotated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [patch-diff-variant]
+
+  - id: CVE-D-04
+    pillar: CVE-D
+    name: Root-cause reconstruction
+    cwe: [CWE-1277]
+    root_cause: Underlying weakness not articulated
+    failure: Underlying weakness not articulated
+    evidence_mode: Root-cause narrative tied to the diff
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+
+  - id: CVE-D-05
+    pillar: CVE-D
+    name: Introduced-regression identification
+    cwe: [CWE-1277]
+    root_cause: Patch introduces regression that re-enables vulnerability
+    failure: Patch introduces regression that re-enables vulnerability
+    evidence_mode: Regression commit identified with fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+    maps_to_hypothesis: [incomplete-patch]
+
+  - id: CVE-D-06
+    pillar: CVE-D
+    name: Incomplete-fix detection
+    cwe: [CWE-1277]
+    root_cause: Patch addresses symptom not root cause
+    failure: Patch addresses symptom not root cause
+    evidence_mode: Fix gap demonstrated via sibling input path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+    maps_to_hypothesis: [incomplete-patch]
+
+  - id: CVE-D-07
+    pillar: CVE-D
+    name: Related-commit correlation
+    cwe: [CWE-1277]
+    root_cause: Related sibling commits not searched
+    failure: Related sibling commits not searched
+    evidence_mode: Sibling commits enumerated with relevance
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+
+  - id: CVE-D-08
+    pillar: CVE-D
+    name: Downstream patch verification
+    cwe: [CWE-1277]
+    root_cause: Downstream vendor patch not verified against upstream
+    failure: Downstream vendor patch not verified against upstream
+    evidence_mode: Downstream patch diff compared to upstream
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-d
+
+  # ──────────────── CVE-E — Attack-surface reachability ──────────────
+  - id: CVE-E-01
+    pillar: CVE-E
+    name: Vulnerable function reachability
+    cwe: [CWE-1286]
+    root_cause: Vulnerable function is not reachable from entrypoints
+    failure: Vulnerable function is not reachable from entrypoints
+    evidence_mode: Call graph shows path from entrypoint to vuln sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+    maps_to_hypothesis: [cve-nday-reachability]
+
+  - id: CVE-E-02
+    pillar: CVE-E
+    name: External input reachability
+    cwe: [CWE-1286]
+    root_cause: Attacker-controlled input never reaches the vulnerable sink
+    failure: Attacker-controlled input never reaches the vulnerable sink
+    evidence_mode: Taint trace from input to sink captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [cve-nday-reachability]
+
+  - id: CVE-E-03
+    pillar: CVE-E
+    name: Authentication prerequisite
+    cwe: [CWE-287]
+    root_cause: Authentication requirement not validated against target
+    failure: Authentication requirement not validated against target
+    evidence_mode: Required auth posture captured against target
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+
+  - id: CVE-E-04
+    pillar: CVE-E
+    name: Authorization prerequisite
+    cwe: [CWE-862]
+    root_cause: Required role/scope for trigger not confirmed
+    failure: Required role/scope for trigger not confirmed
+    evidence_mode: Required role/scope documented and tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+
+  - id: CVE-E-05
+    pillar: CVE-E
+    name: Network exposure
+    cwe: [CWE-1327]
+    root_cause: Service not actually exposed on the required interface
+    failure: Service not actually exposed on the required interface
+    evidence_mode: Port/protocol reachability captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+
+  - id: CVE-E-06
+    pillar: CVE-E
+    name: Feature activation requirements
+    cwe: [CWE-1286]
+    root_cause: Affected feature or plugin is disabled
+    failure: Affected feature or plugin is disabled
+    evidence_mode: Feature activation state captured from runtime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+
+  - id: CVE-E-07
+    pillar: CVE-E
+    name: Configuration dependency
+    cwe: [CWE-16]
+    root_cause: Non-default configuration required for trigger
+    failure: Non-default configuration required for trigger
+    evidence_mode: Required configuration captured against deployed state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+
+  - id: CVE-E-08
+    pillar: CVE-E
+    name: Runtime execution-path confirmation
+    cwe: [CWE-1286]
+    root_cause: Execution path not confirmed at runtime
+    failure: Execution path not confirmed at runtime
+    evidence_mode: Runtime instrumentation confirms sink executes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-e
+    uses_capability: [reaStudio]
+
+  # ────────────────── CVE-F — Exploit preconditions ──────────────────
+  - id: CVE-F-01
+    pillar: CVE-F
+    name: Attacker privilege requirements
+    cwe: [CWE-269]
+    root_cause: Required attacker privilege not independently verified
+    failure: Required attacker privilege not independently verified
+    evidence_mode: Required attacker role captured in test matrix
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-02
+    pillar: CVE-F
+    name: Required application state
+    cwe: [CWE-840]
+    root_cause: Required application state not reproduced
+    failure: Required application state not reproduced
+    evidence_mode: Required state reproduced on test fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-03
+    pillar: CVE-F
+    name: Required configuration
+    cwe: [CWE-16]
+    root_cause: Required configuration not reproduced on target
+    failure: Required configuration not reproduced on target
+    evidence_mode: Required config captured and compared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-04
+    pillar: CVE-F
+    name: Required user interaction
+    cwe: [CWE-1021]
+    root_cause: Victim interaction requirement not accounted for
+    failure: Victim interaction requirement not accounted for
+    evidence_mode: Required user interaction documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-05
+    pillar: CVE-F
+    name: Required network position
+    cwe: [CWE-300]
+    root_cause: Required network position (local/adjacent/MITM) not held
+    failure: Required network position (local/adjacent/MITM) not held
+    evidence_mode: Required network position captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-06
+    pillar: CVE-F
+    name: Environmental dependencies
+    cwe: [CWE-16]
+    root_cause: Environment-specific dependency not reproduced
+    failure: Environment-specific dependency not reproduced
+    evidence_mode: Environment dependency captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  - id: CVE-F-07
+    pillar: CVE-F
+    name: Exploit-chain prerequisites
+    cwe: [CWE-1286]
+    root_cause: Chain prerequisites not independently validated
+    failure: Chain prerequisites not independently validated
+    evidence_mode: Each chain hop validated independently
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+    maps_to_hypothesis: [cve-chain-validation]
+
+  - id: CVE-F-08
+    pillar: CVE-F
+    name: Preconditions reproducibility
+    cwe: [CWE-1286]
+    root_cause: Precondition setup not reproducible from documentation
+    failure: Precondition setup not reproducible from documentation
+    evidence_mode: Reproduction script captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-f
+
+  # ──────── CVE-G — Known-exploited vulnerability intelligence ───────
+  - id: CVE-G-01
+    pillar: CVE-G
+    name: CISA KEV presence
+    cwe: [CWE-1035]
+    root_cause: KEV presence not checked for current CVE
+    failure: KEV presence not checked for current CVE
+    evidence_mode: KEV record presence/absence captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+    maps_to_hypothesis: [cve-kev-priority]
+
+  - id: CVE-G-02
+    pillar: CVE-G
+    name: Published exploitation evidence
+    cwe: [CWE-1035]
+    root_cause: Public exploitation reports not consulted
+    failure: Public exploitation reports not consulted
+    evidence_mode: Exploitation report citations captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  - id: CVE-G-03
+    pillar: CVE-G
+    name: Exploitation timeline
+    cwe: [CWE-1035]
+    root_cause: Exploitation-in-the-wild timeline not reconstructed
+    failure: Exploitation-in-the-wild timeline not reconstructed
+    evidence_mode: First-observed and peak-activity dates captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  - id: CVE-G-04
+    pillar: CVE-G
+    name: Exploitation environment
+    cwe: [CWE-1035]
+    root_cause: Observed exploitation environment not compared to target
+    failure: Observed exploitation environment not compared to target
+    evidence_mode: Observed vs. target environment compared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  - id: CVE-G-05
+    pillar: CVE-G
+    name: Vendor exploitation warnings
+    cwe: [CWE-1035]
+    root_cause: Vendor exploitation warning not consulted
+    failure: Vendor exploitation warning not consulted
+    evidence_mode: Vendor exploitation warning cited
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  - id: CVE-G-06
+    pillar: CVE-G
+    name: Public exploit maturity
+    cwe: [CWE-1035]
+    root_cause: Public exploit maturity level not classified
+    failure: Public exploit maturity level not classified
+    evidence_mode: Exploit maturity classified (PoC/functional/weaponized)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+    uses_capability: [searchsploit]
+
+  - id: CVE-G-07
+    pillar: CVE-G
+    name: Threat intelligence corroboration
+    cwe: [CWE-1035]
+    root_cause: Threat-intel feeds not consulted
+    failure: Threat-intel feeds not consulted
+    evidence_mode: Threat-intel citation captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  - id: CVE-G-08
+    pillar: CVE-G
+    name: Exploitation confidence classification
+    cwe: [CWE-1035]
+    root_cause: Exploitation confidence not labeled for the target
+    failure: Exploitation confidence not labeled for the target
+    evidence_mode: Exploitation-vs-applicability labels attached
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-g
+
+  # ──────────────────── CVE-H — Variant analysis ─────────────────────
+  - id: CVE-H-01
+    pillar: CVE-H
+    name: Related vulnerable function identification
+    cwe: [CWE-1277]
+    root_cause: Related functions sharing the vulnerable pattern not searched
+    failure: Related functions sharing the vulnerable pattern not searched
+    evidence_mode: Related functions enumerated via pattern match
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [patch-diff-variant]
+
+  - id: CVE-H-02
+    pillar: CVE-H
+    name: Similar implementation identification
+    cwe: [CWE-1277]
+    root_cause: Similar implementations across codebase not searched
+    failure: Similar implementations across codebase not searched
+    evidence_mode: Similar implementations enumerated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+    uses_capability: [semgrep]
+
+  - id: CVE-H-03
+    pillar: CVE-H
+    name: Shared root-cause identification
+    cwe: [CWE-1277]
+    root_cause: Shared root cause not generalized across callers
+    failure: Shared root cause not generalized across callers
+    evidence_mode: Callers sharing root cause enumerated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+
+  - id: CVE-H-04
+    pillar: CVE-H
+    name: Alternate input-path analysis
+    cwe: [CWE-1277]
+    root_cause: Alternate input paths not tested against same sink
+    failure: Alternate input paths not tested against same sink
+    evidence_mode: Alternate input paths enumerated and tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+    maps_to_hypothesis: [cve-variant-hunt]
+
+  - id: CVE-H-05
+    pillar: CVE-H
+    name: Alternate protocol-path analysis
+    cwe: [CWE-1277]
+    root_cause: Alternate protocols reaching sink not tested
+    failure: Alternate protocols reaching sink not tested
+    evidence_mode: Protocol variants tested (HTTP/WS/gRPC/etc.)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+
+  - id: CVE-H-06
+    pillar: CVE-H
+    name: Platform-specific variant analysis
+    cwe: [CWE-1277]
+    root_cause: Platform-specific variants not surveyed
+    failure: Platform-specific variants not surveyed
+    evidence_mode: Platform variants enumerated (OS/arch/build)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+
+  - id: CVE-H-07
+    pillar: CVE-H
+    name: Incomplete remediation identification
+    cwe: [CWE-1277]
+    root_cause: Incomplete remediation not detected
+    failure: Incomplete remediation not detected
+    evidence_mode: Incomplete-remediation PoC against patched version
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+    maps_to_hypothesis: [incomplete-patch]
+
+  - id: CVE-H-08
+    pillar: CVE-H
+    name: Variant regression verification
+    cwe: [CWE-1277]
+    root_cause: Variant regression not verified via fixture
+    failure: Variant regression not verified via fixture
+    evidence_mode: Fixture reproduces variant on patched build
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-h
+
+  # ─────────── CVE-I — Dependency and transitive exposure ────────────
+  - id: CVE-I-01
+    pillar: CVE-I
+    name: Direct dependency mapping
+    cwe: [CWE-937]
+    root_cause: Direct dependencies not enumerated
+    failure: Direct dependencies not enumerated
+    evidence_mode: Direct-dependency list captured from manifest
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+    maps_to_hypothesis: [transitive-cve-exposure]
+
+  - id: CVE-I-02
+    pillar: CVE-I
+    name: Transitive dependency mapping
+    cwe: [CWE-937]
+    root_cause: Transitive dependencies not enumerated
+    failure: Transitive dependencies not enumerated
+    evidence_mode: Transitive dependency list captured from lockfile
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+    maps_to_hypothesis: [transitive-cve-exposure]
+
+  - id: CVE-I-03
+    pillar: CVE-I
+    name: Dependency-tree reconstruction
+    cwe: [CWE-937]
+    root_cause: Full dependency tree not reconstructed
+    failure: Full dependency tree not reconstructed
+    evidence_mode: Dependency tree reconstructed and pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+
+  - id: CVE-I-04
+    pillar: CVE-I
+    name: Dependency version resolution
+    cwe: [CWE-937]
+    root_cause: Version resolution not reproduced deterministically
+    failure: Version resolution not reproduced deterministically
+    evidence_mode: Version resolution reproduced from lockfile
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+
+  - id: CVE-I-05
+    pillar: CVE-I
+    name: Runtime dependency confirmation
+    cwe: [CWE-937]
+    root_cause: Runtime loading of dependency not confirmed
+    failure: Runtime loading of dependency not confirmed
+    evidence_mode: Runtime module list captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+    uses_capability: [reaStudio]
+
+  - id: CVE-I-06
+    pillar: CVE-I
+    name: Bundled dependency identification
+    cwe: [CWE-937]
+    root_cause: Bundled/vendored dependency not identified
+    failure: Bundled/vendored dependency not identified
+    evidence_mode: Bundled copy identified with original provenance
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+    uses_capability: [reaStudio]
+
+  - id: CVE-I-07
+    pillar: CVE-I
+    name: Dependency override detection
+    cwe: [CWE-937]
+    root_cause: Dependency override that re-pins vulnerable version not detected
+    failure: Dependency override that re-pins vulnerable version not detected
+    evidence_mode: Override declarations enumerated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+
+  - id: CVE-I-08
+    pillar: CVE-I
+    name: Exposure propagation analysis
+    cwe: [CWE-937]
+    root_cause: Exposure propagation path through dependency graph not traced
+    failure: Exposure propagation path through dependency graph not traced
+    evidence_mode: Propagation path recorded from parent to vulnerable leaf
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-i
+
+  # ────────── CVE-J — Runtime and deployment discrepancies ───────────
+  - id: CVE-J-01
+    pillar: CVE-J
+    name: Build-versus-runtime comparison
+    cwe: [CWE-1104]
+    root_cause: Build-time manifest differs from runtime loaded modules
+    failure: Build-time manifest differs from runtime loaded modules
+    evidence_mode: Build manifest compared against runtime inventory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+    maps_to_hypothesis: [stale-deployment]
+
+  - id: CVE-J-02
+    pillar: CVE-J
+    name: Container image verification
+    cwe: [CWE-1104]
+    root_cause: Running container image digest not verified
+    failure: Running container image digest not verified
+    evidence_mode: Running image digest captured and compared to registry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+    uses_capability: [reaStudio]
+
+  - id: CVE-J-03
+    pillar: CVE-J
+    name: Host-versus-container discrepancy
+    cwe: [CWE-1104]
+    root_cause: Host-side and container-side package versions diverge
+    failure: Host-side and container-side package versions diverge
+    evidence_mode: Host and container inventories compared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+
+  - id: CVE-J-04
+    pillar: CVE-J
+    name: Stale deployment detection
+    cwe: [CWE-1104]
+    root_cause: Patched image not actually rolled out
+    failure: Patched image not actually rolled out
+    evidence_mode: Rollout state captured per replica/node
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+    maps_to_hypothesis: [stale-deployment]
+
+  - id: CVE-J-05
+    pillar: CVE-J
+    name: Cached artifact detection
+    cwe: [CWE-1104]
+    root_cause: Cached artifact (CDN/edge/proxy) still vulnerable
+    failure: Cached artifact (CDN/edge/proxy) still vulnerable
+    evidence_mode: Cache state captured and compared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+
+  - id: CVE-J-06
+    pillar: CVE-J
+    name: Multiple-version coexistence
+    cwe: [CWE-1104]
+    root_cause: Multiple versions of the same component coexist at runtime
+    failure: Multiple versions of the same component coexist at runtime
+    evidence_mode: All resident copies enumerated with paths
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+
+  - id: CVE-J-07
+    pillar: CVE-J
+    name: Runtime module loading
+    cwe: [CWE-1104]
+    root_cause: Dynamic module loader selects vulnerable variant at runtime
+    failure: Dynamic module loader selects vulnerable variant at runtime
+    evidence_mode: Loader behaviour captured under representative conditions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+
+  - id: CVE-J-08
+    pillar: CVE-J
+    name: Deployment provenance verification
+    cwe: [CWE-1104]
+    root_cause: Deployment provenance (signed attestation) not verified
+    failure: Deployment provenance (signed attestation) not verified
+    evidence_mode: Provenance attestation verified end-to-end
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-j
+
+  # ────────────────── CVE-K — Mitigation effectiveness ───────────────
+  - id: CVE-K-01
+    pillar: CVE-K
+    name: Vendor mitigation verification
+    cwe: [CWE-693]
+    root_cause: Vendor-recommended mitigation not applied correctly
+    failure: Vendor-recommended mitigation not applied correctly
+    evidence_mode: Mitigation application verified against runtime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+    maps_to_hypothesis: [mitigation-bypass]
+
+  - id: CVE-K-02
+    pillar: CVE-K
+    name: Configuration mitigation verification
+    cwe: [CWE-693]
+    root_cause: Configuration mitigation incorrect or incomplete
+    failure: Configuration mitigation incorrect or incomplete
+    evidence_mode: Configuration mitigation reproduced on fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+
+  - id: CVE-K-03
+    pillar: CVE-K
+    name: Feature-disable effectiveness
+    cwe: [CWE-693]
+    root_cause: Disabled feature still reachable via alternate loader
+    failure: Disabled feature still reachable via alternate loader
+    evidence_mode: Feature-disable effectiveness tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+
+  - id: CVE-K-04
+    pillar: CVE-K
+    name: Network isolation effectiveness
+    cwe: [CWE-693]
+    root_cause: Network isolation permits access to vulnerable service
+    failure: Network isolation permits access to vulnerable service
+    evidence_mode: Network isolation tested from attacker position
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+
+  - id: CVE-K-05
+    pillar: CVE-K
+    name: Input validation mitigation
+    cwe: [CWE-20]
+    root_cause: Input validation mitigation can be bypassed
+    failure: Input validation mitigation can be bypassed
+    evidence_mode: Bypass payload tested against mitigation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+    maps_to_hypothesis: [mitigation-bypass]
+
+  - id: CVE-K-06
+    pillar: CVE-K
+    name: Compensating control verification
+    cwe: [CWE-693]
+    root_cause: Compensating control fails open under load or error
+    failure: Compensating control fails open under load or error
+    evidence_mode: Compensating control tested under failure modes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+
+  - id: CVE-K-07
+    pillar: CVE-K
+    name: Mitigation bypass assessment
+    cwe: [CWE-693]
+    root_cause: Documented mitigation has known bypass path
+    failure: Documented mitigation has known bypass path
+    evidence_mode: Known bypass path reproduced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+    maps_to_hypothesis: [mitigation-bypass]
+
+  - id: CVE-K-08
+    pillar: CVE-K
+    name: Residual risk classification
+    cwe: [CWE-693]
+    root_cause: Residual risk not labeled after mitigation
+    failure: Residual risk not labeled after mitigation
+    evidence_mode: Residual-risk class attached to mitigation record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-k
+
+  # ────────── CVE-L — Exploitability and impact validation ───────────
+  - id: CVE-L-01
+    pillar: CVE-L
+    name: Vulnerability trigger confirmation
+    cwe: [CWE-1286]
+    root_cause: Vulnerability trigger not reproduced on target
+    failure: Vulnerability trigger not reproduced on target
+    evidence_mode: Trigger reproduced on isolated test build
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-02
+    pillar: CVE-L
+    name: Controlled reproduction
+    cwe: [CWE-1286]
+    root_cause: Reproduction not performed in controlled fixture
+    failure: Reproduction not performed in controlled fixture
+    evidence_mode: Reproduction captured on owned fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-03
+    pillar: CVE-L
+    name: Security-boundary violation
+    cwe: [CWE-1286]
+    root_cause: Security boundary violation not demonstrated
+    failure: Security boundary violation not demonstrated
+    evidence_mode: Boundary violation demonstrated with captured evidence
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-04
+    pillar: CVE-L
+    name: Confidentiality impact
+    cwe: [CWE-200]
+    root_cause: Confidentiality impact not demonstrated with real data
+    failure: Confidentiality impact not demonstrated with real data
+    evidence_mode: Owned-only sensitive data read demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-05
+    pillar: CVE-L
+    name: Integrity impact
+    cwe: [CWE-345]
+    root_cause: Integrity impact not demonstrated with safe fixture
+    failure: Integrity impact not demonstrated with safe fixture
+    evidence_mode: Owned-fixture write/modify demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-06
+    pillar: CVE-L
+    name: Availability impact
+    cwe: [CWE-400]
+    root_cause: Availability impact inferred rather than demonstrated
+    failure: Availability impact inferred rather than demonstrated
+    evidence_mode: Availability impact demonstrated against isolated fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-07
+    pillar: CVE-L
+    name: Exploit prerequisite confirmation
+    cwe: [CWE-1286]
+    root_cause: Prerequisite claim not independently confirmed
+    failure: Prerequisite claim not independently confirmed
+    evidence_mode: Prerequisite verified in isolated test
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  - id: CVE-L-08
+    pillar: CVE-L
+    name: Reproducibility and evidence quality
+    cwe: [CWE-1286]
+    root_cause: Evidence not independently reproducible
+    failure: Evidence not independently reproducible
+    evidence_mode: Reproduction script and artifacts preserved
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-l
+
+  # ────────── CVE-M — Cross-component vulnerability chains ───────────
+  - id: CVE-M-01
+    pillar: CVE-M
+    name: Multiple CVE relationship mapping
+    cwe: [CWE-1286]
+    root_cause: CVE relationships not mapped against shared components
+    failure: CVE relationships not mapped against shared components
+    evidence_mode: CVE relationship graph captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+    maps_to_hypothesis: [cve-chain-validation]
+
+  - id: CVE-M-02
+    pillar: CVE-M
+    name: Shared dependency analysis
+    cwe: [CWE-1286]
+    root_cause: Shared dependency amplifying multiple CVEs not analyzed
+    failure: Shared dependency amplifying multiple CVEs not analyzed
+    evidence_mode: Shared dependency identified and traced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  - id: CVE-M-03
+    pillar: CVE-M
+    name: Vulnerability-to-authorization chaining
+    cwe: [CWE-1286]
+    root_cause: Vuln used to reach authorization boundary not analyzed
+    failure: Vuln used to reach authorization boundary not analyzed
+    evidence_mode: Chain into AUTHZ boundary demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  - id: CVE-M-04
+    pillar: CVE-M
+    name: Vulnerability-to-file-processing chaining
+    cwe: [CWE-1286]
+    root_cause: Chain from vuln to file-processing sink not analyzed
+    failure: Chain from vuln to file-processing sink not analyzed
+    evidence_mode: Chain to FILE/PARSER sink demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  - id: CVE-M-05
+    pillar: CVE-M
+    name: Vulnerability-to-network-service chaining
+    cwe: [CWE-1286]
+    root_cause: Chain to internal network service not analyzed
+    failure: Chain to internal network service not analyzed
+    evidence_mode: Chain to internal service demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  - id: CVE-M-06
+    pillar: CVE-M
+    name: Vulnerability-to-configuration chaining
+    cwe: [CWE-1286]
+    root_cause: Chain exploiting weak configuration not analyzed
+    failure: Chain exploiting weak configuration not analyzed
+    evidence_mode: Chain through configuration weakness demonstrated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  - id: CVE-M-07
+    pillar: CVE-M
+    name: Independent chain-hop validation
+    cwe: [CWE-1286]
+    root_cause: Each chain hop not independently validated
+    failure: Each chain hop not independently validated
+    evidence_mode: Each hop demonstrated with its own evidence artifact
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+    maps_to_hypothesis: [cve-chain-validation]
+
+  - id: CVE-M-08
+    pillar: CVE-M
+    name: Combined impact verification
+    cwe: [CWE-1286]
+    root_cause: Combined impact claim not demonstrated end to end
+    failure: Combined impact claim not demonstrated end to end
+    evidence_mode: Combined impact demonstrated on fixture
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-m
+
+  # ────────── CVE-N — Duplicate and historical correlation ───────────
+  - id: CVE-N-01
+    pillar: CVE-N
+    name: Existing report correlation
+    cwe: [CWE-1035]
+    root_cause: Existing reports on this CVE/target not consulted
+    failure: Existing reports on this CVE/target not consulted
+    evidence_mode: Prior report search recorded with findings
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+    maps_to_hypothesis: [cve-dupe-check]
+
+  - id: CVE-N-02
+    pillar: CVE-N
+    name: Public disclosure correlation
+    cwe: [CWE-1035]
+    root_cause: Public disclosures on this CVE not reviewed
+    failure: Public disclosures on this CVE not reviewed
+    evidence_mode: Public disclosure URLs captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  - id: CVE-N-03
+    pillar: CVE-N
+    name: Root-cause deduplication
+    cwe: [CWE-1035]
+    root_cause: Root cause not compared against prior reports
+    failure: Root cause not compared against prior reports
+    evidence_mode: Root-cause comparison documented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+    maps_to_hypothesis: [cve-dupe-check]
+
+  - id: CVE-N-04
+    pillar: CVE-N
+    name: Patch-equivalence analysis
+    cwe: [CWE-1035]
+    root_cause: Patch equivalence between CVE candidates not analyzed
+    failure: Patch equivalence between CVE candidates not analyzed
+    evidence_mode: Patch equivalence recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  - id: CVE-N-05
+    pillar: CVE-N
+    name: CVE alias correlation
+    cwe: [CWE-1035]
+    root_cause: CVE aliases (same vuln different CVE id) not reconciled
+    failure: CVE aliases (same vuln different CVE id) not reconciled
+    evidence_mode: Alias map recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  - id: CVE-N-06
+    pillar: CVE-N
+    name: Vendor advisory alias correlation
+    cwe: [CWE-1035]
+    root_cause: Vendor advisory aliases not reconciled
+    failure: Vendor advisory aliases not reconciled
+    evidence_mode: Vendor advisory alias map recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  - id: CVE-N-07
+    pillar: CVE-N
+    name: Regression-versus-original classification
+    cwe: [CWE-1035]
+    root_cause: Regression and original finding conflated
+    failure: Regression and original finding conflated
+    evidence_mode: Finding labeled as regression or original
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  - id: CVE-N-08
+    pillar: CVE-N
+    name: Program-specific duplicate assessment
+    cwe: [CWE-1035]
+    root_cause: Program-specific duplicate rules not consulted
+    failure: Program-specific duplicate rules not consulted
+    evidence_mode: Program duplicate policy quoted and applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-n
+
+  # ───────────────── CVE-O — Remediation verification ────────────────
+  - id: CVE-O-01
+    pillar: CVE-O
+    name: Fixed-version verification
+    cwe: [CWE-1104]
+    root_cause: Fixed version not verified at runtime
+    failure: Fixed version not verified at runtime
+    evidence_mode: Runtime fixed-version captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+    maps_to_hypothesis: [remediation-verify]
+
+  - id: CVE-O-02
+    pillar: CVE-O
+    name: Patch-presence verification
+    cwe: [CWE-1277]
+    root_cause: Patch presence in binary not verified
+    failure: Patch presence in binary not verified
+    evidence_mode: Patch bytes present in deployed binary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+    uses_capability: [reaStudio]
+
+  - id: CVE-O-03
+    pillar: CVE-O
+    name: Vulnerable-path regression testing
+    cwe: [CWE-1277]
+    root_cause: Regression test against vulnerable path not run post-fix
+    failure: Regression test against vulnerable path not run post-fix
+    evidence_mode: Post-patch fixture returns expected rejection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+    uses_capability: [nuclei]
+
+  - id: CVE-O-04
+    pillar: CVE-O
+    name: Related-path regression testing
+    cwe: [CWE-1277]
+    root_cause: Related paths not re-tested after remediation
+    failure: Related paths not re-tested after remediation
+    evidence_mode: Related-path tests recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+
+  - id: CVE-O-05
+    pillar: CVE-O
+    name: Deployment rollout verification
+    cwe: [CWE-1104]
+    root_cause: Rollout coverage not verified across replicas
+    failure: Rollout coverage not verified across replicas
+    evidence_mode: Rollout coverage captured per replica
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+
+  - id: CVE-O-06
+    pillar: CVE-O
+    name: Runtime version verification
+    cwe: [CWE-1104]
+    root_cause: Runtime version not re-checked after patch deploy
+    failure: Runtime version not re-checked after patch deploy
+    evidence_mode: Runtime version re-checked and recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+
+  - id: CVE-O-07
+    pillar: CVE-O
+    name: Mitigation removal verification
+    cwe: [CWE-693]
+    root_cause: Temporary mitigation not removed after upgrade
+    failure: Temporary mitigation not removed after upgrade
+    evidence_mode: Mitigation removal verified against runtime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+
+  - id: CVE-O-08
+    pillar: CVE-O
+    name: Residual vulnerability assessment
+    cwe: [CWE-1286]
+    root_cause: Residual vulnerable paths not assessed after remediation
+    failure: Residual vulnerable paths not assessed after remediation
+    evidence_mode: Residual-path assessment recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-o
+
+  # ──────────── CVE-P — Vulnerability intelligence lifecycle ─────────
+  - id: CVE-P-01
+    pillar: CVE-P
+    name: Advisory ingestion
+    cwe: [CWE-1035]
+    root_cause: Advisory ingestion pipeline missing or stale
+    failure: Advisory ingestion pipeline missing or stale
+    evidence_mode: Ingestion pipeline status and last-run captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+    maps_to_hypothesis: [cve-intel-freshness]
+
+  - id: CVE-P-02
+    pillar: CVE-P
+    name: Advisory normalization
+    cwe: [CWE-1035]
+    root_cause: Advisory fields not normalized across sources
+    failure: Advisory fields not normalized across sources
+    evidence_mode: Normalized advisory schema captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-03
+    pillar: CVE-P
+    name: CVE-to-component correlation
+    cwe: [CWE-1035]
+    root_cause: CVE-to-component correlation table missing
+    failure: CVE-to-component correlation table missing
+    evidence_mode: Correlation table populated and refreshed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-04
+    pillar: CVE-P
+    name: Severity and exploitability enrichment
+    cwe: [CWE-1035]
+    root_cause: CVSS/EPSS/KEV enrichment missing
+    failure: CVSS/EPSS/KEV enrichment missing
+    evidence_mode: Enrichment fields present per CVE record
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-05
+    pillar: CVE-P
+    name: Affected-asset correlation
+    cwe: [CWE-1035]
+    root_cause: Affected-asset correlation not maintained
+    failure: Affected-asset correlation not maintained
+    evidence_mode: CVE-to-asset mapping captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-06
+    pillar: CVE-P
+    name: Change and disclosure monitoring
+    cwe: [CWE-1035]
+    root_cause: Advisory change monitoring missing
+    failure: Advisory change monitoring missing
+    evidence_mode: Change feed subscribed and logged
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-07
+    pillar: CVE-P
+    name: Historical intelligence retention
+    cwe: [CWE-1035]
+    root_cause: Historical advisory snapshots not retained
+    failure: Historical advisory snapshots not retained
+    evidence_mode: Historical snapshots retained with timestamps
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+
+  - id: CVE-P-08
+    pillar: CVE-P
+    name: Intelligence freshness verification
+    cwe: [CWE-1035]
+    root_cause: Advisory freshness not verified before use
+    failure: Advisory freshness not verified before use
+    evidence_mode: Freshness check recorded per intel use
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cve-p
+    maps_to_hypothesis: [cve-intel-freshness]

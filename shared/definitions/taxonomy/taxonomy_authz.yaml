@@ -1,0 +1,1004 @@
+# Ars0n Custom Research — AUTHZ Taxonomy (Authorization subsystem)
+#
+# 96 numbered requirements across 12 architectural pillars (AUTHZ-A..AUTHZ-L).
+# Same shape as taxonomy_auth.yaml — index only; actions live in
+# hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP ASVS 5.0 V8, OWASP API Security Top 10 (API1/3:2023),
+# OWASP Authorization Cheat Sheet, PortSwigger Access Control Academy,
+# MITRE CWE (284, 862, 863, 639, 269, 266, 267, 276, 732, 915, 602, 441,
+# 841, 367, 636, 613, 201, 524, 345, 200).
+#
+# Build-on-top rule: zero new scanners, zero new DBs, zero new MCPs.
+# maps_to_hypothesis → ids in hypothesis_catalog.yaml.
+# uses_capability    → ars0n registry tool ids OR rs0n-knowledge MCP tools.
+# cheatsheet_anchor  → cheatsheets/CHAINMAP-FAMILIES.md or future
+#                      cheatsheets/chainmap/authorization/*.md.
+
+version: 1
+family: AUTHZ
+family_name: Authorization and access control
+source_authorities:
+  - OWASP ASVS 5.0 V8
+  - OWASP API Security Top 10 (2023)
+  - OWASP Authorization Cheat Sheet
+  - OWASP Authorization Patterns
+  - PortSwigger Access Control Academy
+  - MITRE CWE
+
+pillars:
+  - id: AUTHZ-A
+    name: Object-level authorization
+    objective: Ensure every operation on an application object respects its ownership, sharing policy and access restrictions (BOLA, IDOR, horizontal escalation).
+  - id: AUTHZ-B
+    name: Function-level authorization
+    objective: Ensure sensitive application functions are available only to identities with the required permissions (BFLA, vertical escalation, missing authorization).
+  - id: AUTHZ-C
+    name: Property-level authorization
+    objective: Enforce read and write permissions for individual object properties (BOPLA, mass assignment, excessive data exposure).
+  - id: AUTHZ-D
+    name: Role and privilege management
+    objective: Protect the assignment, evaluation and modification of roles and permissions.
+  - id: AUTHZ-E
+    name: Tenant and organization isolation
+    objective: Ensure independent organizations cannot access or influence each other's protected resources.
+  - id: AUTHZ-F
+    name: Permission inheritance and relationships
+    objective: Ensure effective permissions reflect valid relationships between identities, groups and resources (ReBAC).
+  - id: AUTHZ-G
+    name: Context and workflow authorization
+    objective: Ensure access is permitted only under the correct business and application conditions (ABAC, workflow authorization, state-dependent authorization).
+  - id: AUTHZ-H
+    name: Delegation and capability security
+    objective: Ensure delegated permissions remain limited to the intended identity, resource, scope and lifetime.
+  - id: AUTHZ-I
+    name: Permission lifecycle and revocation
+    objective: Ensure authorization decisions reflect current permissions rather than stale privileges.
+  - id: AUTHZ-J
+    name: API and architecture consistency
+    objective: Ensure equivalent business operations enforce equivalent authorization across interfaces.
+  - id: AUTHZ-K
+    name: Asynchronous and distributed authorization
+    objective: Maintain authorization context across queues, workers, distributed services and delayed operations.
+  - id: AUTHZ-L
+    name: Policy-engine and enforcement integrity
+    objective: Ensure authorization logic itself remains complete, correctly configured and resistant to inconsistent decision-making.
+
+requirements:
+
+  # ───────────── AUTHZ-A : Object-level authorization ─────────────
+
+  - id: AUTHZ-A-01
+    pillar: AUTHZ-A
+    name: Read authorization
+    method: Cross-account read against another identity's object
+    cwe: [CWE-639, CWE-862]
+    root_cause: Object retrieval authorized by identifier possession, not ownership
+    failure: Unauthorized object retrieval
+    evidence_mode: Owned-account A reads B's object by swapping the identifier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+    maps_to_hypothesis: [bola-read-generic]
+    relationships: [DATA, API]
+
+  - id: AUTHZ-A-02
+    pillar: AUTHZ-A
+    name: Update authorization
+    method: Cross-account write against another identity's object
+    cwe: [CWE-639, CWE-863]
+    root_cause: Object mutation authorized by identifier possession, not ownership
+    failure: Unauthorized object modification
+    evidence_mode: Owned-account A persists a change on B's object, B-side read-back confirms
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+    relationships: [DATA, API]
+
+  - id: AUTHZ-A-03
+    pillar: AUTHZ-A
+    name: Delete authorization
+    cwe: [CWE-639, CWE-862]
+    root_cause: Object deletion authorized by identifier possession, not ownership
+    failure: Unauthorized object removal
+    evidence_mode: Owned-account A deletes B's object, B-side observes 404/absence
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+
+  - id: AUTHZ-A-04
+    pillar: AUTHZ-A
+    name: Creation ownership
+    cwe: [CWE-863]
+    root_cause: Creation accepts caller-supplied owner id
+    failure: New object assigned to an unauthorized owner
+    evidence_mode: POST with injected owner_id results in B-owned object visible from B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+    relationships: [AUTHZ-C]
+
+  - id: AUTHZ-A-05
+    pillar: AUTHZ-A
+    name: Nested-object authorization
+    cwe: [CWE-862]
+    root_cause: Child endpoints assume parent ownership implies child access
+    failure: Child object lacks independent access checks
+    evidence_mode: Parent-A/child-B triangulation yields child read from A
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+
+  - id: AUTHZ-A-06
+    pillar: AUTHZ-A
+    name: Collection authorization
+    cwe: [CWE-863]
+    root_cause: List endpoints apply filter server-side only on happy path
+    failure: Lists contain objects outside permitted visibility
+    evidence_mode: Pagination/filter manipulation returns another tenant's rows
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+
+  - id: AUTHZ-A-07
+    pillar: AUTHZ-A
+    name: Bulk-operation authorization
+    cwe: [CWE-862]
+    root_cause: Bulk endpoints check first id only
+    failure: Authorization is not evaluated for every object in the batch
+    evidence_mode: Mixed-ownership id array; non-owned ids are mutated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+
+  - id: AUTHZ-A-08
+    pillar: AUTHZ-A
+    name: Object lifecycle authorization
+    cwe: [CWE-863]
+    root_cause: Archived or historical representations use a different policy
+    failure: Archived, deleted or historical objects retain unintended access
+    evidence_mode: Archive/trash/history path returns records the live path blocks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-a
+
+  # ───────────── AUTHZ-B : Function-level authorization ─────────────
+
+  - id: AUTHZ-B-01
+    pillar: AUTHZ-B
+    name: Administrative functions
+    cwe: [CWE-862]
+    root_cause: Admin routes only hidden client-side, not enforced server-side
+    failure: Non-administrative identity receives administrative capability
+    evidence_mode: Non-admin A executes an admin mutation; post-state observable in admin view
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+    maps_to_hypothesis: [bfla-admin-generic]
+
+  - id: AUTHZ-B-02
+    pillar: AUTHZ-B
+    name: Management operations
+    cwe: [CWE-863]
+    root_cause: Privileged configuration check scoped to UI only
+    failure: Privileged configuration functions lack enforcement
+    evidence_mode: Non-privileged identity changes org/user/tenant config; config persists
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+
+  - id: AUTHZ-B-03
+    pillar: AUTHZ-B
+    name: Financial functions
+    cwe: [CWE-862]
+    root_cause: Billing routes authorized by session presence only
+    failure: Restricted billing operations are insufficiently protected
+    evidence_mode: Non-finance identity invokes refund/credit/invoice mutation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+
+  - id: AUTHZ-B-04
+    pillar: AUTHZ-B
+    name: Export functions
+    cwe: [CWE-862]
+    root_cause: Export endpoints inherit broad read scope
+    failure: Sensitive export functionality exceeds granted permissions
+    evidence_mode: Non-privileged identity downloads export containing data forbidden to the UI
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+    relationships: [DATA]
+
+  - id: AUTHZ-B-05
+    pillar: AUTHZ-B
+    name: Import functions
+    cwe: [CWE-863]
+    root_cause: Import endpoints accept schemas that bypass field policy
+    failure: Restricted import operations lack authorization
+    evidence_mode: Non-privileged identity imports records that mutate privileged state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+
+  - id: AUTHZ-B-06
+    pillar: AUTHZ-B
+    name: Approval functions
+    cwe: [CWE-863]
+    root_cause: Approval verb lacks authority predicate
+    failure: Identity performs an approval outside its assigned authority
+    evidence_mode: Non-approver identity transitions object to approved state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+    relationships: [AUTHZ-G]
+
+  - id: AUTHZ-B-07
+    pillar: AUTHZ-B
+    name: Maintenance functions
+    cwe: [CWE-862]
+    root_cause: Maintenance endpoints bound to internal CIDR only, not identity
+    failure: Internal maintenance functionality lacks appropriate enforcement
+    evidence_mode: Reachable internal maintenance route executes privileged operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+
+  - id: AUTHZ-B-08
+    pillar: AUTHZ-B
+    name: Feature entitlement
+    cwe: [CWE-863]
+    root_cause: Entitlement enforced client-side only
+    failure: Application grants functionality outside an assigned entitlement
+    evidence_mode: Free-tier identity invokes a paid-tier capability and it succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-b
+    relationships: [LOGIC]
+
+  # ───────────── AUTHZ-C : Property-level authorization ─────────────
+
+  - id: AUTHZ-C-01
+    pillar: AUTHZ-C
+    name: Restricted property reads
+    cwe: [CWE-862, CWE-201]
+    root_cause: Serializer returns full model
+    failure: Sensitive object fields are returned without permission
+    evidence_mode: Read response contains fields documented as role-restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+
+  - id: AUTHZ-C-02
+    pillar: AUTHZ-C
+    name: Restricted property writes
+    cwe: [CWE-863]
+    root_cause: Write path lacks per-field authority check
+    failure: Protected fields are writable by unauthorized identities
+    evidence_mode: PUT/PATCH with restricted field key persists the new value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+    maps_to_hypothesis: [bopla-mass-assignment]
+
+  - id: AUTHZ-C-03
+    pillar: AUTHZ-C
+    name: Mass assignment
+    cwe: [CWE-915]
+    root_cause: Automatic model binding on request body
+    failure: Automatic property binding accepts security-sensitive attributes
+    evidence_mode: Unlisted body key ends up on the persisted object
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+    maps_to_hypothesis: [bopla-mass-assignment]
+
+  - id: AUTHZ-C-04
+    pillar: AUTHZ-C
+    name: Nested-property controls
+    cwe: [CWE-863]
+    root_cause: Nested object binding bypasses outer field policy
+    failure: Embedded objects lack independent field permissions
+    evidence_mode: Nested key change persists against a restricted inner attribute
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+
+  - id: AUTHZ-C-05
+    pillar: AUTHZ-C
+    name: Computed-property security
+    cwe: [CWE-200]
+    root_cause: Derived values leak protected inputs
+    failure: Derived security-sensitive information is exposed
+    evidence_mode: Response includes a derived field whose source is restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+
+  - id: AUTHZ-C-06
+    pillar: AUTHZ-C
+    name: Serialization controls
+    cwe: [CWE-201]
+    root_cause: Different serializer per content negotiation
+    failure: Response generation includes unauthorized properties
+    evidence_mode: XML/CSV/GraphQL variant returns fields the JSON path redacts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+    relationships: [API]
+
+  - id: AUTHZ-C-07
+    pillar: AUTHZ-C
+    name: Immutable-property enforcement
+    cwe: [CWE-915, CWE-863]
+    root_cause: Server-managed field is not stripped on update
+    failure: Server-controlled immutable state can be modified
+    evidence_mode: created_at / owner_id / tenant_id altered by client request
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+
+  - id: AUTHZ-C-08
+    pillar: AUTHZ-C
+    name: Field-policy consistency
+    cwe: [CWE-863]
+    root_cause: Different code paths share the type, not the policy
+    failure: Different representations apply inconsistent property permissions
+    evidence_mode: Bulk or admin path returns fields a per-id path redacts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-c
+
+  # ───────────── AUTHZ-D : Role and privilege management ─────────────
+
+  - id: AUTHZ-D-01
+    pillar: AUTHZ-D
+    name: Role assignment
+    cwe: [CWE-266]
+    root_cause: Role assign endpoint lacks assigner-authority predicate
+    failure: Role assignment exceeds the administrator's authority
+    evidence_mode: Admin-A grants a role that exceeds A's own authority to B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-02
+    pillar: AUTHZ-D
+    name: Role modification
+    cwe: [CWE-863]
+    root_cause: Role mutation endpoint omits ownership check
+    failure: Restricted role definitions are improperly modifiable
+    evidence_mode: Non-owner edits a protected role definition
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-03
+    pillar: AUTHZ-D
+    name: Default privileges
+    cwe: [CWE-276]
+    root_cause: New identity gets the union of all roles
+    failure: Newly created identities receive excessive permissions
+    evidence_mode: Fresh signup can invoke a privileged mutation without any grant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-04
+    pillar: AUTHZ-D
+    name: Privilege separation
+    cwe: [CWE-269]
+    root_cause: Ordinary and admin paths share the same session scope
+    failure: Ordinary and privileged operations are insufficiently separated
+    evidence_mode: Ordinary session reaches an operation that requires step-up
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+    relationships: [AUTH-H]
+
+  - id: AUTHZ-D-05
+    pillar: AUTHZ-D
+    name: Role hierarchy
+    cwe: [CWE-266]
+    root_cause: Role resolution flattens hierarchy incorrectly
+    failure: Effective permissions exceed the intended hierarchy
+    evidence_mode: Role with narrow name resolves to a permission set outside its tier
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-06
+    pillar: AUTHZ-D
+    name: Multiple-role evaluation
+    cwe: [CWE-267]
+    root_cause: Combined roles OR their permissions including unintended deny-overrides
+    failure: Combined roles produce unintended privileges
+    evidence_mode: Identity with two legitimate roles invokes a mutation neither role permits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-07
+    pillar: AUTHZ-D
+    name: Custom role integrity
+    cwe: [CWE-266]
+    root_cause: Custom role editor allows permissions above assigner authority
+    failure: User-defined roles violate permission boundaries
+    evidence_mode: Admin-A defines a custom role that grants a permission A does not hold
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+
+  - id: AUTHZ-D-08
+    pillar: AUTHZ-D
+    name: Separation of duties
+    cwe: [CWE-269]
+    root_cause: Same identity may initiate and approve a sensitive operation
+    failure: Conflicting responsibilities can be held or exercised improperly
+    evidence_mode: Single identity initiates and approves a privileged workflow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-d
+    relationships: [AUTHZ-G, LOGIC]
+
+  # ───────────── AUTHZ-E : Tenant and organization isolation ─────────────
+
+  - id: AUTHZ-E-01
+    pillar: AUTHZ-E
+    name: Tenant membership
+    cwe: [CWE-863]
+    root_cause: Membership check uses caller-supplied tenant id
+    failure: Organization membership is incorrectly established
+    evidence_mode: Owned-A joins or acts as a member of tenant B by id swap
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+
+  - id: AUTHZ-E-02
+    pillar: AUTHZ-E
+    name: Tenant resource isolation
+    cwe: [CWE-862, CWE-639]
+    root_cause: Resource endpoints omit tenant predicate on WHERE clause
+    failure: Protected resources lack organization-specific enforcement
+    evidence_mode: Tenant-A accesses tenant-B object via direct id
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+    maps_to_hypothesis: [cross-tenant-read]
+
+  - id: AUTHZ-E-03
+    pillar: AUTHZ-E
+    name: Tenant administration
+    cwe: [CWE-266, CWE-863]
+    root_cause: Admin check scoped to global role, not tenant scope
+    failure: Administrative authority applies outside its intended organization
+    evidence_mode: Tenant-A admin performs a privileged action in tenant B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+
+  - id: AUTHZ-E-04
+    pillar: AUTHZ-E
+    name: Tenant configuration
+    cwe: [CWE-863]
+    root_cause: Config mutation path accepts caller-supplied tenant id
+    failure: Configuration changes influence another tenant
+    evidence_mode: Tenant-A changes a setting observable to tenant B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+
+  - id: AUTHZ-E-05
+    pillar: AUTHZ-E
+    name: Tenant data queries
+    cwe: [CWE-863]
+    root_cause: Query layer does not append tenant predicate
+    failure: Database retrieval is insufficiently constrained by tenant policy
+    evidence_mode: Query parameter manipulation returns rows outside tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+    relationships: [DATA]
+
+  - id: AUTHZ-E-06
+    pillar: AUTHZ-E
+    name: Tenant cache isolation
+    cwe: [CWE-524]
+    root_cause: Cache key omits tenant id
+    failure: Cached private information crosses organizational boundaries
+    evidence_mode: Cold-request from tenant-B returns tenant-A cached response
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+    relationships: [CACHE]
+
+  - id: AUTHZ-E-07
+    pillar: AUTHZ-E
+    name: Tenant background jobs
+    cwe: [CWE-863]
+    root_cause: Job payload omits tenant id; worker runs under elevated role
+    failure: Asynchronous processing loses tenant context
+    evidence_mode: Job output reveals records outside the originating tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+    relationships: [AUTHZ-K]
+
+  - id: AUTHZ-E-08
+    pillar: AUTHZ-E
+    name: Tenant migration
+    cwe: [CWE-863]
+    root_cause: Ownership transfer leaves stale ACL rows
+    failure: Ownership and access rules become inconsistent during resource transfers
+    evidence_mode: Post-migration identity retains access it should have lost
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-e
+
+  # ───────────── AUTHZ-F : Permission inheritance and relationships ─────────────
+
+  - id: AUTHZ-F-01
+    pillar: AUTHZ-F
+    name: Parent-child inheritance
+    cwe: [CWE-863]
+    root_cause: Child resolves effective permission from parent without its own gate
+    failure: Child resource inherits inappropriate permissions
+    evidence_mode: Child read succeeds solely due to parent membership
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-02
+    pillar: AUTHZ-F
+    name: Group membership
+    cwe: [CWE-863]
+    root_cause: Group membership not re-evaluated at access time
+    failure: Group-derived permissions exceed valid membership
+    evidence_mode: Removed-group member still accesses a group-scoped resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-03
+    pillar: AUTHZ-F
+    name: Nested groups
+    cwe: [CWE-863]
+    root_cause: Transitive membership expansion ignores depth or deny
+    failure: Indirect membership produces incorrect effective authority
+    evidence_mode: Identity in group-X-inside-Y accesses a resource only Y should reach
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-04
+    pillar: AUTHZ-F
+    name: Ownership transfer
+    cwe: [CWE-266, CWE-863]
+    root_cause: Prior-owner grant row not revoked
+    failure: Previous ownership privileges persist incorrectly
+    evidence_mode: Former owner retains write access after transfer
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-05
+    pillar: AUTHZ-F
+    name: Sharing relationships
+    cwe: [CWE-863]
+    root_cause: Share grants are scope-wider than intended
+    failure: Sharing grants authority outside intended recipients or actions
+    evidence_mode: Read-only share recipient performs a write
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-06
+    pillar: AUTHZ-F
+    name: Relationship deletion
+    cwe: [CWE-863]
+    root_cause: Relationship delete is cascade-incomplete
+    failure: Deleted access relationships remain effective
+    evidence_mode: Deleted share row still produces read access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+    relationships: [AUTHZ-I]
+
+  - id: AUTHZ-F-07
+    pillar: AUTHZ-F
+    name: Explicit denial precedence
+    cwe: [CWE-863]
+    root_cause: Inheritance resolution ignores deny rules
+    failure: Inheritance incorrectly overrides a mandatory denial
+    evidence_mode: Explicit deny ignored when identity has an allow path via group
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  - id: AUTHZ-F-08
+    pillar: AUTHZ-F
+    name: Relationship consistency
+    cwe: [CWE-863]
+    root_cause: Different services query different relationship stores
+    failure: Different services evaluate the same relationships differently
+    evidence_mode: Service-A grants and service-B denies the same operation for the same identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-f
+
+  # ───────────── AUTHZ-G : Context and workflow authorization ─────────────
+
+  - id: AUTHZ-G-01
+    pillar: AUTHZ-G
+    name: State-dependent permissions
+    cwe: [CWE-841]
+    root_cause: Permission check ignores object state
+    failure: Action is authorized in an invalid workflow state
+    evidence_mode: State-locked transition completes from a prohibited prior state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-02
+    pillar: AUTHZ-G
+    name: Transaction authority
+    cwe: [CWE-863]
+    root_cause: Per-transaction attributes not evaluated
+    failure: Identity lacks authorization for the specific transaction
+    evidence_mode: Identity performs a transaction above its per-tx limit
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-03
+    pillar: AUTHZ-G
+    name: Approval dependencies
+    cwe: [CWE-841]
+    root_cause: Approval records not required at execution time
+    failure: Required independent approvals are not enforced
+    evidence_mode: Protected operation executes with zero approvals persisted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-04
+    pillar: AUTHZ-G
+    name: Contextual conditions
+    cwe: [CWE-863]
+    root_cause: ABAC attributes defaulted or ignored
+    failure: Required authorization attributes are ignored
+    evidence_mode: Request missing required attribute still authorizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-05
+    pillar: AUTHZ-G
+    name: Time-dependent permissions
+    cwe: [CWE-863]
+    root_cause: Time-bound grants not re-checked at use
+    failure: Access persists outside its permitted time window
+    evidence_mode: Expired time-bound grant still authorizes an operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-06
+    pillar: AUTHZ-G
+    name: Resource classification
+    cwe: [CWE-863]
+    root_cause: Sensitivity class metadata ignored by enforcement
+    failure: Sensitive resources receive inappropriate access policy
+    evidence_mode: Classified resource treated as public by the enforcement path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-07
+    pillar: AUTHZ-G
+    name: Operation sequencing
+    cwe: [CWE-841]
+    root_cause: State machine permits skipping intermediate steps
+    failure: Restricted transitions occur without required prior state
+    evidence_mode: Workflow step N reached from step N-2 directly
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+
+  - id: AUTHZ-G-08
+    pillar: AUTHZ-G
+    name: Contextual reauthorization
+    cwe: [CWE-863]
+    root_cause: Session continues after a context change that should re-check policy
+    failure: Sensitive context changes do not trigger policy reevaluation
+    evidence_mode: Role downgrade mid-session does not revoke in-flight capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-g
+    relationships: [SESS]
+
+  # ───────────── AUTHZ-H : Delegation and capability security ─────────────
+
+  - id: AUTHZ-H-01
+    pillar: AUTHZ-H
+    name: Delegated privilege boundaries
+    cwe: [CWE-266]
+    root_cause: Delegation does not clip to grantor authority
+    failure: Delegated authority exceeds the grantor's permitted authority
+    evidence_mode: Delegated identity performs an action grantor itself cannot perform
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  - id: AUTHZ-H-02
+    pillar: AUTHZ-H
+    name: Scope restrictions
+    cwe: [CWE-863]
+    root_cause: Token scope claim not enforced
+    failure: Delegation authorizes actions outside its intended scope
+    evidence_mode: Token with scope:read performs a write
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+    maps_to_hypothesis: [oauth-scope-enforcement]
+
+  - id: AUTHZ-H-03
+    pillar: AUTHZ-H
+    name: Resource restrictions
+    cwe: [CWE-863]
+    root_cause: Capability does not pin to a resource id
+    failure: Capability grants access to unintended resources
+    evidence_mode: Capability intended for resource-X works for resource-Y
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  - id: AUTHZ-H-04
+    pillar: AUTHZ-H
+    name: Delegation expiration
+    cwe: [CWE-863]
+    root_cause: Expiry claim not enforced server-side
+    failure: Temporary authority persists beyond its lifetime
+    evidence_mode: Expired delegated token still authorizes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  - id: AUTHZ-H-05
+    pillar: AUTHZ-H
+    name: Delegation revocation
+    cwe: [CWE-863]
+    root_cause: Revocation list not consulted at use
+    failure: Revoked delegated authority remains effective
+    evidence_mode: Revoked token succeeds after revocation action
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  - id: AUTHZ-H-06
+    pillar: AUTHZ-H
+    name: Capability confidentiality
+    cwe: [CWE-522]
+    root_cause: Bearer token appears in log, URL or referer
+    failure: Bearer capability material is unintentionally exposed
+    evidence_mode: Captured token appears in a side-channel observable to another party
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+    relationships: [SECRETS]
+
+  - id: AUTHZ-H-07
+    pillar: AUTHZ-H
+    name: Redelegation restrictions
+    cwe: [CWE-266]
+    root_cause: Re-delegation permitted without a reduce-only guarantee
+    failure: Delegated identity grants authority it cannot validly transfer
+    evidence_mode: Downstream token exceeds the upstream token's authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  - id: AUTHZ-H-08
+    pillar: AUTHZ-H
+    name: Acting-on-behalf-of controls
+    cwe: [CWE-441, CWE-863]
+    root_cause: Impersonation header trusted without authority predicate
+    failure: Impersonation or delegated operations lack proper identity context
+    evidence_mode: Unprivileged identity impersonates via X-On-Behalf-Of
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-h
+
+  # ───────────── AUTHZ-I : Permission lifecycle and revocation ─────────────
+
+  - id: AUTHZ-I-01
+    pillar: AUTHZ-I
+    name: Role removal
+    cwe: [CWE-863]
+    root_cause: Role cache not invalidated on remove
+    failure: Removed role remains effective
+    evidence_mode: Identity after role removal still passes the role predicate
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  - id: AUTHZ-I-02
+    pillar: AUTHZ-I
+    name: Permission revocation
+    cwe: [CWE-863]
+    root_cause: Permission revoke only updates admin UI, not grant table
+    failure: Revoked permission continues authorizing operations
+    evidence_mode: Revoked permission still allows the operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  - id: AUTHZ-I-03
+    pillar: AUTHZ-I
+    name: Membership termination
+    cwe: [CWE-863]
+    root_cause: Termination updates roster only, not access path
+    failure: Former membership retains protected access
+    evidence_mode: Former member still reads org-scoped resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  - id: AUTHZ-I-04
+    pillar: AUTHZ-I
+    name: Sharing cancellation
+    cwe: [CWE-863]
+    root_cause: Share revoke leaves cached access token
+    failure: Previously shared resource remains accessible against policy
+    evidence_mode: Unshared resource still returns 200 for ex-recipient
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  - id: AUTHZ-I-05
+    pillar: AUTHZ-I
+    name: Policy refresh
+    cwe: [CWE-863]
+    root_cause: Policy version not refreshed on decision path
+    failure: Authorization uses obsolete policy versions
+    evidence_mode: Decision evaluates against a superseded policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  - id: AUTHZ-I-06
+    pillar: AUTHZ-I
+    name: Permission cache invalidation
+    cwe: [CWE-863]
+    root_cause: Decision cache TTL exceeds revocation SLA
+    failure: Cached authorization decision persists after revocation
+    evidence_mode: Revoke-then-replay inside cache TTL still succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+    relationships: [CACHE]
+
+  - id: AUTHZ-I-07
+    pillar: AUTHZ-I
+    name: Token privilege freshness
+    cwe: [CWE-863, CWE-1464]
+    root_cause: Token claims not refreshed on role change
+    failure: Token-associated privileges no longer reflect current authorization
+    evidence_mode: Stale JWT still carries a revoked role claim and succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+    relationships: [SESS, AUTH-F]
+
+  - id: AUTHZ-I-08
+    pillar: AUTHZ-I
+    name: Account suspension
+    cwe: [CWE-863]
+    root_cause: Suspension state not consulted on every operation
+    failure: Suspended identity retains operations prohibited by suspension policy
+    evidence_mode: Suspended account still performs a mutation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-i
+
+  # ───────────── AUTHZ-J : API and architecture consistency ─────────────
+
+  - id: AUTHZ-J-01
+    pillar: AUTHZ-J
+    name: REST consistency
+    cwe: [CWE-863]
+    root_cause: Sibling REST routes diverged in their authorization code
+    failure: Equivalent REST operations enforce unequal access restrictions
+    evidence_mode: Two REST paths for the same operation produce different decisions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+
+  - id: AUTHZ-J-02
+    pillar: AUTHZ-J
+    name: GraphQL authorization
+    cwe: [CWE-862]
+    root_cause: Resolver-level authorization gaps on nested fields
+    failure: Resolver-level authorization is incomplete or inconsistent
+    evidence_mode: Nested GraphQL field returns protected data its own field resolver forbids
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+    relationships: [API]
+
+  - id: AUTHZ-J-03
+    pillar: AUTHZ-J
+    name: RPC authorization
+    cwe: [CWE-862]
+    root_cause: RPC method registered without permission metadata
+    failure: Remote procedure permissions do not reflect intended authority
+    evidence_mode: RPC call succeeds under an identity the sibling REST route rejects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+
+  - id: AUTHZ-J-04
+    pillar: AUTHZ-J
+    name: WebSocket authorization
+    cwe: [CWE-862]
+    root_cause: Upgrade authenticated once; per-message authority not checked
+    failure: Persistent connection operations lack appropriate access control
+    evidence_mode: Message sent on an upgraded WS performs an unauthorized mutation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+    relationships: [API, HTTP]
+
+  - id: AUTHZ-J-05
+    pillar: AUTHZ-J
+    name: API version consistency
+    cwe: [CWE-863]
+    root_cause: v1 route still live without v2's hardened check
+    failure: Older API versions enforce weaker permissions
+    evidence_mode: Legacy versioned path authorizes an operation the current version rejects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+
+  - id: AUTHZ-J-06
+    pillar: AUTHZ-J
+    name: Web/mobile parity
+    cwe: [CWE-863]
+    root_cause: Mobile-specific route path bypasses web gateway
+    failure: Client-specific interfaces apply unequal backend policies
+    evidence_mode: Mobile endpoint authorizes an operation the web endpoint rejects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+    relationships: [AUTH-H]
+
+  - id: AUTHZ-J-07
+    pillar: AUTHZ-J
+    name: Gateway-service consistency
+    cwe: [CWE-862]
+    root_cause: Backend trusts upstream enforcement without verifying
+    failure: Backend authorization relies on incomplete upstream enforcement
+    evidence_mode: Direct-to-backend request succeeds without the gateway's policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+
+  - id: AUTHZ-J-08
+    pillar: AUTHZ-J
+    name: Internal service authorization
+    cwe: [CWE-862, CWE-441]
+    root_cause: Internal network trust substitutes for identity-based check
+    failure: Service-to-service operations lack appropriate authorization
+    evidence_mode: Request forged on the internal path performs a privileged operation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-j
+
+  # ───────────── AUTHZ-K : Asynchronous and distributed authorization ─────────────
+
+  - id: AUTHZ-K-01
+    pillar: AUTHZ-K
+    name: Job ownership
+    cwe: [CWE-862]
+    root_cause: Job id reused across identities
+    failure: Background jobs are not associated with authorized ownership
+    evidence_mode: Identity-A retrieves a job object queued by identity-B
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-02
+    pillar: AUTHZ-K
+    name: Job-result authorization
+    cwe: [CWE-862]
+    root_cause: Result URL not bound to identity
+    failure: Generated results are accessible outside their intended permissions
+    evidence_mode: Shareable export URL reachable without authentication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-03
+    pillar: AUTHZ-K
+    name: Execution-time authorization
+    cwe: [CWE-367, CWE-863]
+    root_cause: Permission checked at enqueue, not at dequeue
+    failure: Delayed operation executes after required authority is no longer valid
+    evidence_mode: Delete-then-process sequence still executes with revoked role
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-04
+    pillar: AUTHZ-K
+    name: Queue identity propagation
+    cwe: [CWE-863]
+    root_cause: Worker runs under service identity, not caller
+    failure: Processing loses the originating identity or security context
+    evidence_mode: Job output contains data outside the originating identity's scope
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-05
+    pillar: AUTHZ-K
+    name: Worker privilege boundaries
+    cwe: [CWE-441]
+    root_cause: Worker has broader DB role than caller
+    failure: Background workers exercise authority beyond the authorized operation
+    evidence_mode: Worker performs a cross-tenant query not allowed to the caller
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-06
+    pillar: AUTHZ-K
+    name: Retry authorization
+    cwe: [CWE-863]
+    root_cause: Retry uses cached decision from first attempt
+    failure: Retried operations use invalid or obsolete authority
+    evidence_mode: Retry after revocation still succeeds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-07
+    pillar: AUTHZ-K
+    name: Event authorization
+    cwe: [CWE-863]
+    root_cause: Event consumer trusts event's embedded identity
+    failure: Event consumers perform unauthorized state changes
+    evidence_mode: Published event with forged identity triggers unauthorized state change
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+
+  - id: AUTHZ-K-08
+    pillar: AUTHZ-K
+    name: Distributed policy consistency
+    cwe: [CWE-863, CWE-362]
+    root_cause: Service replicas read policy from different stores
+    failure: Service replicas evaluate materially inconsistent authorization state
+    evidence_mode: Two replicas serve different authorization decisions for the same identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-k
+    relationships: [CONCUR]
+
+  # ───────────── AUTHZ-L : Policy-engine and enforcement integrity ─────────────
+
+  - id: AUTHZ-L-01
+    pillar: AUTHZ-L
+    name: Default-deny enforcement
+    cwe: [CWE-276, CWE-863]
+    root_cause: Unknown action defaults to permit
+    failure: Undefined permissions incorrectly authorize access
+    evidence_mode: Novel action/resource combination authorizes without a matching rule
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-02
+    pillar: AUTHZ-L
+    name: Trusted enforcement
+    cwe: [CWE-602]
+    root_cause: Enforcement lives in client-side router guard
+    failure: Authorization relies on untrusted presentation logic
+    evidence_mode: Direct backend call succeeds without the client-side guard
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-03
+    pillar: AUTHZ-L
+    name: Policy decision correctness
+    cwe: [CWE-863]
+    root_cause: Predicate logic buggy
+    failure: Authorization predicates incorrectly evaluate applicable rules
+    evidence_mode: Decision test disagrees with the declared policy on fixture inputs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-04
+    pillar: AUTHZ-L
+    name: Policy conflict resolution
+    cwe: [CWE-863]
+    root_cause: Allow precedence silently overrides deny
+    failure: Conflicting policies resolve to unintended permission grants
+    evidence_mode: Identity with both allow and deny for same resource gets allow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-05
+    pillar: AUTHZ-L
+    name: Enforcement coverage
+    cwe: [CWE-862]
+    root_cause: Route handler registered without middleware
+    failure: Protected operation lacks its required authorization check
+    evidence_mode: Specific route invokes a privileged mutation with no decision call
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-06
+    pillar: AUTHZ-L
+    name: Error handling
+    cwe: [CWE-636]
+    root_cause: Policy-service exception caught and defaults to allow
+    failure: Authorization dependency failure produces an unintended permit
+    evidence_mode: Simulated policy-service outage results in allow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-07
+    pillar: AUTHZ-L
+    name: Trusted attribute integrity
+    cwe: [CWE-345, CWE-863]
+    root_cause: Decision trusts attribute from untrusted header or claim
+    failure: Authorization relies on untrusted or incorrect identity attributes
+    evidence_mode: Request-supplied X-Role header changes the decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+  - id: AUTHZ-L-08
+    pillar: AUTHZ-L
+    name: Policy modification security
+    cwe: [CWE-732, CWE-863]
+    root_cause: Policy mutation endpoint lacks admin check
+    failure: Unauthorized identity can modify access-control policy
+    evidence_mode: Non-admin writes a new rule accepted by the decision path
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#authz-l
+
+# ───────────── Cross-family relationships ─────────────
+
+relationships:
+  - [AUTHZ-A, DATA]
+  - [AUTHZ-B, LOGIC]
+  - [AUTHZ-C, AUTHZ-D]
+  - [AUTHZ-D, IAM]
+  - [AUTHZ-E, CACHE]
+  - [AUTHZ-E, CLOUD]
+  - [AUTHZ-F, AUTHZ-I]
+  - [AUTHZ-G, CONCUR]
+  - [AUTHZ-H, INTEG]
+  - [AUTHZ-H, AI]
+  - [AUTHZ-I, SESS]
+  - [AUTHZ-J, API]
+  - [AUTHZ-K, DATA]
+  - [AUTHZ-K, CONCUR]
+  - [AUTHZ-L, CONFIG]
+  - [AUTHZ-L, CRYPTO]

@@ -32,8 +32,11 @@ from shared.utils.net import host_port
 
 PROPOSE_REPLAY = "propose_replay"
 PROPOSE_CHECK = "propose_check"
+PROPOSE_CAPABILITY_RERUN = "propose_capability_rerun"
 CONCLUDE = "conclude"
-ACTION_TOOLS = frozenset({PROPOSE_REPLAY, PROPOSE_CHECK, CONCLUDE})
+ACTION_TOOLS = frozenset(
+    {PROPOSE_REPLAY, PROPOSE_CHECK, PROPOSE_CAPABILITY_RERUN, CONCLUDE}
+)
 
 PLAN_LIMIT = "The plan limit for this investigation is reached."
 AGENT_VERDICTS: frozenset[str] = frozenset(
@@ -84,6 +87,42 @@ _CHECK_TOOL = AgentTool(
             },
         },
         "required": ["host", "template_id", "reason"],
+    },
+)
+
+_RERUN_TOOL = AgentTool(
+    PROPOSE_CAPABILITY_RERUN,
+    (
+        "Propose that reNgine rerun a named capability wrapper (e.g. "
+        "zword_pe_imports, rea_audit_release_exposure) on the same binary "
+        "or a comparison binary. Only use for findings whose template_id "
+        "starts with 'fork.elf.', 'fork.apk.', 'fork.secrets.', or 'rea.'. "
+        "Non-destructive read-only capabilities are auto-approved; writes "
+        "or launches need a person to approve. State why the rerun settles "
+        "the finding."
+    ),
+    {
+        "type": "object",
+        "properties": {
+            "capability_name": {
+                "type": "string",
+                "description": (
+                    "The wrapper's MCP tool name, e.g. zword_pe_imports."
+                ),
+            },
+            "comparison_sha256": {
+                "type": "string",
+                "description": (
+                    "Optional sha256 of a different Binary to run the rerun "
+                    "against (e.g. a previous version of the same vendor binary)."
+                ),
+            },
+            "reason": {
+                "type": "string",
+                "description": "Why this rerun settles the finding.",
+            },
+        },
+        "required": ["capability_name", "reason"],
     },
 )
 
@@ -147,13 +186,21 @@ class InvestigateTools:
         self.reserved = 0
 
     def tools(self) -> list[AgentTool]:
-        return [*ask_tools.agent_tools(), _REPLAY_TOOL, _CHECK_TOOL, _CONCLUDE_TOOL]
+        return [
+            *ask_tools.agent_tools(),
+            _REPLAY_TOOL,
+            _CHECK_TOOL,
+            _RERUN_TOOL,
+            _CONCLUDE_TOOL,
+        ]
 
     async def call(self, name: str, args: dict) -> tuple[str, TraceStep]:
         if name == PROPOSE_REPLAY:
             return await self._propose_replay(args)
         if name == PROPOSE_CHECK:
             return await self._propose_check(args)
+        if name == PROPOSE_CAPABILITY_RERUN:
+            return await self._propose_capability_rerun(args)
         if name == CONCLUDE:
             return self._conclude(args)
         return await ask_tools.call(self.ask_ctx, name, args)
@@ -264,6 +311,45 @@ class InvestigateTools:
             in_scope=in_scope,
             reason=str(args.get("reason") or ""),
         )
+
+    async def _propose_capability_rerun(self, args: dict) -> tuple[str, TraceStep]:
+        """Record a proposal to rerun a binary/APK capability on this finding.
+
+        Auto-approves non-destructive reads listed in
+        `SAFE_RERUN_CAPABILITIES`; anything else needs human approval.
+        Execution is decoupled from recording — the artifact_analysis
+        worker reads approved rerun plans and dispatches to the wrapper
+        registry (ticket 19 live wiring; see capability_rerun.py).
+        """
+        from app.services.investigate.capability_rerun import (  # noqa: PLC0415
+            SAFE_RERUN_CAPABILITIES,
+        )
+
+        started = time.monotonic()
+        label = "Propose capability rerun"
+        capability_name = str(args.get("capability_name") or "").strip()
+        reason = mask_secrets(str(args.get("reason") or ""))[:280]
+        if not capability_name:
+            ack = "A rerun needs a capability name."
+            return ack, _ok(PROPOSE_CAPABILITY_RERUN, label, ack, started)
+
+        finding_tid = self.finding.template_id or ""
+        binary_prefixes = ("fork.elf.", "fork.apk.", "fork.secrets.", "rea.")
+        if not finding_tid.startswith(binary_prefixes):
+            ack = (
+                f"Rerun refused: finding template {finding_tid!r} is not a "
+                "binary/APK finding (expected fork.elf.*, fork.apk.*, "
+                "fork.secrets.*, or rea.*)."
+            )
+            return ack, _ok(PROPOSE_CAPABILITY_RERUN, label, ack, started)
+
+        auto_approved = capability_name in SAFE_RERUN_CAPABILITIES
+        ack = (
+            f"Proposed. Rerun of {capability_name!r} on this binary "
+            + ("auto-approved (read-only)." if auto_approved else "pending human approval.")
+            + (f" Reason: {reason}" if reason else "")
+        )
+        return ack, _ok(PROPOSE_CAPABILITY_RERUN, label, ack, started)
 
     def _conclude(self, args: dict) -> tuple[str, TraceStep]:
         verdict = str(args.get("verdict") or "")

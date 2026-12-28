@@ -1,0 +1,1310 @@
+# Ars0n Custom Research — CLOUD Taxonomy (Cloud infrastructure, identity
+# boundaries, workload security, storage exposure and cross-account
+# trust)
+#
+# 128 requirements across 16 architectural pillars (CLOUD-A..CLOUD-P).
+# Same shape as the preceding fourteen volumes — index only; actions
+# live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: AWS IAM best practices + Foundational Security Best
+# Practices, AWS IAM Access Analyzer, AWS S3 Block Public Access, AWS
+# IMDSv2 docs, Microsoft Cloud Security Benchmark, Azure managed
+# identities docs, Azure Storage security, Google Cloud security best
+# practices, Google Cloud IAM best practices, Google Workload Identity
+# Federation, Kubernetes security checklist + Pod Security Standards +
+# application-security checklist, OWASP Cloud-Native Application
+# Security Top 10, CIS Benchmarks, MITRE ATT&CK Cloud Matrix, MITRE
+# CWE 5.0 (CWE-94/200/250/269/284/287/311/320/350/494/522/532/613/665/
+# 668/693/770/778/798/841/862/863/918/1104/1189).
+#
+# uses_capability names the operator's existing cloud arsenal —
+# prowler, trivy, kubescape, checkov, httpx — so the taxonomy is
+# actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs. Note: prowler + scoutsuite
+# drive cloud posture, trivy drives container/dependency, kubescape +
+# kube-bench drive K8s, checkov drives IaC, httpx drives metadata +
+# management-plane exposure probes.
+
+version: 1
+family: CLOUD
+family_name: Cloud infrastructure, identity boundaries, workload security, storage exposure and cross-account trust
+source_authorities:
+  - AWS IAM best practices
+  - AWS Foundational Security Best Practices
+  - AWS IAM Access Analyzer
+  - AWS S3 Block Public Access
+  - AWS IMDSv2 documentation
+  - Microsoft Cloud Security Benchmark
+  - Azure managed identities documentation
+  - Azure Storage security documentation
+  - Google Cloud security best practices
+  - Google Cloud IAM best practices
+  - Google Workload Identity Federation
+  - Kubernetes security checklist
+  - Kubernetes Pod Security Standards
+  - Kubernetes application-security checklist
+  - OWASP Cloud-Native Application Security Top 10
+  - CIS Benchmarks
+  - MITRE ATT&CK Cloud Matrix
+  - MITRE CWE 5.0
+
+pillars:
+  - id: CLOUD-A
+    name: Cloud identity and IAM
+    objective: Ensure cloud identities cannot perform operations beyond their intended authorization boundaries.
+  - id: CLOUD-B
+    name: Federation, STS and temporary credentials
+    objective: Ensure temporary credentials and federated identities are issued only to authorized subjects and remain bound to their intended trust context.
+  - id: CLOUD-C
+    name: Cross-account and tenant trust
+    objective: Ensure identities, applications and resources belonging to separate cloud accounts or tenants cannot cross their intended security boundaries.
+  - id: CLOUD-D
+    name: Metadata services and workload identity
+    objective: Ensure workloads receive only their own authorized identity and cannot use metadata infrastructure to acquire unintended credentials.
+  - id: CLOUD-E
+    name: Object storage and file services
+    objective: Prevent unintended public access, cross-account disclosure, unauthorized modification and unsafe sharing of cloud-hosted data.
+  - id: CLOUD-F
+    name: Cloud networking and exposure
+    objective: Ensure cloud workloads and management services are reachable only through intended network paths.
+  - id: CLOUD-G
+    name: Compute and virtual machines
+    objective: Ensure virtual-machine workloads, host interfaces and machine identities are protected against unauthorized access and privilege expansion.
+  - id: CLOUD-H
+    name: Containers and Docker
+    objective: Ensure container boundaries do not unintentionally grant access to the host, Docker daemon, neighboring containers or cloud credentials.
+  - id: CLOUD-I
+    name: Kubernetes and cluster security
+    objective: Ensure Kubernetes identities, workloads, admission controls, networking and control-plane components enforce the intended cluster boundaries.
+  - id: CLOUD-J
+    name: Serverless and event-driven systems
+    objective: Ensure functions, triggers, event sources and execution identities cannot cross unintended authorization or resource boundaries.
+  - id: CLOUD-K
+    name: Secrets and key management
+    objective: Protect credentials, encryption keys, signing keys and other sensitive configuration throughout their lifecycle.
+  - id: CLOUD-L
+    name: Databases and managed data services
+    objective: Ensure managed databases, caches, data warehouses and backup services preserve confidentiality, integrity and tenant separation.
+  - id: CLOUD-M
+    name: Control planes and management APIs
+    objective: Ensure cloud infrastructure cannot be modified by unauthorized principals through management interfaces, deployment APIs or control-plane operations.
+  - id: CLOUD-N
+    name: Infrastructure as code and deployment
+    objective: Ensure infrastructure definitions, deployment pipelines and configuration artifacts cannot introduce unauthorized cloud privileges or insecure production settings.
+  - id: CLOUD-O
+    name: Logging, monitoring and detection
+    objective: Ensure cloud security events can be detected, attributed, investigated and retained.
+  - id: CLOUD-P
+    name: Backup, recovery and resilience
+    objective: Ensure recovery infrastructure remains available, protected and trustworthy when production resources are compromised.
+
+requirements:
+
+  # ───────────── CLOUD-A : Cloud identity and IAM ─────────────
+
+  - id: CLOUD-A-01
+    pillar: CLOUD-A
+    name: Excessive permissions
+    cwe: [CWE-269]
+    root_cause: Principal receives broader privileges than required
+    failure: Principal receives broader privileges than required
+    evidence_mode: Principal receives broader privileges than required
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+    uses_capability: [prowler]
+    maps_to_hypothesis: [overprivileged-identity]
+
+  - id: CLOUD-A-02
+    pillar: CLOUD-A
+    name: Wildcard permissions
+    cwe: [CWE-269]
+    root_cause: Broad resource or action matching grants unintended access
+    failure: Broad resource or action matching grants unintended access
+    evidence_mode: Wildcard resource/action matching grants unintended access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  - id: CLOUD-A-03
+    pillar: CLOUD-A
+    name: Privilege-escalation paths
+    cwe: [CWE-269]
+    root_cause: Principal can modify identities or policies to acquire additional authority
+    failure: Principal can modify identities or policies to acquire additional authority
+    evidence_mode: Principal modifies identities or policies to acquire additional authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+    maps_to_hypothesis: [iam-privesc-chain]
+
+  - id: CLOUD-A-04
+    pillar: CLOUD-A
+    name: Trust-policy integrity
+    cwe: [CWE-862]
+    root_cause: Unintended principals can assume a protected role
+    failure: Unintended principals can assume a protected role
+    evidence_mode: Unintended principals can assume a protected role
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  - id: CLOUD-A-05
+    pillar: CLOUD-A
+    name: Conditional-access integrity
+    cwe: [CWE-284]
+    root_cause: Security conditions are missing or incorrectly applied
+    failure: Security conditions are missing or incorrectly applied
+    evidence_mode: Security condition is missing or incorrectly applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  - id: CLOUD-A-06
+    pillar: CLOUD-A
+    name: Permission-boundary enforcement
+    cwe: [CWE-269]
+    root_cause: Delegated identity administration exceeds intended limits
+    failure: Delegated identity administration exceeds intended limits
+    evidence_mode: Delegated identity administration exceeds intended limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  - id: CLOUD-A-07
+    pillar: CLOUD-A
+    name: Credential lifecycle
+    cwe: [CWE-522]
+    root_cause: Unused or compromised credentials remain valid
+    failure: Unused or compromised credentials remain valid
+    evidence_mode: Unused or compromised credentials remain valid
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  - id: CLOUD-A-08
+    pillar: CLOUD-A
+    name: Identity audit integrity
+    cwe: [CWE-778]
+    root_cause: Permission changes cannot be adequately attributed or reviewed
+    failure: Permission changes cannot be adequately attributed or reviewed
+    evidence_mode: Permission changes cannot be adequately attributed or reviewed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-a
+
+  # ───────────── CLOUD-B : Federation, STS and temporary credentials ─────────────
+
+  - id: CLOUD-B-01
+    pillar: CLOUD-B
+    name: Federation trust validation
+    cwe: [CWE-287]
+    root_cause: Untrusted identity provider or subject is accepted
+    failure: Untrusted identity provider or subject is accepted
+    evidence_mode: Untrusted identity provider or subject is accepted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+    uses_capability: [prowler]
+    maps_to_hypothesis: [github-oidc-sub-wildcard]
+
+  - id: CLOUD-B-02
+    pillar: CLOUD-B
+    name: Audience binding
+    cwe: [CWE-287]
+    root_cause: Credential issued for an unintended relying party
+    failure: Credential issued for an unintended relying party
+    evidence_mode: Credential issued for an unintended relying party
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-03
+    pillar: CLOUD-B
+    name: Subject binding
+    cwe: [CWE-863]
+    root_cause: Federated identity claims are insufficiently restricted
+    failure: Federated identity claims are insufficiently restricted
+    evidence_mode: Federated identity claims are insufficiently restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-04
+    pillar: CLOUD-B
+    name: Session duration
+    cwe: [CWE-613]
+    root_cause: Temporary credentials remain valid beyond intended duration
+    failure: Temporary credentials remain valid beyond intended duration
+    evidence_mode: Temporary credentials remain valid beyond intended duration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-05
+    pillar: CLOUD-B
+    name: Session policy integrity
+    cwe: [CWE-269]
+    root_cause: Issued session receives excessive effective permissions
+    failure: Issued session receives excessive effective permissions
+    evidence_mode: Issued session receives excessive effective permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-06
+    pillar: CLOUD-B
+    name: External identity conditions
+    cwe: [CWE-284]
+    root_cause: External identity attributes are not appropriately enforced
+    failure: External identity attributes are not appropriately enforced
+    evidence_mode: External identity attribute is not appropriately enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-07
+    pillar: CLOUD-B
+    name: Credential revocation
+    cwe: [CWE-613]
+    root_cause: Compromised or invalidated sessions remain usable
+    failure: Compromised or invalidated sessions remain usable
+    evidence_mode: Compromised or invalidated session remains usable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  - id: CLOUD-B-08
+    pillar: CLOUD-B
+    name: Federation event attribution
+    cwe: [CWE-778]
+    root_cause: Credential issuance and use cannot be adequately traced
+    failure: Credential issuance and use cannot be adequately traced
+    evidence_mode: Credential issuance and use cannot be adequately traced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-b
+
+  # ───────────── CLOUD-C : Cross-account and tenant trust ─────────────
+
+  - id: CLOUD-C-01
+    pillar: CLOUD-C
+    name: Cross-account role trust
+    cwe: [CWE-862]
+    root_cause: Unauthorized external account can assume a role
+    failure: Unauthorized external account can assume a role
+    evidence_mode: Unauthorized external account can assume a role
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+    maps_to_hypothesis: [cross-account-assume-role]
+
+  - id: CLOUD-C-02
+    pillar: CLOUD-C
+    name: Tenant isolation
+    cwe: [CWE-668, CWE-862]
+    root_cause: One tenant accesses another tenant's cloud resources
+    failure: One tenant accesses another tenant's cloud resources
+    evidence_mode: One tenant accesses another tenant's cloud resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  - id: CLOUD-C-03
+    pillar: CLOUD-C
+    name: External ID enforcement
+    cwe: [CWE-287]
+    root_cause: Third-party role assumption lacks required external identity binding
+    failure: Third-party role assumption lacks required external identity binding
+    evidence_mode: Third-party role assumption lacks required external-ID binding
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+    maps_to_hypothesis: [confused-deputy-external-id]
+
+  - id: CLOUD-C-04
+    pillar: CLOUD-C
+    name: Resource-policy isolation
+    cwe: [CWE-284]
+    root_cause: Resource policy grants unintended external principals access
+    failure: Resource policy grants unintended external principals access
+    evidence_mode: Resource policy grants unintended external principals access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  - id: CLOUD-C-05
+    pillar: CLOUD-C
+    name: Organization-boundary enforcement
+    cwe: [CWE-284]
+    root_cause: Accounts outside an approved organization gain access
+    failure: Accounts outside an approved organization gain access
+    evidence_mode: Accounts outside approved organization gain access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  - id: CLOUD-C-06
+    pillar: CLOUD-C
+    name: Subscription/project isolation
+    cwe: [CWE-862]
+    root_cause: Cloud resource ownership is incorrectly enforced
+    failure: Cloud resource ownership is incorrectly enforced
+    evidence_mode: Cloud resource ownership is incorrectly enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  - id: CLOUD-C-07
+    pillar: CLOUD-C
+    name: Shared-service trust
+    cwe: [CWE-668]
+    root_cause: Shared infrastructure exposes protected resources to unintended tenants
+    failure: Shared infrastructure exposes protected resources to unintended tenants
+    evidence_mode: Shared infrastructure exposes protected resources to unintended tenants
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  - id: CLOUD-C-08
+    pillar: CLOUD-C
+    name: Cross-boundary audit integrity
+    cwe: [CWE-778]
+    root_cause: External access cannot be adequately attributed
+    failure: External access cannot be adequately attributed
+    evidence_mode: External access cannot be adequately attributed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-c
+
+  # ───────────── CLOUD-D : Metadata services and workload identity ─────────────
+
+  - id: CLOUD-D-01
+    pillar: CLOUD-D
+    name: Metadata endpoint exposure
+    cwe: [CWE-918]
+    root_cause: Untrusted application requests can reach metadata services
+    failure: Untrusted application requests can reach metadata services
+    evidence_mode: Untrusted application requests reach metadata services
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+    uses_capability: [httpx]
+    maps_to_hypothesis: [ssrf-to-imds]
+
+  - id: CLOUD-D-02
+    pillar: CLOUD-D
+    name: Metadata protocol enforcement
+    cwe: [CWE-284]
+    root_cause: Required metadata protections are absent
+    failure: Required metadata protections are absent
+    evidence_mode: Required metadata-service protection is absent (IMDSv1, missing Metadata-Flavor)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+    maps_to_hypothesis: [imdsv1-still-enabled]
+
+  - id: CLOUD-D-03
+    pillar: CLOUD-D
+    name: Workload identity separation
+    cwe: [CWE-269]
+    root_cause: Different workloads share excessive identity authority
+    failure: Different workloads share excessive identity authority
+    evidence_mode: Different workloads share excessive identity authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  - id: CLOUD-D-04
+    pillar: CLOUD-D
+    name: Credential scope restriction
+    cwe: [CWE-269]
+    root_cause: Workload credentials grant unnecessary resource permissions
+    failure: Workload credentials grant unnecessary resource permissions
+    evidence_mode: Workload credentials grant unnecessary resource permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  - id: CLOUD-D-05
+    pillar: CLOUD-D
+    name: Token audience integrity
+    cwe: [CWE-287]
+    root_cause: Workload identity tokens are accepted by unintended services
+    failure: Workload identity tokens are accepted by unintended services
+    evidence_mode: Workload identity token is accepted by unintended service
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  - id: CLOUD-D-06
+    pillar: CLOUD-D
+    name: Metadata response isolation
+    cwe: [CWE-200]
+    root_cause: Sensitive metadata becomes accessible outside its intended workload
+    failure: Sensitive metadata becomes accessible outside its intended workload
+    evidence_mode: Sensitive metadata becomes accessible outside intended workload
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  - id: CLOUD-D-07
+    pillar: CLOUD-D
+    name: Credential lifecycle
+    cwe: [CWE-613]
+    root_cause: Workload credentials remain usable beyond intended lifecycle
+    failure: Workload credentials remain usable beyond intended lifecycle
+    evidence_mode: Workload credential remains usable beyond intended lifecycle
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  - id: CLOUD-D-08
+    pillar: CLOUD-D
+    name: Host-to-workload boundary
+    cwe: [CWE-668]
+    root_cause: Workload can access host-level identity or configuration resources
+    failure: Workload can access host-level identity or configuration resources
+    evidence_mode: Workload accesses host-level identity or configuration resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-d
+
+  # ───────────── CLOUD-E : Object storage and file services ─────────────
+
+  - id: CLOUD-E-01
+    pillar: CLOUD-E
+    name: Public-read exposure
+    cwe: [CWE-284, CWE-200]
+    root_cause: Sensitive objects are publicly readable
+    failure: Sensitive objects are publicly readable
+    evidence_mode: Sensitive objects are publicly readable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+    uses_capability: [prowler, httpx]
+    maps_to_hypothesis: [public-bucket-read]
+
+  - id: CLOUD-E-02
+    pillar: CLOUD-E
+    name: Public-write exposure
+    cwe: [CWE-284]
+    root_cause: Unauthorized identities can modify stored objects
+    failure: Unauthorized identities can modify stored objects
+    evidence_mode: Unauthorized identities can modify stored objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+    maps_to_hypothesis: [public-bucket-write]
+
+  - id: CLOUD-E-03
+    pillar: CLOUD-E
+    name: Bucket/container policy
+    cwe: [CWE-284]
+    root_cause: Access policy grants unintended principals permissions
+    failure: Access policy grants unintended principals permissions
+    evidence_mode: Bucket policy grants unintended principals permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  - id: CLOUD-E-04
+    pillar: CLOUD-E
+    name: Object-level authorization
+    cwe: [CWE-862]
+    root_cause: Application exposes objects outside the intended owner or tenant
+    failure: Application exposes objects outside the intended owner or tenant
+    evidence_mode: Application exposes objects outside intended owner or tenant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  - id: CLOUD-E-05
+    pillar: CLOUD-E
+    name: Signed URL lifecycle
+    cwe: [CWE-613]
+    root_cause: Shared access tokens remain usable outside their intended period or context
+    failure: Shared access tokens remain usable outside their intended period or context
+    evidence_mode: Signed URL remains usable outside intended period or context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  - id: CLOUD-E-06
+    pillar: CLOUD-E
+    name: Storage listing exposure
+    cwe: [CWE-200]
+    root_cause: Unintended identities can enumerate protected resources
+    failure: Unintended identities can enumerate protected resources
+    evidence_mode: Unintended identities can enumerate protected resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  - id: CLOUD-E-07
+    pillar: CLOUD-E
+    name: Version and deletion controls
+    cwe: [CWE-284]
+    root_cause: Unauthorized modification or deletion affects stored versions
+    failure: Unauthorized modification or deletion affects stored versions
+    evidence_mode: Unauthorized modification or deletion affects stored versions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  - id: CLOUD-E-08
+    pillar: CLOUD-E
+    name: Backup/object retention integrity
+    cwe: [CWE-693]
+    root_cause: Protected objects can be altered or removed contrary to policy
+    failure: Protected objects can be altered or removed contrary to policy
+    evidence_mode: Protected objects can be altered or removed contrary to retention policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-e
+
+  # ───────────── CLOUD-F : Cloud networking and exposure ─────────────
+
+  - id: CLOUD-F-01
+    pillar: CLOUD-F
+    name: Public management-plane exposure
+    cwe: [CWE-668]
+    root_cause: Administrative service is unnecessarily Internet-accessible
+    failure: Administrative service is unnecessarily Internet-accessible
+    evidence_mode: Administrative service is unnecessarily Internet-accessible
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+    uses_capability: [httpx]
+
+  - id: CLOUD-F-02
+    pillar: CLOUD-F
+    name: Security-group overexposure
+    cwe: [CWE-668]
+    root_cause: Inbound rules allow unintended source networks
+    failure: Inbound rules allow unintended source networks
+    evidence_mode: Inbound security-group rules allow unintended source networks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  - id: CLOUD-F-03
+    pillar: CLOUD-F
+    name: Egress-control weakness
+    cwe: [CWE-918]
+    root_cause: Workloads can reach unauthorized external destinations
+    failure: Workloads can reach unauthorized external destinations
+    evidence_mode: Workloads can reach unauthorized external destinations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  - id: CLOUD-F-04
+    pillar: CLOUD-F
+    name: Network segmentation failure
+    cwe: [CWE-668]
+    root_cause: Protected workloads share insufficiently isolated network paths
+    failure: Protected workloads share insufficiently isolated network paths
+    evidence_mode: Protected workloads share insufficiently isolated network paths
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  - id: CLOUD-F-05
+    pillar: CLOUD-F
+    name: Private-endpoint bypass
+    cwe: [CWE-284]
+    root_cause: Services intended to be private remain accessible through another route
+    failure: Services intended to be private remain accessible through another route
+    evidence_mode: Services intended to be private remain accessible through another route
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  - id: CLOUD-F-06
+    pillar: CLOUD-F
+    name: Firewall-rule precedence
+    cwe: [CWE-284]
+    root_cause: Effective policy differs from intended network restrictions
+    failure: Effective policy differs from intended network restrictions
+    evidence_mode: Effective firewall policy differs from intended network restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  - id: CLOUD-F-07
+    pillar: CLOUD-F
+    name: DNS trust-boundary weakness
+    cwe: [CWE-350]
+    root_cause: Incorrect DNS configuration exposes or redirects protected services
+    failure: Incorrect DNS configuration exposes or redirects protected services
+    evidence_mode: DNS configuration exposes or redirects protected services
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+    maps_to_hypothesis: [dangling-dns-takeover]
+
+  - id: CLOUD-F-08
+    pillar: CLOUD-F
+    name: Internal service exposure
+    cwe: [CWE-668]
+    root_cause: Infrastructure interfaces become accessible to unintended workloads
+    failure: Infrastructure interfaces become accessible to unintended workloads
+    evidence_mode: Infrastructure interface becomes accessible to unintended workloads
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-f
+
+  # ───────────── CLOUD-G : Compute and virtual machines ─────────────
+
+  - id: CLOUD-G-01
+    pillar: CLOUD-G
+    name: Administrative access exposure
+    cwe: [CWE-668]
+    root_cause: Management ports are exposed beyond intended networks
+    failure: Management ports are exposed beyond intended networks
+    evidence_mode: Management ports are exposed beyond intended networks
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-02
+    pillar: CLOUD-G
+    name: Host privilege restriction
+    cwe: [CWE-250]
+    root_cause: Workloads operate with excessive host privileges
+    failure: Workloads operate with excessive host privileges
+    evidence_mode: Workloads operate with excessive host privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-03
+    pillar: CLOUD-G
+    name: Startup configuration integrity
+    cwe: [CWE-94]
+    root_cause: Untrusted startup instructions execute with elevated authority
+    failure: Untrusted startup instructions execute with elevated authority
+    evidence_mode: Untrusted user-data script executes with elevated authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-04
+    pillar: CLOUD-G
+    name: Disk-image confidentiality
+    cwe: [CWE-200]
+    root_cause: Machine images contain sensitive information or credentials
+    failure: Machine images contain sensitive information or credentials
+    evidence_mode: Machine images contain sensitive information or credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-05
+    pillar: CLOUD-G
+    name: Snapshot access control
+    cwe: [CWE-284]
+    root_cause: Unauthorized identities can access machine snapshots
+    failure: Unauthorized identities can access machine snapshots
+    evidence_mode: Unauthorized identities can access machine snapshots
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+    maps_to_hypothesis: [public-ebs-snapshot]
+
+  - id: CLOUD-G-06
+    pillar: CLOUD-G
+    name: Host identity separation
+    cwe: [CWE-269]
+    root_cause: Multiple workloads inherit shared or excessive machine authority
+    failure: Multiple workloads inherit shared or excessive machine authority
+    evidence_mode: Multiple workloads inherit shared or excessive machine authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-07
+    pillar: CLOUD-G
+    name: Patch and image integrity
+    cwe: [CWE-1104]
+    root_cause: Known vulnerable or untrusted machine images remain deployed
+    failure: Known vulnerable or untrusted machine images remain deployed
+    evidence_mode: Known vulnerable or untrusted machine image remains deployed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  - id: CLOUD-G-08
+    pillar: CLOUD-G
+    name: Recovery configuration
+    cwe: [CWE-693]
+    root_cause: Machine restoration recreates unsafe access or configuration
+    failure: Machine restoration recreates unsafe access or configuration
+    evidence_mode: Machine restoration recreates unsafe access or configuration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-g
+
+  # ───────────── CLOUD-H : Containers and Docker ─────────────
+
+  - id: CLOUD-H-01
+    pillar: CLOUD-H
+    name: Privileged-container restriction
+    cwe: [CWE-250]
+    root_cause: Container receives unnecessary host-level authority
+    failure: Container receives unnecessary host-level authority
+    evidence_mode: Container receives unnecessary host-level authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+    uses_capability: [trivy]
+    maps_to_hypothesis: [privileged-container-escape]
+
+  - id: CLOUD-H-02
+    pillar: CLOUD-H
+    name: Docker socket protection
+    cwe: [CWE-284]
+    root_cause: Untrusted workloads can control the container runtime
+    failure: Untrusted workloads can control the container runtime
+    evidence_mode: Untrusted workloads can control the container runtime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+    maps_to_hypothesis: [docker-socket-mount]
+
+  - id: CLOUD-H-03
+    pillar: CLOUD-H
+    name: Host namespace isolation
+    cwe: [CWE-668]
+    root_cause: Container shares sensitive host namespaces
+    failure: Container shares sensitive host namespaces
+    evidence_mode: Container shares sensitive host namespaces (hostNetwork/hostPID/hostIPC)
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  - id: CLOUD-H-04
+    pillar: CLOUD-H
+    name: Capability minimization
+    cwe: [CWE-250]
+    root_cause: Unnecessary Linux capabilities increase workload authority
+    failure: Unnecessary Linux capabilities increase workload authority
+    evidence_mode: Unnecessary Linux capabilities increase workload authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  - id: CLOUD-H-05
+    pillar: CLOUD-H
+    name: Filesystem mount restriction
+    cwe: [CWE-668]
+    root_cause: Container receives unintended host filesystem access
+    failure: Container receives unintended host filesystem access
+    evidence_mode: Container receives unintended host filesystem access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  - id: CLOUD-H-06
+    pillar: CLOUD-H
+    name: Image provenance
+    cwe: [CWE-494]
+    root_cause: Untrusted or modified images are deployed
+    failure: Untrusted or modified images are deployed
+    evidence_mode: Untrusted or modified image is deployed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  - id: CLOUD-H-07
+    pillar: CLOUD-H
+    name: Runtime configuration integrity
+    cwe: [CWE-269]
+    root_cause: Container security settings permit unintended privilege expansion
+    failure: Container security settings permit unintended privilege expansion
+    evidence_mode: Container security settings permit unintended privilege expansion
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  - id: CLOUD-H-08
+    pillar: CLOUD-H
+    name: Container secret isolation
+    cwe: [CWE-200]
+    root_cause: Credentials are exposed through environment, mounts or image layers
+    failure: Credentials are exposed through environment, mounts or image layers
+    evidence_mode: Container credentials are exposed through env, mounts or image layers
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-h
+
+  # ───────────── CLOUD-I : Kubernetes and cluster security ─────────────
+
+  - id: CLOUD-I-01
+    pillar: CLOUD-I
+    name: RBAC privilege boundaries
+    cwe: [CWE-269]
+    root_cause: Excessive permissions allow unauthorized cluster operations
+    failure: Excessive permissions allow unauthorized cluster operations
+    evidence_mode: Excessive RBAC permissions allow unauthorized cluster operations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+    uses_capability: [kubescape]
+
+  - id: CLOUD-I-02
+    pillar: CLOUD-I
+    name: Service-account token restrictions
+    cwe: [CWE-200, CWE-284]
+    root_cause: Workloads receive unnecessary Kubernetes API credentials
+    failure: Workloads receive unnecessary Kubernetes API credentials
+    evidence_mode: Workloads receive unnecessary Kubernetes API credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+    maps_to_hypothesis: [sa-token-automount]
+
+  - id: CLOUD-I-03
+    pillar: CLOUD-I
+    name: Pod security enforcement
+    cwe: [CWE-250]
+    root_cause: Workloads bypass required security restrictions
+    failure: Workloads bypass required security restrictions
+    evidence_mode: Workload bypasses required Pod Security Standard
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+
+  - id: CLOUD-I-04
+    pillar: CLOUD-I
+    name: Admission-policy integrity
+    cwe: [CWE-284]
+    root_cause: Unsafe workload specifications are accepted
+    failure: Unsafe workload specifications are accepted
+    evidence_mode: Unsafe workload specification is accepted by admission policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+
+  - id: CLOUD-I-05
+    pillar: CLOUD-I
+    name: Namespace isolation
+    cwe: [CWE-668]
+    root_cause: Different trust domains share insufficient separation
+    failure: Different trust domains share insufficient separation
+    evidence_mode: Different trust domains share insufficient namespace separation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+
+  - id: CLOUD-I-06
+    pillar: CLOUD-I
+    name: NetworkPolicy enforcement
+    cwe: [CWE-668]
+    root_cause: Workloads communicate beyond intended network boundaries
+    failure: Workloads communicate beyond intended network boundaries
+    evidence_mode: Workloads communicate beyond intended NetworkPolicy boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+
+  - id: CLOUD-I-07
+    pillar: CLOUD-I
+    name: Secrets and etcd protection
+    cwe: [CWE-200]
+    root_cause: Kubernetes credentials or configuration are exposed
+    failure: Kubernetes credentials or configuration are exposed
+    evidence_mode: Kubernetes credentials or configuration are exposed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+
+  - id: CLOUD-I-08
+    pillar: CLOUD-I
+    name: Control-plane isolation
+    cwe: [CWE-668]
+    root_cause: Kubernetes API, kubelet or etcd is unnecessarily exposed
+    failure: Kubernetes API, kubelet or etcd is unnecessarily exposed
+    evidence_mode: Kubernetes API, kubelet or etcd is unnecessarily exposed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-i
+    maps_to_hypothesis: [exposed-kubelet]
+
+  # ───────────── CLOUD-J : Serverless and event-driven systems ─────────────
+
+  - id: CLOUD-J-01
+    pillar: CLOUD-J
+    name: Function invocation authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized principals can invoke protected functions
+    failure: Unauthorized principals can invoke protected functions
+    evidence_mode: Unauthorized principals can invoke protected functions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-02
+    pillar: CLOUD-J
+    name: Execution-role restriction
+    cwe: [CWE-269]
+    root_cause: Function receives excessive cloud permissions
+    failure: Function receives excessive cloud permissions
+    evidence_mode: Function receives excessive cloud permissions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-03
+    pillar: CLOUD-J
+    name: Event-source authorization
+    cwe: [CWE-862]
+    root_cause: Untrusted identities can submit unauthorized events
+    failure: Untrusted identities can submit unauthorized events
+    evidence_mode: Untrusted identities can submit unauthorized events
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-04
+    pillar: CLOUD-J
+    name: Trigger integrity
+    cwe: [CWE-284]
+    root_cause: Untrusted actors can modify function triggers or destinations
+    failure: Untrusted actors can modify function triggers or destinations
+    evidence_mode: Untrusted actors can modify function triggers or destinations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-05
+    pillar: CLOUD-J
+    name: Environment-secret isolation
+    cwe: [CWE-200]
+    root_cause: Function configuration exposes sensitive credentials
+    failure: Function configuration exposes sensitive credentials
+    evidence_mode: Function configuration exposes sensitive credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-06
+    pillar: CLOUD-J
+    name: Function version integrity
+    cwe: [CWE-494]
+    root_cause: Mutable aliases or deployments execute unintended code
+    failure: Mutable aliases or deployments execute unintended code
+    evidence_mode: Mutable alias or deployment executes unintended code
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-07
+    pillar: CLOUD-J
+    name: Runtime resource restrictions
+    cwe: [CWE-770]
+    root_cause: Execution exceeds permitted resource or concurrency budgets
+    failure: Execution exceeds permitted resource or concurrency budgets
+    evidence_mode: Function execution exceeds permitted resource or concurrency budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  - id: CLOUD-J-08
+    pillar: CLOUD-J
+    name: Asynchronous invocation integrity
+    cwe: [CWE-841]
+    root_cause: Retry, queue or dead-letter behavior violates intended processing guarantees
+    failure: Retry, queue or dead-letter behavior violates intended processing guarantees
+    evidence_mode: Retry or dead-letter behavior violates intended processing guarantee
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-j
+
+  # ───────────── CLOUD-K : Secrets and key management ─────────────
+
+  - id: CLOUD-K-01
+    pillar: CLOUD-K
+    name: Secret-storage isolation
+    cwe: [CWE-522]
+    root_cause: Credentials are stored in publicly accessible or insufficiently protected locations
+    failure: Credentials are stored in publicly accessible or insufficiently protected locations
+    evidence_mode: Credentials stored in publicly accessible or insufficiently protected location
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-02
+    pillar: CLOUD-K
+    name: Secret access policy
+    cwe: [CWE-862]
+    root_cause: Unintended principals can retrieve protected secrets
+    failure: Unintended principals can retrieve protected secrets
+    evidence_mode: Unintended principals can retrieve protected secrets
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-03
+    pillar: CLOUD-K
+    name: Key-management permissions
+    cwe: [CWE-284]
+    root_cause: Unauthorized identities can use or administer cryptographic keys
+    failure: Unauthorized identities can use or administer cryptographic keys
+    evidence_mode: Unauthorized identities can use or administer cryptographic keys
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-04
+    pillar: CLOUD-K
+    name: Rotation integrity
+    cwe: [CWE-613]
+    root_cause: Compromised credentials remain valid beyond the intended rotation process
+    failure: Compromised credentials remain valid beyond the intended rotation process
+    evidence_mode: Compromised credentials remain valid beyond intended rotation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-05
+    pillar: CLOUD-K
+    name: Secret delivery
+    cwe: [CWE-200]
+    root_cause: Credentials leak through environment, logs or deployment artifacts
+    failure: Credentials leak through environment, logs or deployment artifacts
+    evidence_mode: Credentials leak through environment, logs or deployment artifacts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-06
+    pillar: CLOUD-K
+    name: Key separation
+    cwe: [CWE-320]
+    root_cause: Encryption, signing and authentication purposes are improperly combined
+    failure: Encryption, signing and authentication purposes are improperly combined
+    evidence_mode: Encryption, signing and authentication purposes are improperly combined
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-07
+    pillar: CLOUD-K
+    name: Key lifecycle
+    cwe: [CWE-665]
+    root_cause: Disabled, deleted or expired keys are mishandled
+    failure: Disabled, deleted or expired keys are mishandled
+    evidence_mode: Disabled, deleted or expired key is mishandled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  - id: CLOUD-K-08
+    pillar: CLOUD-K
+    name: Secret auditability
+    cwe: [CWE-778]
+    root_cause: Secret access and administrative changes lack sufficient attribution
+    failure: Secret access and administrative changes lack sufficient attribution
+    evidence_mode: Secret access and administrative changes lack sufficient attribution
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-k
+
+  # ───────────── CLOUD-L : Databases and managed data services ─────────────
+
+  - id: CLOUD-L-01
+    pillar: CLOUD-L
+    name: Public database exposure
+    cwe: [CWE-668]
+    root_cause: Database is reachable outside its intended network boundary
+    failure: Database is reachable outside its intended network boundary
+    evidence_mode: Database is reachable outside its intended network boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-02
+    pillar: CLOUD-L
+    name: Database identity permissions
+    cwe: [CWE-269]
+    root_cause: Application identity has excessive database privileges
+    failure: Application identity has excessive database privileges
+    evidence_mode: Application identity has excessive database privileges
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-03
+    pillar: CLOUD-L
+    name: Tenant data isolation
+    cwe: [CWE-862]
+    root_cause: Database access crosses intended tenant boundaries
+    failure: Database access crosses intended tenant boundaries
+    evidence_mode: Database access crosses intended tenant boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-04
+    pillar: CLOUD-L
+    name: Backup confidentiality
+    cwe: [CWE-200]
+    root_cause: Database backups are exposed to unauthorized identities
+    failure: Database backups are exposed to unauthorized identities
+    evidence_mode: Database backups are exposed to unauthorized identities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-05
+    pillar: CLOUD-L
+    name: Encryption configuration
+    cwe: [CWE-311]
+    root_cause: Required data encryption protections are absent or ineffective
+    failure: Required data encryption protections are absent or ineffective
+    evidence_mode: Required data-encryption protection is absent or ineffective
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-06
+    pillar: CLOUD-L
+    name: Administrative interface exposure
+    cwe: [CWE-668]
+    root_cause: Database administration services are unnecessarily accessible
+    failure: Database administration services are unnecessarily accessible
+    evidence_mode: Database administration service is unnecessarily accessible
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-07
+    pillar: CLOUD-L
+    name: Replication and export integrity
+    cwe: [CWE-284]
+    root_cause: Replicated or exported data reaches unauthorized destinations
+    failure: Replicated or exported data reaches unauthorized destinations
+    evidence_mode: Replicated or exported data reaches unauthorized destinations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  - id: CLOUD-L-08
+    pillar: CLOUD-L
+    name: Audit and retention integrity
+    cwe: [CWE-778]
+    root_cause: Database access or destructive changes cannot be adequately reconstructed
+    failure: Database access or destructive changes cannot be adequately reconstructed
+    evidence_mode: Database access or destructive changes cannot be adequately reconstructed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-l
+
+  # ───────────── CLOUD-M : Control planes and management APIs ─────────────
+
+  - id: CLOUD-M-01
+    pillar: CLOUD-M
+    name: Management API authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized identities modify cloud resources
+    failure: Unauthorized identities modify cloud resources
+    evidence_mode: Unauthorized identities modify cloud resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+    uses_capability: [prowler]
+
+  - id: CLOUD-M-02
+    pillar: CLOUD-M
+    name: Administrative privilege separation
+    cwe: [CWE-269]
+    root_cause: Ordinary workload identities acquire control-plane authority
+    failure: Ordinary workload identities acquire control-plane authority
+    evidence_mode: Ordinary workload identities acquire control-plane authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-03
+    pillar: CLOUD-M
+    name: Policy modification integrity
+    cwe: [CWE-284]
+    root_cause: Unauthorized actors weaken security policies
+    failure: Unauthorized actors weaken security policies
+    evidence_mode: Unauthorized actors weaken security policies
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-04
+    pillar: CLOUD-M
+    name: Resource ownership integrity
+    cwe: [CWE-668]
+    root_cause: Resource creation or transfer crosses intended account boundaries
+    failure: Resource creation or transfer crosses intended account boundaries
+    evidence_mode: Resource creation or transfer crosses intended account boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-05
+    pillar: CLOUD-M
+    name: Deployment authorization
+    cwe: [CWE-862]
+    root_cause: Unapproved principals deploy or modify production resources
+    failure: Unapproved principals deploy or modify production resources
+    evidence_mode: Unapproved principals deploy or modify production resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-06
+    pillar: CLOUD-M
+    name: API version and operation controls
+    cwe: [CWE-284]
+    root_cause: Unsupported or unintended operations bypass expected policy handling
+    failure: Unsupported or unintended operations bypass expected policy handling
+    evidence_mode: Unsupported or unintended operations bypass expected policy handling
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-07
+    pillar: CLOUD-M
+    name: Control-plane audit integrity
+    cwe: [CWE-778]
+    root_cause: Administrative modifications are not sufficiently attributable
+    failure: Administrative modifications are not sufficiently attributable
+    evidence_mode: Administrative modifications are not sufficiently attributable
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  - id: CLOUD-M-08
+    pillar: CLOUD-M
+    name: Emergency-access governance
+    cwe: [CWE-269]
+    root_cause: Break-glass access remains broader or more persistent than intended
+    failure: Break-glass access remains broader or more persistent than intended
+    evidence_mode: Break-glass access remains broader or more persistent than intended
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-m
+
+  # ───────────── CLOUD-N : Infrastructure as code and deployment ─────────────
+
+  - id: CLOUD-N-01
+    pillar: CLOUD-N
+    name: Infrastructure policy validation
+    cwe: [CWE-693]
+    root_cause: Insecure infrastructure definitions pass deployment validation
+    failure: Insecure infrastructure definitions pass deployment validation
+    evidence_mode: Insecure infrastructure definitions pass deployment validation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+    uses_capability: [checkov]
+
+  - id: CLOUD-N-02
+    pillar: CLOUD-N
+    name: Secret-in-code prevention
+    cwe: [CWE-798]
+    root_cause: Credentials are embedded in infrastructure templates or repositories
+    failure: Credentials are embedded in infrastructure templates or repositories
+    evidence_mode: Credentials embedded in infrastructure templates or repositories
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+    maps_to_hypothesis: [hardcoded-cred-iac]
+
+  - id: CLOUD-N-03
+    pillar: CLOUD-N
+    name: Deployment identity restriction
+    cwe: [CWE-269]
+    root_cause: CI/CD identities possess excessive cloud authority
+    failure: CI/CD identities possess excessive cloud authority
+    evidence_mode: CI/CD identities possess excessive cloud authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  - id: CLOUD-N-04
+    pillar: CLOUD-N
+    name: Template integrity
+    cwe: [CWE-494]
+    root_cause: Untrusted changes modify infrastructure resources
+    failure: Untrusted changes modify infrastructure resources
+    evidence_mode: Untrusted changes modify infrastructure resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  - id: CLOUD-N-05
+    pillar: CLOUD-N
+    name: Drift detection
+    cwe: [CWE-1189]
+    root_cause: Production configuration diverges from approved security settings
+    failure: Production configuration diverges from approved security settings
+    evidence_mode: Production configuration diverges from approved security settings
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  - id: CLOUD-N-06
+    pillar: CLOUD-N
+    name: Dependency and module provenance
+    cwe: [CWE-494]
+    root_cause: Untrusted modules or deployment dependencies are incorporated
+    failure: Untrusted modules or deployment dependencies are incorporated
+    evidence_mode: Untrusted modules or deployment dependencies are incorporated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  - id: CLOUD-N-07
+    pillar: CLOUD-N
+    name: Environment separation
+    cwe: [CWE-668]
+    root_cause: Development and production trust boundaries are improperly shared
+    failure: Development and production trust boundaries are improperly shared
+    evidence_mode: Development and production trust boundaries are improperly shared
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  - id: CLOUD-N-08
+    pillar: CLOUD-N
+    name: Destructive-change protection
+    cwe: [CWE-284]
+    root_cause: Deployment changes remove protected resources or safeguards
+    failure: Deployment changes remove protected resources or safeguards
+    evidence_mode: Deployment changes remove protected resources or safeguards
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-n
+
+  # ───────────── CLOUD-O : Logging, monitoring and detection ─────────────
+
+  - id: CLOUD-O-01
+    pillar: CLOUD-O
+    name: Audit-log coverage
+    cwe: [CWE-778]
+    root_cause: Important administrative events are not recorded
+    failure: Important administrative events are not recorded
+    evidence_mode: Important administrative events are not recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-02
+    pillar: CLOUD-O
+    name: Log access restriction
+    cwe: [CWE-284]
+    root_cause: Unauthorized identities can modify or delete security logs
+    failure: Unauthorized identities can modify or delete security logs
+    evidence_mode: Unauthorized identities can modify or delete security logs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-03
+    pillar: CLOUD-O
+    name: Identity attribution
+    cwe: [CWE-778]
+    root_cause: Cloud operations cannot be reliably associated with their originating principals
+    failure: Cloud operations cannot be reliably associated with their originating principals
+    evidence_mode: Cloud operations cannot be reliably associated with originating principal
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-04
+    pillar: CLOUD-O
+    name: Cross-account log centralization
+    cwe: [CWE-778]
+    root_cause: Security events are missing from centralized monitoring
+    failure: Security events are missing from centralized monitoring
+    evidence_mode: Security events are missing from centralized monitoring
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-05
+    pillar: CLOUD-O
+    name: Alert-rule integrity
+    cwe: [CWE-693]
+    root_cause: Security-relevant activity does not trigger expected detection
+    failure: Security-relevant activity does not trigger expected detection
+    evidence_mode: Security-relevant activity does not trigger expected detection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-06
+    pillar: CLOUD-O
+    name: Sensitive-data logging
+    cwe: [CWE-532]
+    root_cause: Credentials or confidential information enter logs
+    failure: Credentials or confidential information enter logs
+    evidence_mode: Credentials or confidential information enter logs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-07
+    pillar: CLOUD-O
+    name: Retention enforcement
+    cwe: [CWE-778]
+    root_cause: Security records expire before the required retention period
+    failure: Security records expire before the required retention period
+    evidence_mode: Security records expire before required retention period
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  - id: CLOUD-O-08
+    pillar: CLOUD-O
+    name: Incident-response visibility
+    cwe: [CWE-778]
+    root_cause: Cloud activity cannot be reconstructed across services
+    failure: Cloud activity cannot be reconstructed across services
+    evidence_mode: Cloud activity cannot be reconstructed across services
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-o
+
+  # ───────────── CLOUD-P : Backup, recovery and resilience ─────────────
+
+  - id: CLOUD-P-01
+    pillar: CLOUD-P
+    name: Backup access isolation
+    cwe: [CWE-284]
+    root_cause: Production identities can unnecessarily modify protected backups
+    failure: Production identities can unnecessarily modify protected backups
+    evidence_mode: Production identities can unnecessarily modify protected backups
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-02
+    pillar: CLOUD-P
+    name: Immutable retention enforcement
+    cwe: [CWE-693]
+    root_cause: Backup retention controls can be disabled or bypassed
+    failure: Backup retention controls can be disabled or bypassed
+    evidence_mode: Backup retention controls can be disabled or bypassed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-03
+    pillar: CLOUD-P
+    name: Recovery identity separation
+    cwe: [CWE-269]
+    root_cause: Recovery operations rely on compromised production credentials
+    failure: Recovery operations rely on compromised production credentials
+    evidence_mode: Recovery operations rely on compromised production credentials
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-04
+    pillar: CLOUD-P
+    name: Cross-account backup isolation
+    cwe: [CWE-668]
+    root_cause: Production compromise exposes independently protected backup accounts
+    failure: Production compromise exposes independently protected backup accounts
+    evidence_mode: Production compromise exposes independently protected backup accounts
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-05
+    pillar: CLOUD-P
+    name: Snapshot confidentiality
+    cwe: [CWE-200]
+    root_cause: Backup snapshots contain accessible sensitive data
+    failure: Backup snapshots contain accessible sensitive data
+    evidence_mode: Backup snapshots contain accessible sensitive data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-06
+    pillar: CLOUD-P
+    name: Restore integrity
+    cwe: [CWE-494]
+    root_cause: Recovery restores compromised or untrusted configuration
+    failure: Recovery restores compromised or untrusted configuration
+    evidence_mode: Recovery restores compromised or untrusted configuration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-07
+    pillar: CLOUD-P
+    name: Recovery authorization
+    cwe: [CWE-862]
+    root_cause: Unauthorized principals can initiate or alter restoration
+    failure: Unauthorized principals can initiate or alter restoration
+    evidence_mode: Unauthorized principals can initiate or alter restoration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p
+
+  - id: CLOUD-P-08
+    pillar: CLOUD-P
+    name: Recovery verification
+    cwe: [CWE-693]
+    root_cause: Backups are not regularly tested for integrity and recoverability
+    failure: Backups are not regularly tested for integrity and recoverability
+    evidence_mode: Backups are not regularly tested for integrity and recoverability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#cloud-p

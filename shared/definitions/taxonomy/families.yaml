@@ -1,0 +1,142 @@
+# CHAINMAP V5 canonical family registry.
+#
+# Single source of truth for the 28 research families the Ars0n fork recognises.
+# Pulled from the live taxonomy YAML set at server/custom/config/taxonomy_*.yaml
+# so the scaffolder and the loader-side parity test read the same list — no
+# second copy to drift.
+#
+# Two statuses coexist and must not be conflated:
+#   - canonical: the family is one of the 28 CHAINMAP V5 families
+#   - implemented: Ars0n ships a taxonomy_<family>.yaml AND a dispatcher for it
+#
+# The 17-family Ars0n implementation baseline is a snapshot of `implemented`.
+# It is not a reason to rename or collapse the remaining 11 canonical families.
+#
+# SECRETS vs legacy SEC: retain the reconciliation until the actual registry
+# mapping is verified. Today the live taxonomy carries `SEC`; `SECRETS` is the
+# target name a future rename will use. Treat both as the same family for now.
+#
+# One primary family per finding. Secondary families describe demonstrated
+# chain dependencies, not merely related technologies.
+
+families:
+  - code: ABUSE
+    name: Abuse of functionality
+    owns: Legitimate features used in attacks — rate-limit evasion, lifecycle abuse
+
+  - code: AI
+    name: AI applications
+    owns: Agents, MCP, prompt handling, LLM-backed features
+
+  - code: API
+    name: API security
+    owns: Schema violation, REST/GraphQL contract abuse, SDK differentials
+
+  - code: AUTH
+    name: Authentication
+    owns: Login, 2FA, session establishment
+
+  - code: AUTHZ
+    name: Authorization and tenant isolation
+    owns: BOLA, BFLA, IDOR, cross-tenant reads
+
+  - code: BINARY
+    name: Native code and reversing
+    owns: Memory corruption, format strings, ROP, binary protections
+
+  - code: CACHE
+    name: Caching behaviour
+    owns: Cache deception, cache poisoning, variant key confusion
+
+  - code: CLIENT
+    name: Browser trust and cross-origin
+    owns: XSS, CORS, CSP bypass, postMessage, DOM clobbering
+
+  - code: CLOUD
+    name: Cloud and metadata
+    owns: IMDS, workload identity, cloud SDK abuse
+
+  - code: CONCUR
+    name: Concurrency and timing
+    owns: TOCTOU, race conditions, lifecycle gaps
+
+  - code: CONFIG
+    name: Configuration
+    owns: Defaults, hardening gaps, environmental leakage
+
+  - code: CRYPTO
+    name: Cryptography
+    owns: Key handling, algorithm misuse, signing/verification bypass
+
+  - code: CVE
+    name: Known-CVE instrumentation
+    owns: Patch archaeology, 1-day variant hunting
+
+  - code: DATA
+    name: Data lifecycle
+    owns: Drafts, exports, imports, retention, deletion semantics
+
+  - code: FETCH
+    name: Server-side fetching and SSRF
+    owns: Outbound HTTP primitives, URL parser differentials
+
+  - code: FILE
+    name: File handling
+    owns: Uploads, path traversal, archive extraction, download controls
+
+  - code: HTTP
+    name: HTTP protocol
+    owns: Smuggling, header injection, host header, conflicting framings
+
+  - code: IAM
+    name: Federation and delegated identity
+    owns: OAuth, SAML, OIDC, delegation, impersonation
+
+  - code: INJECT
+    name: Interpreter and query security
+    owns: SSTI, SQLi, cmd inj, EL inj, eval sinks
+
+  - code: INTEG
+    name: Integrity and tamper
+    owns: Signature bypass, update MITM, content tamper
+
+  - code: INTEL
+    name: Open-source intelligence
+    owns: Secret exposure, scope leakage, metadata disclosure
+
+  - code: LOGIC
+    name: Business logic
+    owns: Workflow bypass, state machine abuse, invariant violations
+
+  - code: MOBILE
+    name: Mobile applications
+    owns: Exported components, WebView surface, deep links, pinning
+
+  - code: PARSER
+    name: Document and format parsers
+    owns: XXE, deserialisation, image, archive, protobuf parsers
+
+  - code: SEC
+    name: Secrets and key handling
+    # HH's canonical family code for the same family is SECRETS (hh map
+    # families). Ars0n's live taxonomy body declares family: SEC and that
+    # stays authoritative here; the alias lets the integration adapter
+    # translate inbound codes without either side renaming its registry.
+    aliases: [SECRETS]
+    owns: |
+      Credential storage, rotation, exfiltration. The taxonomy filename is
+      taxonomy_secrets.yaml, the body declares family: SEC, and SEC is
+      the canonical code. HH uses SECRETS for the same family — the
+      alias above resolves it.
+
+  - code: SESS
+    name: Session management
+    owns: Session fixation, prediction, forced logout, lifetime
+
+  - code: SUPPLY
+    name: Supply chain
+    owns: Dependency confusion, typosquat, maintainer compromise
+
+  - code: XSS
+    name: Cross-site scripting
+    owns: Legacy subfamily of CLIENT, kept canonical for historical cross-references

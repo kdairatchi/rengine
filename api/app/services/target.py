@@ -131,6 +131,15 @@ _NAME_TOO_LONG = f"Display name is longer than {MAX_DISPLAY_NAME_LEN} characters
 
 logger = logging.getLogger(__name__)
 
+
+# Ticket 43b — in-memory cache of the most recent intake-doctor summary
+# per project. Replaced by a real IntakeReport table in 43c.
+_LAST_TARGET_SUMMARIES: dict[str, dict] = {}
+
+
+def last_intake_doctor_summary(project_id: str) -> dict | None:
+    return _LAST_TARGET_SUMMARIES.get(project_id)
+
 QUEUE_REFUSED = (
     "The task queue did not accept the lookup. "
     "Check that the worker services are running."
@@ -603,7 +612,42 @@ class TargetService:
         await asyncio.to_thread(self._dispatch_post_target_creation, [target])
         await self._attach_connectors(target.project_id)
 
+        # Ticket 43b: fire intake doctor + cleanup for the new target.
+        # Non-fatal — a broken check NEVER refuses the ingest.
+        await self._run_intake_doctor(target)
+
         return self._to_target_read(target, stored)
+
+    async def _run_intake_doctor(self, target) -> None:
+        """Ticket 43b — intake doctor on target ingest.
+
+        Target kind is `target.<type>` so target_type-specific checks
+        (e.g. strix_binary_present for URL targets) fire. Doctor +
+        cleanup are wrapped in a blanket try/except.
+        """
+        try:
+            from shared.services.intake import IntakeDoctor
+
+            kind = f"target.{(target.target_type or 'unknown').lower()}"
+            summary = await IntakeDoctor().run(
+                intake_kind=kind,
+                context={
+                    "target_id": str(target.id),
+                    "db_session": self.session,
+                },
+            )
+            logger.info(
+                "intake doctor (target) target_id=%s kind=%s summary=%s",
+                target.id,
+                kind,
+                summary.as_dict(),
+            )
+            # Cache the last summary on an attribute so the
+            # GET /intake/doctor endpoint can read it. 43c follow-up:
+            # persist to a real IntakeReport row instead.
+            _LAST_TARGET_SUMMARIES[str(target.project_id)] = summary.as_dict()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("intake doctor (target) failed: %s", exc)
 
     async def missing_targets(self, values: list[str], project_id: UUID) -> list[str]:
         """The values among these that name no target of the project."""

@@ -184,6 +184,14 @@ class SurfaceScopeService:
         cached = self._picked.get((project_id, dimension))
         if cached is not None:
             return cached
+        # Artifact-centric dimensions (BINARY/APK uploads) don't flow through
+        # scan coverage — their blobs are ingested via /artifacts/ingest/* and
+        # tracked by BinaryTargetLink, not Scan rows. Returning no picks keeps
+        # the dashboard/count queries scan-model-safe; artifact counts come from
+        # the artifacts router instead.
+        if dimension not in TABLES:
+            self._picked[(project_id, dimension)] = []
+            return []
         model = TABLES[dimension]
         rows = await self.session.execute(
             newest_covering(model, dimension).where(Scan.project_id == project_id)

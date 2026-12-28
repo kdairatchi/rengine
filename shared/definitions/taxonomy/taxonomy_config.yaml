@@ -1,0 +1,1284 @@
+# Ars0n Custom Research — CONFIG Taxonomy (security configuration,
+# hardening baselines, defaults, environment drift, deployment
+# settings, trust configuration and configuration-induced
+# vulnerabilities). OWASP Top 10 2025 A02 is the primary anchor.
+#
+# 128 requirements across 16 architectural pillars (CONFIG-A..CONFIG-P).
+# Same shape as the preceding twenty-three volumes. Boundary:
+#   CLOUD — cloud-service vulnerabilities themselves
+#   SEC   — secret lifecycle
+#   IAM   — identity management
+#   SUPPLY — software provenance
+#   CONFIG — the SECURITY STATE produced by configuration
+# CONFIG-H (cloud resource configuration) overlaps CLOUD but focuses
+# on unsafe configuration of cloud services, not the service surface.
+#
+# Sources: OWASP Top 10 2025 A02 (Security Misconfiguration),
+# OWASP ASVS 5.0 V13, NIST SP 800-128, OWASP DevSecOps Guideline,
+# OWASP API Security Top 10 (API8:2023 Security Misconfiguration),
+# MITRE CWE 5.0 (CWE-16/20/117/200/209/250/269/276/284/295/319/326/
+# 327/346/436/444/497/502/532/538/548/552/636/668/693/732/755/778/
+# 779/829/923/942/1189/1392/1393), CIS Benchmarks, Kubernetes
+# Hardening Guidance.
+#
+# uses_capability names the operator's existing arsenal — Trivy,
+# Checkov, KICS, Prowler, Lynis, Kubescape, kube-bench, Kyverno,
+# OPA, Conftest, KubeLinter, OpenSCAP, Semgrep, nuclei. Build-on-top
+# rule: zero new scanners, zero new DBs, zero new MCPs.
+
+version: 1
+family: CONFIG
+family_name: Security configuration + hardening — secure defaults, environment separation, network exposure, web-server config, TLS, filesystem permissions, container+cloud configuration, policy engines, parsing+precedence, drift and exposure
+source_authorities:
+  - OWASP Top 10 2025 A02 Security Misconfiguration
+  - OWASP ASVS 5.0 V13
+  - OWASP API Security Top 10 2023 API8
+  - OWASP DevSecOps Guideline
+  - NIST SP 800-128
+  - MITRE CWE 5.0
+  - CIS Benchmarks
+  - Kubernetes Hardening Guidance
+
+pillars:
+  - id: CONFIG-A
+    name: Secure defaults and baseline integrity
+    objective: Enforce secure-by-default configuration, remove defaults, close demo/setup endpoints and enforce baseline.
+  - id: CONFIG-B
+    name: Environment and deployment separation
+    objective: Separate dev/staging/prod environments, test data, access controls and deployment configurations.
+  - id: CONFIG-C
+    name: Network exposure and service binding
+    objective: Restrict interface binding, management ports, internal services, administrative interfaces and segmentation.
+  - id: CONFIG-D
+    name: Application and web-server configuration
+    objective: Enforce security headers, HTTP methods, host validation, directory listing, error disclosure and diagnostics restrictions.
+  - id: CONFIG-E
+    name: TLS and transport configuration
+    objective: Enforce TLS versions, ciphers, cert validation, hostname verification, expiry, HSTS and internal transport.
+  - id: CONFIG-F
+    name: File permissions and filesystem configuration
+    objective: Protect sensitive files, config files, temp files, logs and backups via correct permissions and isolation.
+  - id: CONFIG-G
+    name: Container and orchestration configuration
+    objective: Restrict container privileges, non-root, capabilities, host mounts, namespaces, network policies and admission.
+  - id: CONFIG-H
+    name: Cloud resource configuration
+    objective: Enforce object-storage restrictions, resource policies, security groups, DB exposure, logging, encryption and management plane.
+  - id: CONFIG-I
+    name: Identity and access configuration
+    objective: Enforce least privilege, admin restrictions, service-account scope, anonymous access and permission inheritance.
+  - id: CONFIG-J
+    name: Logging, monitoring and diagnostics configuration
+    objective: Enforce security-event logging, audit integrity, sensitive-data redaction, log access and alerting.
+  - id: CONFIG-K
+    name: Database and data-service configuration
+    objective: Restrict database network exposure, authentication, privilege, encryption, backups and audit.
+  - id: CONFIG-L
+    name: API and protocol configuration
+    objective: Control API documentation exposure, HTTP methods, CORS policy, content-type enforcement, WebSocket and gateway policy.
+  - id: CONFIG-M
+    name: Security policy and policy-engine configuration
+    objective: Enforce policy enabled, default-deny, conflict resolution, exceptions, update authorization and fail-closed behavior.
+  - id: CONFIG-N
+    name: Configuration parsing and precedence
+    objective: Validate configuration types, precedence, env-var overrides, duplicate keys, defaults, deserialization and parser errors.
+  - id: CONFIG-O
+    name: Configuration lifecycle and drift
+    objective: Authorize changes, track versions, detect drift, enforce baselines, protect rollback and remediate drift.
+  - id: CONFIG-P
+    name: Configuration exposure and information leakage
+    objective: Restrict configuration endpoints, environment info, internal paths, topology, service endpoints and deployment metadata.
+
+requirements:
+  # ─────────── CONFIG-A — Secure defaults + baseline ───────────
+  - id: CONFIG-A-01
+    pillar: CONFIG-A
+    name: Secure-by-default configuration
+    cwe: [CWE-1188]
+    root_cause: Secure-by-default configuration absent
+    failure: Secure-by-default configuration absent
+    evidence_mode: Default configuration secure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+    uses_capability: [Trivy]
+
+  - id: CONFIG-A-02
+    pillar: CONFIG-A
+    name: Default credential removal
+    cwe: [CWE-1392]
+    root_cause: Vendor default credentials retained
+    failure: Vendor default credentials retained
+    evidence_mode: Default credentials removed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+    maps_to_hypothesis: [default-cred-retained]
+
+  - id: CONFIG-A-03
+    pillar: CONFIG-A
+    name: Default permission restriction
+    cwe: [CWE-276]
+    root_cause: Default permissions overly permissive
+    failure: Default permissions overly permissive
+    evidence_mode: Default permissions restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+
+  - id: CONFIG-A-04
+    pillar: CONFIG-A
+    name: Unnecessary feature removal
+    cwe: [CWE-1189]
+    root_cause: Unnecessary features enabled
+    failure: Unnecessary features enabled
+    evidence_mode: Unneeded features disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+
+  - id: CONFIG-A-05
+    pillar: CONFIG-A
+    name: Sample and demonstration endpoint removal
+    cwe: [CWE-1188]
+    root_cause: Demo/sample endpoints present in production
+    failure: Demo/sample endpoints present in production
+    evidence_mode: Sample endpoints removed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+    maps_to_hypothesis: [sample-endpoint-exposed]
+
+  - id: CONFIG-A-06
+    pillar: CONFIG-A
+    name: Debug functionality disabled
+    cwe: [CWE-489]
+    root_cause: Debug functionality reachable in production
+    failure: Debug functionality reachable in production
+    evidence_mode: Debug functionality disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+    maps_to_hypothesis: [debug-endpoint-prod]
+
+  - id: CONFIG-A-07
+    pillar: CONFIG-A
+    name: Initial installation hardening
+    cwe: [CWE-1188]
+    root_cause: Initial installation not hardened
+    failure: Initial installation not hardened
+    evidence_mode: Installation hardening applied
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+
+  - id: CONFIG-A-08
+    pillar: CONFIG-A
+    name: Baseline configuration enforcement
+    cwe: [CWE-1393]
+    root_cause: Baseline configuration not enforced
+    failure: Baseline configuration not enforced
+    evidence_mode: Baseline enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-a
+    uses_capability: [OpenSCAP]
+
+  # ─────────── CONFIG-B — Environment separation ───────────
+  - id: CONFIG-B-01
+    pillar: CONFIG-B
+    name: Development/production separation
+    cwe: [CWE-668]
+    root_cause: Dev and prod share trust boundary
+    failure: Dev and prod share trust boundary
+    evidence_mode: Dev/prod separation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-02
+    pillar: CONFIG-B
+    name: Staging isolation
+    cwe: [CWE-668]
+    root_cause: Staging bleeds to prod
+    failure: Staging bleeds to prod
+    evidence_mode: Staging isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-03
+    pillar: CONFIG-B
+    name: Environment-specific access controls
+    cwe: [CWE-284]
+    root_cause: Access controls not environment-specific
+    failure: Access controls not environment-specific
+    evidence_mode: Per-env access controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-04
+    pillar: CONFIG-B
+    name: Environment-specific endpoint restrictions
+    cwe: [CWE-668]
+    root_cause: Non-prod endpoints reachable from prod
+    failure: Non-prod endpoints reachable from prod
+    evidence_mode: Endpoint restrictions env-specific
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-05
+    pillar: CONFIG-B
+    name: Test-data isolation
+    cwe: [CWE-668]
+    root_cause: Test data mingled with prod data
+    failure: Test data mingled with prod data
+    evidence_mode: Test data isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-06
+    pillar: CONFIG-B
+    name: Development feature isolation
+    cwe: [CWE-489]
+    root_cause: Dev-only features exposed in prod
+    failure: Dev-only features exposed in prod
+    evidence_mode: Dev features isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-07
+    pillar: CONFIG-B
+    name: Deployment configuration consistency
+    cwe: [CWE-16]
+    root_cause: Deployment configuration inconsistent across envs
+    failure: Deployment configuration inconsistent across envs
+    evidence_mode: Deployment configuration verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  - id: CONFIG-B-08
+    pillar: CONFIG-B
+    name: Production environment protection
+    cwe: [CWE-284]
+    root_cause: Production environment not hardened
+    failure: Production environment not hardened
+    evidence_mode: Prod environment protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-b
+
+  # ─────────── CONFIG-C — Network exposure ───────────
+  - id: CONFIG-C-01
+    pillar: CONFIG-C
+    name: Interface binding restrictions
+    cwe: [CWE-668]
+    root_cause: Service bound to 0.0.0.0 unnecessarily
+    failure: Service bound to 0.0.0.0 unnecessarily
+    evidence_mode: Interface binding restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+    maps_to_hypothesis: [service-bound-publicly]
+
+  - id: CONFIG-C-02
+    pillar: CONFIG-C
+    name: Management-port exposure
+    cwe: [CWE-668]
+    root_cause: Management port externally reachable
+    failure: Management port externally reachable
+    evidence_mode: Management ports internal-only
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+    uses_capability: [nuclei]
+    maps_to_hypothesis: [exposed-mgmt-port]
+
+  - id: CONFIG-C-03
+    pillar: CONFIG-C
+    name: Internal service exposure
+    cwe: [CWE-668]
+    root_cause: Internal service externally reachable
+    failure: Internal service externally reachable
+    evidence_mode: Internal services scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+
+  - id: CONFIG-C-04
+    pillar: CONFIG-C
+    name: Administrative interface isolation
+    cwe: [CWE-284]
+    root_cause: Admin interface externally reachable
+    failure: Admin interface externally reachable
+    evidence_mode: Admin interface isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+    maps_to_hypothesis: [exposed-admin-panel]
+
+  - id: CONFIG-C-05
+    pillar: CONFIG-C
+    name: Unnecessary service exposure
+    cwe: [CWE-1189]
+    root_cause: Unneeded service exposed
+    failure: Unneeded service exposed
+    evidence_mode: Unneeded services removed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+
+  - id: CONFIG-C-06
+    pillar: CONFIG-C
+    name: Firewall rule integrity
+    cwe: [CWE-923]
+    root_cause: Firewall rule inconsistent with intent
+    failure: Firewall rule inconsistent with intent
+    evidence_mode: Firewall rules verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+
+  - id: CONFIG-C-07
+    pillar: CONFIG-C
+    name: Network segmentation configuration
+    cwe: [CWE-668]
+    root_cause: Network segmentation missing
+    failure: Network segmentation missing
+    evidence_mode: Segmentation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+
+  - id: CONFIG-C-08
+    pillar: CONFIG-C
+    name: Service-to-service access restrictions
+    cwe: [CWE-284]
+    root_cause: Service-to-service access unrestricted
+    failure: Service-to-service access unrestricted
+    evidence_mode: Service-to-service ACLs enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-c
+
+  # ─────────── CONFIG-D — Web server + app ───────────
+  - id: CONFIG-D-01
+    pillar: CONFIG-D
+    name: Security header configuration
+    cwe: [CWE-693]
+    root_cause: Security headers missing or misconfigured
+    failure: Security headers missing or misconfigured
+    evidence_mode: Security headers validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  - id: CONFIG-D-02
+    pillar: CONFIG-D
+    name: HTTP method restrictions
+    cwe: [CWE-650]
+    root_cause: Unneeded HTTP methods enabled
+    failure: Unneeded HTTP methods enabled
+    evidence_mode: HTTP methods restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  - id: CONFIG-D-03
+    pillar: CONFIG-D
+    name: Host and virtual-host validation
+    cwe: [CWE-20]
+    root_cause: Host/virtual-host not validated
+    failure: Host/virtual-host not validated
+    evidence_mode: Host validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  - id: CONFIG-D-04
+    pillar: CONFIG-D
+    name: Directory listing restrictions
+    cwe: [CWE-548]
+    root_cause: Directory listing enabled
+    failure: Directory listing enabled
+    evidence_mode: Directory listing disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  - id: CONFIG-D-05
+    pillar: CONFIG-D
+    name: Error disclosure configuration
+    cwe: [CWE-209]
+    root_cause: Verbose errors returned in production
+    failure: Verbose errors returned in production
+    evidence_mode: Error disclosure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+    maps_to_hypothesis: [verbose-error-leak]
+
+  - id: CONFIG-D-06
+    pillar: CONFIG-D
+    name: Debug and diagnostics restrictions
+    cwe: [CWE-489]
+    root_cause: Diagnostics endpoints exposed
+    failure: Diagnostics endpoints exposed
+    evidence_mode: Debug/diag restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+    maps_to_hypothesis: [actuator-exposed]
+
+  - id: CONFIG-D-07
+    pillar: CONFIG-D
+    name: Request-size and timeout configuration
+    cwe: [CWE-770]
+    root_cause: Request-size/timeout not bounded
+    failure: Request-size/timeout not bounded
+    evidence_mode: Request limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  - id: CONFIG-D-08
+    pillar: CONFIG-D
+    name: Secure application framework settings
+    cwe: [CWE-16]
+    root_cause: Framework settings insecure
+    failure: Framework settings insecure
+    evidence_mode: Framework settings validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-d
+
+  # ─────────── CONFIG-E — TLS + transport (whole-pillar: CWE-326/327/295/319) ───────────
+  - id: CONFIG-E-01
+    pillar: CONFIG-E
+    name: TLS version restrictions
+    cwe: [CWE-326]
+    root_cause: Obsolete TLS versions accepted
+    failure: Obsolete TLS versions accepted
+    evidence_mode: TLS versions restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-02
+    pillar: CONFIG-E
+    name: Cipher-suite configuration
+    cwe: [CWE-327]
+    root_cause: Weak ciphers negotiable
+    failure: Weak ciphers negotiable
+    evidence_mode: Cipher suites hardened
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-03
+    pillar: CONFIG-E
+    name: Certificate validation
+    cwe: [CWE-295]
+    root_cause: Certificate validation absent
+    failure: Certificate validation absent
+    evidence_mode: Certificate validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-04
+    pillar: CONFIG-E
+    name: Certificate hostname verification
+    cwe: [CWE-295]
+    root_cause: Hostname verification disabled
+    failure: Hostname verification disabled
+    evidence_mode: Hostname verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-05
+    pillar: CONFIG-E
+    name: Certificate expiry handling
+    cwe: [CWE-295]
+    root_cause: Expired certificates accepted
+    failure: Expired certificates accepted
+    evidence_mode: Certificate expiry enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-06
+    pillar: CONFIG-E
+    name: HSTS enforcement
+    cwe: [CWE-319]
+    root_cause: HSTS not enforced
+    failure: HSTS not enforced
+    evidence_mode: HSTS present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-07
+    pillar: CONFIG-E
+    name: Secure redirect behavior
+    cwe: [CWE-319]
+    root_cause: HTTP→HTTPS redirect insecure
+    failure: HTTP→HTTPS redirect insecure
+    evidence_mode: Secure redirect validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  - id: CONFIG-E-08
+    pillar: CONFIG-E
+    name: Internal transport protection
+    cwe: [CWE-319]
+    root_cause: Internal transport cleartext
+    failure: Internal transport cleartext
+    evidence_mode: Internal transport encrypted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-e
+
+  # ─────────── CONFIG-F — Filesystem ───────────
+  - id: CONFIG-F-01
+    pillar: CONFIG-F
+    name: Sensitive file permissions
+    cwe: [CWE-732]
+    root_cause: Sensitive file permissions permissive
+    failure: Sensitive file permissions permissive
+    evidence_mode: Permissions restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-02
+    pillar: CONFIG-F
+    name: Configuration file access
+    cwe: [CWE-552]
+    root_cause: Config file readable by unintended parties
+    failure: Config file readable by unintended parties
+    evidence_mode: Config access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+    maps_to_hypothesis: [exposed-config-file]
+
+  - id: CONFIG-F-03
+    pillar: CONFIG-F
+    name: Directory traversal restrictions
+    cwe: [CWE-22]
+    root_cause: Directory traversal restrictions missing
+    failure: Directory traversal restrictions missing
+    evidence_mode: Traversal restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-04
+    pillar: CONFIG-F
+    name: Executable permission integrity
+    cwe: [CWE-732]
+    root_cause: Executable permissions excessive
+    failure: Executable permissions excessive
+    evidence_mode: Executable permissions verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-05
+    pillar: CONFIG-F
+    name: Temporary file permissions
+    cwe: [CWE-377]
+    root_cause: Temp file permissions permissive
+    failure: Temp file permissions permissive
+    evidence_mode: Temp file permissions verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-06
+    pillar: CONFIG-F
+    name: Shared directory isolation
+    cwe: [CWE-276]
+    root_cause: Shared directory lacks isolation
+    failure: Shared directory lacks isolation
+    evidence_mode: Shared directory isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-07
+    pillar: CONFIG-F
+    name: Log-file permissions
+    cwe: [CWE-732]
+    root_cause: Log files readable by unauthorized parties
+    failure: Log files readable by unauthorized parties
+    evidence_mode: Log file permissions verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+
+  - id: CONFIG-F-08
+    pillar: CONFIG-F
+    name: Backup-file exposure prevention
+    cwe: [CWE-552]
+    root_cause: Backup files exposed via web
+    failure: Backup files exposed via web
+    evidence_mode: Backup file exposure prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-f
+    maps_to_hypothesis: [backup-file-exposed]
+
+  # ─────────── CONFIG-G — Container + orchestration ───────────
+  - id: CONFIG-G-01
+    pillar: CONFIG-G
+    name: Container privilege restrictions
+    cwe: [CWE-250]
+    root_cause: Container runs privileged
+    failure: Container runs privileged
+    evidence_mode: Privileged containers prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+    uses_capability: [Kubescape]
+    maps_to_hypothesis: [privileged-container]
+
+  - id: CONFIG-G-02
+    pillar: CONFIG-G
+    name: Non-root execution
+    cwe: [CWE-250]
+    root_cause: Container runs as root
+    failure: Container runs as root
+    evidence_mode: Non-root execution enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+
+  - id: CONFIG-G-03
+    pillar: CONFIG-G
+    name: Linux capability restrictions
+    cwe: [CWE-269]
+    root_cause: Excess Linux capabilities granted
+    failure: Excess Linux capabilities granted
+    evidence_mode: Linux capabilities scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+
+  - id: CONFIG-G-04
+    pillar: CONFIG-G
+    name: Host filesystem mount restrictions
+    cwe: [CWE-668]
+    root_cause: Host filesystem mounted into container
+    failure: Host filesystem mounted into container
+    evidence_mode: Host mount restrictions enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+    maps_to_hypothesis: [host-mount-escape]
+
+  - id: CONFIG-G-05
+    pillar: CONFIG-G
+    name: Namespace isolation
+    cwe: [CWE-668]
+    root_cause: Namespace isolation missing
+    failure: Namespace isolation missing
+    evidence_mode: Namespace isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+
+  - id: CONFIG-G-06
+    pillar: CONFIG-G
+    name: Container network policies
+    cwe: [CWE-284]
+    root_cause: Container network policy absent
+    failure: Container network policy absent
+    evidence_mode: Container network policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+
+  - id: CONFIG-G-07
+    pillar: CONFIG-G
+    name: Resource limits
+    cwe: [CWE-770]
+    root_cause: Container resource limits absent
+    failure: Container resource limits absent
+    evidence_mode: Resource limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+
+  - id: CONFIG-G-08
+    pillar: CONFIG-G
+    name: Kubernetes admission security
+    cwe: [CWE-732]
+    root_cause: Kubernetes admission policies absent
+    failure: Kubernetes admission policies absent
+    evidence_mode: Admission policies enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-g
+    uses_capability: [Kyverno]
+
+  # ─────────── CONFIG-H — Cloud resource config ───────────
+  - id: CONFIG-H-01
+    pillar: CONFIG-H
+    name: Public object-storage restrictions
+    cwe: [CWE-668]
+    root_cause: Object storage publicly readable
+    failure: Object storage publicly readable
+    evidence_mode: Public storage restrictions verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+    uses_capability: [Prowler]
+    maps_to_hypothesis: [public-bucket-read]
+
+  - id: CONFIG-H-02
+    pillar: CONFIG-H
+    name: Resource access policy integrity
+    cwe: [CWE-284]
+    root_cause: Resource access policy overly permissive
+    failure: Resource access policy overly permissive
+    evidence_mode: Resource policies validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-03
+    pillar: CONFIG-H
+    name: Security-group configuration
+    cwe: [CWE-668]
+    root_cause: Security group allows 0.0.0.0/0
+    failure: Security group allows 0.0.0.0/0
+    evidence_mode: Security groups scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-04
+    pillar: CONFIG-H
+    name: Database exposure restrictions
+    cwe: [CWE-668]
+    root_cause: Managed database publicly reachable
+    failure: Managed database publicly reachable
+    evidence_mode: DB exposure restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-05
+    pillar: CONFIG-H
+    name: Cloud logging configuration
+    cwe: [CWE-778]
+    root_cause: Cloud logging disabled
+    failure: Cloud logging disabled
+    evidence_mode: Cloud logging enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-06
+    pillar: CONFIG-H
+    name: Encryption configuration
+    cwe: [CWE-311]
+    root_cause: Encryption-at-rest disabled
+    failure: Encryption-at-rest disabled
+    evidence_mode: Cloud encryption enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-07
+    pillar: CONFIG-H
+    name: Cloud resource isolation
+    cwe: [CWE-668]
+    root_cause: Cloud resources share trust boundary
+    failure: Cloud resources share trust boundary
+    evidence_mode: Cloud resource isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  - id: CONFIG-H-08
+    pillar: CONFIG-H
+    name: Management-plane exposure restrictions
+    cwe: [CWE-284]
+    root_cause: Cloud management plane publicly reachable
+    failure: Cloud management plane publicly reachable
+    evidence_mode: Management plane scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-h
+
+  # ─────────── CONFIG-I — Identity + access ───────────
+  - id: CONFIG-I-01
+    pillar: CONFIG-I
+    name: Least-privilege configuration
+    cwe: [CWE-250]
+    root_cause: Least-privilege not enforced
+    failure: Least-privilege not enforced
+    evidence_mode: Least-privilege verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-02
+    pillar: CONFIG-I
+    name: Administrative role restrictions
+    cwe: [CWE-269]
+    root_cause: Admin roles over-granted
+    failure: Admin roles over-granted
+    evidence_mode: Admin roles scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-03
+    pillar: CONFIG-I
+    name: Service-account permissions
+    cwe: [CWE-732]
+    root_cause: Service account over-permissive
+    failure: Service account over-permissive
+    evidence_mode: Service account permissions scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-04
+    pillar: CONFIG-I
+    name: Anonymous access restrictions
+    cwe: [CWE-306]
+    root_cause: Anonymous access allowed
+    failure: Anonymous access allowed
+    evidence_mode: Anonymous access scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-05
+    pillar: CONFIG-I
+    name: Group membership configuration
+    cwe: [CWE-269]
+    root_cause: Group membership over-granted
+    failure: Group membership over-granted
+    evidence_mode: Group membership scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-06
+    pillar: CONFIG-I
+    name: Privileged interface restrictions
+    cwe: [CWE-284]
+    root_cause: Privileged interface over-exposed
+    failure: Privileged interface over-exposed
+    evidence_mode: Privileged interface scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-07
+    pillar: CONFIG-I
+    name: Inactive account configuration
+    cwe: [CWE-304]
+    root_cause: Inactive accounts not disabled
+    failure: Inactive accounts not disabled
+    evidence_mode: Inactive accounts disabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  - id: CONFIG-I-08
+    pillar: CONFIG-I
+    name: Permission inheritance integrity
+    cwe: [CWE-732]
+    root_cause: Permission inheritance over-broad
+    failure: Permission inheritance over-broad
+    evidence_mode: Permission inheritance validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-i
+
+  # ─────────── CONFIG-J — Logging + monitoring ───────────
+  - id: CONFIG-J-01
+    pillar: CONFIG-J
+    name: Security-event logging enabled
+    cwe: [CWE-778]
+    root_cause: Security-event logging disabled
+    failure: Security-event logging disabled
+    evidence_mode: Security-event logging enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-02
+    pillar: CONFIG-J
+    name: Authentication-event coverage
+    cwe: [CWE-778]
+    root_cause: Authentication events not logged
+    failure: Authentication events not logged
+    evidence_mode: Auth-event coverage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-03
+    pillar: CONFIG-J
+    name: Authorization-event coverage
+    cwe: [CWE-778]
+    root_cause: Authorization events not logged
+    failure: Authorization events not logged
+    evidence_mode: Authz-event coverage verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-04
+    pillar: CONFIG-J
+    name: Audit-log integrity
+    cwe: [CWE-117]
+    root_cause: Audit log mutable
+    failure: Audit log mutable
+    evidence_mode: Audit log integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-05
+    pillar: CONFIG-J
+    name: Sensitive-data redaction
+    cwe: [CWE-532]
+    root_cause: Logs contain sensitive values
+    failure: Logs contain sensitive values
+    evidence_mode: Log redaction enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-06
+    pillar: CONFIG-J
+    name: Log access restrictions
+    cwe: [CWE-532]
+    root_cause: Log access over-permissive
+    failure: Log access over-permissive
+    evidence_mode: Log access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-07
+    pillar: CONFIG-J
+    name: Diagnostic interface restrictions
+    cwe: [CWE-497]
+    root_cause: Diagnostic interface exposed
+    failure: Diagnostic interface exposed
+    evidence_mode: Diag interface restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  - id: CONFIG-J-08
+    pillar: CONFIG-J
+    name: Alerting configuration
+    cwe: [CWE-779]
+    root_cause: Alerting misconfigured or absent
+    failure: Alerting misconfigured or absent
+    evidence_mode: Alerting configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-j
+
+  # ─────────── CONFIG-K — Database + data services ───────────
+  - id: CONFIG-K-01
+    pillar: CONFIG-K
+    name: Database network restrictions
+    cwe: [CWE-668]
+    root_cause: Database network reachable widely
+    failure: Database network reachable widely
+    evidence_mode: Database network restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-02
+    pillar: CONFIG-K
+    name: Database authentication enforcement
+    cwe: [CWE-306]
+    root_cause: Database authentication absent
+    failure: Database authentication absent
+    evidence_mode: Database auth enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-03
+    pillar: CONFIG-K
+    name: Database privilege configuration
+    cwe: [CWE-250]
+    root_cause: Database roles over-granted
+    failure: Database roles over-granted
+    evidence_mode: Database roles scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-04
+    pillar: CONFIG-K
+    name: Database encryption configuration
+    cwe: [CWE-311]
+    root_cause: Database encryption disabled
+    failure: Database encryption disabled
+    evidence_mode: Database encryption enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-05
+    pillar: CONFIG-K
+    name: Backup access restrictions
+    cwe: [CWE-552]
+    root_cause: Database backups publicly accessible
+    failure: Database backups publicly accessible
+    evidence_mode: Backup access restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-06
+    pillar: CONFIG-K
+    name: Administrative interface protection
+    cwe: [CWE-284]
+    root_cause: DB admin interface exposed
+    failure: DB admin interface exposed
+    evidence_mode: DB admin interface protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-07
+    pillar: CONFIG-K
+    name: Query and connection resource limits
+    cwe: [CWE-770]
+    root_cause: DB resource limits absent
+    failure: DB resource limits absent
+    evidence_mode: DB resource limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  - id: CONFIG-K-08
+    pillar: CONFIG-K
+    name: Database audit configuration
+    cwe: [CWE-778]
+    root_cause: DB audit disabled
+    failure: DB audit disabled
+    evidence_mode: DB audit enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-k
+
+  # ─────────── CONFIG-L — API + protocol ───────────
+  - id: CONFIG-L-01
+    pillar: CONFIG-L
+    name: API documentation exposure
+    cwe: [CWE-540]
+    root_cause: API documentation publicly exposed
+    failure: API documentation publicly exposed
+    evidence_mode: API doc exposure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-02
+    pillar: CONFIG-L
+    name: HTTP method configuration
+    cwe: [CWE-650]
+    root_cause: HTTP method configuration insecure
+    failure: HTTP method configuration insecure
+    evidence_mode: HTTP methods scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-03
+    pillar: CONFIG-L
+    name: CORS policy integrity
+    cwe: [CWE-942]
+    root_cause: CORS policy over-permissive
+    failure: CORS policy over-permissive
+    evidence_mode: CORS policy validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+    maps_to_hypothesis: [cors-wildcard-credentials]
+
+  - id: CONFIG-L-04
+    pillar: CONFIG-L
+    name: Request and response content-type enforcement
+    cwe: [CWE-436]
+    root_cause: Content-type enforcement missing
+    failure: Content-type enforcement missing
+    evidence_mode: Content-type enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-05
+    pillar: CONFIG-L
+    name: API version exposure
+    cwe: [CWE-200]
+    root_cause: API version header leaks internal info
+    failure: API version header leaks internal info
+    evidence_mode: API version exposure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-06
+    pillar: CONFIG-L
+    name: Protocol downgrade restrictions
+    cwe: [CWE-757]
+    root_cause: Protocol downgrade permitted
+    failure: Protocol downgrade permitted
+    evidence_mode: Downgrade prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-07
+    pillar: CONFIG-L
+    name: WebSocket security configuration
+    cwe: [CWE-16]
+    root_cause: WebSocket configuration insecure
+    failure: WebSocket configuration insecure
+    evidence_mode: WebSocket configuration validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  - id: CONFIG-L-08
+    pillar: CONFIG-L
+    name: API gateway policy integrity
+    cwe: [CWE-693]
+    root_cause: API gateway policy inconsistent with intent
+    failure: API gateway policy inconsistent with intent
+    evidence_mode: API gateway policy validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-l
+
+  # ─────────── CONFIG-M — Policy engines ───────────
+  - id: CONFIG-M-01
+    pillar: CONFIG-M
+    name: Policy enforcement enabled
+    cwe: [CWE-693]
+    root_cause: Policy enforcement disabled
+    failure: Policy enforcement disabled
+    evidence_mode: Policy enforcement enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+    uses_capability: [OPA]
+
+  - id: CONFIG-M-02
+    pillar: CONFIG-M
+    name: Policy default-deny behavior
+    cwe: [CWE-636]
+    root_cause: Policy defaults to allow
+    failure: Policy defaults to allow
+    evidence_mode: Policy default-deny verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-03
+    pillar: CONFIG-M
+    name: Policy conflict resolution
+    cwe: [CWE-693]
+    root_cause: Policy conflicts not resolved safely
+    failure: Policy conflicts not resolved safely
+    evidence_mode: Policy conflict resolution verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-04
+    pillar: CONFIG-M
+    name: Policy inheritance integrity
+    cwe: [CWE-693]
+    root_cause: Policy inheritance incorrect
+    failure: Policy inheritance incorrect
+    evidence_mode: Policy inheritance validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-05
+    pillar: CONFIG-M
+    name: Policy exception restrictions
+    cwe: [CWE-284]
+    root_cause: Policy exceptions over-broad
+    failure: Policy exceptions over-broad
+    evidence_mode: Policy exceptions scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-06
+    pillar: CONFIG-M
+    name: Policy update authorization
+    cwe: [CWE-285]
+    root_cause: Policy updates unauthorized
+    failure: Policy updates unauthorized
+    evidence_mode: Policy update authz enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-07
+    pillar: CONFIG-M
+    name: Policy version consistency
+    cwe: [CWE-16]
+    root_cause: Policy versions inconsistent across nodes
+    failure: Policy versions inconsistent across nodes
+    evidence_mode: Policy version consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+
+  - id: CONFIG-M-08
+    pillar: CONFIG-M
+    name: Policy enforcement failure handling
+    cwe: [CWE-755]
+    root_cause: Policy fails open on error
+    failure: Policy fails open on error
+    evidence_mode: Policy fails closed on error
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-m
+    maps_to_hypothesis: [policy-fail-open]
+
+  # ─────────── CONFIG-N — Parsing + precedence ───────────
+  - id: CONFIG-N-01
+    pillar: CONFIG-N
+    name: Configuration type validation
+    cwe: [CWE-20]
+    root_cause: Configuration type not validated
+    failure: Configuration type not validated
+    evidence_mode: Configuration types validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-02
+    pillar: CONFIG-N
+    name: Configuration precedence integrity
+    cwe: [CWE-444]
+    root_cause: Configuration precedence misordered
+    failure: Configuration precedence misordered
+    evidence_mode: Configuration precedence verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-03
+    pillar: CONFIG-N
+    name: Environment-variable override restrictions
+    cwe: [CWE-15]
+    root_cause: Env-var overrides unrestricted
+    failure: Env-var overrides unrestricted
+    evidence_mode: Env-var overrides scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+    maps_to_hypothesis: [env-var-config-bypass]
+
+  - id: CONFIG-N-04
+    pillar: CONFIG-N
+    name: Duplicate-key handling
+    cwe: [CWE-436]
+    root_cause: Duplicate key handling non-deterministic
+    failure: Duplicate key handling non-deterministic
+    evidence_mode: Duplicate-key handling deterministic
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-05
+    pillar: CONFIG-N
+    name: Missing-value handling
+    cwe: [CWE-636]
+    root_cause: Missing-value handling insecure
+    failure: Missing-value handling insecure
+    evidence_mode: Missing-value handling secure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-06
+    pillar: CONFIG-N
+    name: Unsafe configuration deserialization
+    cwe: [CWE-502]
+    root_cause: Configuration deserialization unsafe
+    failure: Configuration deserialization unsafe
+    evidence_mode: Configuration deserialization safe
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-07
+    pillar: CONFIG-N
+    name: Configuration inheritance integrity
+    cwe: [CWE-444]
+    root_cause: Configuration inheritance incorrect
+    failure: Configuration inheritance incorrect
+    evidence_mode: Configuration inheritance validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  - id: CONFIG-N-08
+    pillar: CONFIG-N
+    name: Parser error handling
+    cwe: [CWE-755]
+    root_cause: Parser error handling fails open
+    failure: Parser error handling fails open
+    evidence_mode: Parser error handling fails closed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-n
+
+  # ─────────── CONFIG-O — Lifecycle + drift ───────────
+  - id: CONFIG-O-01
+    pillar: CONFIG-O
+    name: Configuration change authorization
+    cwe: [CWE-285]
+    root_cause: Configuration changes unauthorized
+    failure: Configuration changes unauthorized
+    evidence_mode: Change authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-02
+    pillar: CONFIG-O
+    name: Configuration version tracking
+    cwe: [CWE-16]
+    root_cause: Configuration versions not tracked
+    failure: Configuration versions not tracked
+    evidence_mode: Configuration version tracking enabled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-03
+    pillar: CONFIG-O
+    name: Runtime drift detection
+    cwe: [CWE-16]
+    root_cause: Runtime configuration drift undetected
+    failure: Runtime configuration drift undetected
+    evidence_mode: Drift detection present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+    maps_to_hypothesis: [config-drift]
+
+  - id: CONFIG-O-04
+    pillar: CONFIG-O
+    name: Baseline comparison
+    cwe: [CWE-16]
+    root_cause: Baseline comparison absent
+    failure: Baseline comparison absent
+    evidence_mode: Baseline comparison performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-05
+    pillar: CONFIG-O
+    name: Configuration rollback protection
+    cwe: [CWE-693]
+    root_cause: Rollback to insecure config possible
+    failure: Rollback to insecure config possible
+    evidence_mode: Rollback protection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-06
+    pillar: CONFIG-O
+    name: Change approval enforcement
+    cwe: [CWE-285]
+    root_cause: Change approval not enforced
+    failure: Change approval not enforced
+    evidence_mode: Change approval enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-07
+    pillar: CONFIG-O
+    name: Configuration backup integrity
+    cwe: [CWE-345]
+    root_cause: Configuration backups integrity unverified
+    failure: Configuration backups integrity unverified
+    evidence_mode: Backup integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  - id: CONFIG-O-08
+    pillar: CONFIG-O
+    name: Drift remediation
+    cwe: [CWE-16]
+    root_cause: Drift not remediated
+    failure: Drift not remediated
+    evidence_mode: Drift remediation performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-o
+
+  # ─────────── CONFIG-P — Exposure + info leakage ───────────
+  - id: CONFIG-P-01
+    pillar: CONFIG-P
+    name: Configuration endpoint access
+    cwe: [CWE-497]
+    root_cause: Configuration endpoints publicly reachable
+    failure: Configuration endpoints publicly reachable
+    evidence_mode: Configuration endpoint access controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+    uses_capability: [nuclei]
+
+  - id: CONFIG-P-02
+    pillar: CONFIG-P
+    name: Environment information exposure
+    cwe: [CWE-200]
+    root_cause: Environment info exposed
+    failure: Environment info exposed
+    evidence_mode: Environment info exposure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-03
+    pillar: CONFIG-P
+    name: Internal path disclosure
+    cwe: [CWE-548]
+    root_cause: Internal paths disclosed in responses
+    failure: Internal paths disclosed in responses
+    evidence_mode: Internal path disclosure prevented
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-04
+    pillar: CONFIG-P
+    name: Infrastructure topology exposure
+    cwe: [CWE-538]
+    root_cause: Infrastructure topology leaked
+    failure: Infrastructure topology leaked
+    evidence_mode: Topology exposure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-05
+    pillar: CONFIG-P
+    name: Service endpoint disclosure
+    cwe: [CWE-200]
+    root_cause: Service endpoints disclosed unintentionally
+    failure: Service endpoints disclosed unintentionally
+    evidence_mode: Service endpoint disclosure controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-06
+    pillar: CONFIG-P
+    name: Configuration backup exposure
+    cwe: [CWE-552]
+    root_cause: Configuration backups publicly accessible
+    failure: Configuration backups publicly accessible
+    evidence_mode: Configuration backups protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-07
+    pillar: CONFIG-P
+    name: Deployment metadata disclosure
+    cwe: [CWE-540]
+    root_cause: Deployment metadata disclosed
+    failure: Deployment metadata disclosed
+    evidence_mode: Deployment metadata controlled
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p
+
+  - id: CONFIG-P-08
+    pillar: CONFIG-P
+    name: Sensitive diagnostic configuration exposure
+    cwe: [CWE-497]
+    root_cause: Diagnostic configuration exposed
+    failure: Diagnostic configuration exposed
+    evidence_mode: Diagnostic configuration protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#config-p

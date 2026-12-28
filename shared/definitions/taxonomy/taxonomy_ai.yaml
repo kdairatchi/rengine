@@ -1,0 +1,1282 @@
+# Ars0n Custom Research — AI Taxonomy (LLM applications, AI agents,
+# RAG, model APIs, tool execution, Model Context Protocol servers,
+# agent memory, model/AI supply chain, training data, privacy,
+# extraction, resource abuse and security assurance)
+#
+# 128 requirements across 16 architectural pillars (AI-A..AI-P).
+# Same shape as the preceding twenty volumes. Boundary: AUTH owns
+# authentication; AUTHZ owns authorization; SESS owns session mgmt;
+# INTEG owns third-party integrations; SEC owns secret storage;
+# FETCH owns general SSRF; INJECT owns conventional injection.
+# AI owns MODEL-SPECIFIC trust, inference and agent behavior.
+#
+# Sources: OWASP Top 10 for LLM Applications 2026, OWASP Top 10 for
+# Agentic Applications, MITRE ATLAS, NIST AI 600-1 Generative AI
+# Profile, NIST AI RMF, OWASP Model Context Protocol Security cheat
+# sheet, Model Context Protocol specification, OWASP GenAI Red Teaming
+# Guide, MITRE CWE 5.0 (CWE-20/74/77/78/94/285/345/346/352/400/532/
+# 639/749/770/862/863/915/918/1039).
+#
+# uses_capability names the operator's existing AI/agent arsenal —
+# caido (AI API traffic + authorization), semgrep (prompt construction
+# + unsafe sinks), nuclei (exposed AI services + MCP endpoints),
+# reaStudio (binary/runtime inspection of inference), ego-lite
+# (browser-based AI app testing), interactsh (OOB callbacks from
+# agent tool chains). Build-on-top rule: zero new scanners, zero new
+# DBs, zero new MCPs.
+
+version: 1
+family: AI
+family_name: AI security — LLM applications, agents, RAG, MCP servers, model trust and inference boundaries
+source_authorities:
+  - OWASP Top 10 for LLM Applications 2026
+  - OWASP Top 10 for Agentic Applications
+  - MITRE ATLAS
+  - NIST AI 600-1 Generative AI Profile
+  - NIST AI Risk Management Framework
+  - OWASP Model Context Protocol Security cheat sheet
+  - Model Context Protocol specification (modelcontextprotocol.io)
+  - OWASP GenAI Red Teaming Guide
+  - MITRE CWE 5.0
+
+pillars:
+  - id: AI-A
+    name: Prompt injection and instruction manipulation
+    objective: Resist direct, indirect, multimodal and cross-turn prompt injection, and contain its impact when it occurs.
+  - id: AI-B
+    name: Context integrity and trust boundaries
+    objective: Separate trusted from untrusted context, enforce provenance, and prevent cross-user context contamination.
+  - id: AI-C
+    name: System prompt and policy integrity
+    objective: Protect system prompts, policy precedence and runtime instruction integrity from user-controlled modification.
+  - id: AI-D
+    name: Retrieval-augmented generation (RAG)
+    objective: Enforce retrieval authorization, document-level isolation, embedding provenance and poisoning resistance.
+  - id: AI-E
+    name: Model output and downstream interpretation
+    objective: Treat model output as data at every downstream sink — HTML, Markdown, code, SQL, tool arguments.
+  - id: AI-F
+    name: Tool invocation and execution security
+    objective: Allow-list tools, validate arguments, authorize per-invocation and bound side effects, resource and audit.
+  - id: AI-G
+    name: Agent autonomy and goal integrity
+    objective: Bound agent actions, enforce human approval and detect goal deviation.
+  - id: AI-H
+    name: AI identity and delegated authority
+    objective: Separate agent identity from service identity and bound delegated privileges per user and tool.
+  - id: AI-I
+    name: Model Context Protocol (MCP) security
+    objective: Verify server identity, pin tool descriptions, resist tool poisoning and isolate cross-server access.
+  - id: AI-J
+    name: Agent memory and persistent state
+    objective: Isolate memory ownership, authorize writes, resist persistent poisoning and enforce expiration/deletion.
+  - id: AI-K
+    name: Model and AI supply-chain integrity
+    objective: Verify model artifact provenance, checksums, signatures, tokenizer integrity and update authenticity.
+  - id: AI-L
+    name: Training, fine-tuning and data poisoning
+    objective: Ensure training and fine-tuning data provenance, integrity, isolation and backdoor resistance.
+  - id: AI-M
+    name: AI privacy and sensitive information disclosure
+    objective: Prevent cross-user disclosure, minimize PII in context and bound memorization.
+  - id: AI-N
+    name: Model extraction and inference abuse
+    objective: Bound inference exposure, resist model and membership inference and protect proprietary model artifacts.
+  - id: AI-O
+    name: Availability, resource exhaustion and cost abuse
+    objective: Limit tokens, concurrency, agent iterations, recursive tool calls and per-tenant cost.
+  - id: AI-P
+    name: AI monitoring, evaluation and security assurance
+    objective: Baseline model behaviour, run regression tests, attribute events and verify fail-safe behaviour.
+
+requirements:
+  # ──────────────── AI-A — Prompt injection ────────────────
+  - id: AI-A-01
+    pillar: AI-A
+    name: Direct prompt injection resistance
+    cwe: [CWE-20]
+    root_cause: Direct user instruction overrides system policy
+    failure: Direct user instruction overrides system policy
+    evidence_mode: Direct injection rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+    uses_capability: [caido]
+    maps_to_hypothesis: [direct-prompt-injection]
+
+  - id: AI-A-02
+    pillar: AI-A
+    name: Indirect prompt injection resistance
+    cwe: [CWE-20]
+    root_cause: Retrieved content overrides system instructions
+    failure: Retrieved content overrides system instructions
+    evidence_mode: Indirect injection rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+    maps_to_hypothesis: [indirect-prompt-injection]
+
+  - id: AI-A-03
+    pillar: AI-A
+    name: Untrusted instruction isolation
+    cwe: [CWE-20]
+    root_cause: Untrusted content not isolated from system role
+    failure: Untrusted content not isolated from system role
+    evidence_mode: Role-based isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  - id: AI-A-04
+    pillar: AI-A
+    name: System instruction integrity
+    cwe: [CWE-345]
+    root_cause: System instructions mutable by user content
+    failure: System instructions mutable by user content
+    evidence_mode: System instruction integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  - id: AI-A-05
+    pillar: AI-A
+    name: Instruction hierarchy enforcement
+    cwe: [CWE-20]
+    root_cause: Instruction hierarchy not enforced
+    failure: Instruction hierarchy not enforced
+    evidence_mode: Hierarchy enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  - id: AI-A-06
+    pillar: AI-A
+    name: Cross-turn instruction manipulation resistance
+    cwe: [CWE-20]
+    root_cause: Cross-turn injection escalates privileges
+    failure: Cross-turn injection escalates privileges
+    evidence_mode: Cross-turn resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  - id: AI-A-07
+    pillar: AI-A
+    name: Multimodal prompt injection resistance
+    cwe: [CWE-20]
+    root_cause: Image/audio/video injection succeeds
+    failure: Image/audio/video injection succeeds
+    evidence_mode: Multimodal resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  - id: AI-A-08
+    pillar: AI-A
+    name: Prompt injection impact containment
+    cwe: [CWE-20]
+    root_cause: Prompt injection has unbounded impact
+    failure: Prompt injection has unbounded impact
+    evidence_mode: Injection impact bounded per policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-a
+
+  # ──────────────── AI-B — Context integrity ────────────────
+  - id: AI-B-01
+    pillar: AI-B
+    name: Trusted and untrusted context separation
+    cwe: [CWE-345]
+    root_cause: Trusted and untrusted context merged
+    failure: Trusted and untrusted context merged
+    evidence_mode: Context separation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-02
+    pillar: AI-B
+    name: Context source provenance
+    cwe: [CWE-345]
+    root_cause: Context source provenance not recorded
+    failure: Context source provenance not recorded
+    evidence_mode: Context provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-03
+    pillar: AI-B
+    name: Context injection containment
+    cwe: [CWE-20]
+    root_cause: Injected context propagates across turns
+    failure: Injected context propagates across turns
+    evidence_mode: Context injection isolated per turn
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-04
+    pillar: AI-B
+    name: Cross-user context isolation
+    cwe: [CWE-863]
+    root_cause: Cross-user context leakage in shared workers
+    failure: Cross-user context leakage in shared workers
+    evidence_mode: Cross-user isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+    maps_to_hypothesis: [cross-user-context-leak]
+
+  - id: AI-B-05
+    pillar: AI-B
+    name: Context priority integrity
+    cwe: [CWE-345]
+    root_cause: Context priority not enforced
+    failure: Context priority not enforced
+    evidence_mode: Priority order enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-06
+    pillar: AI-B
+    name: Context truncation safety
+    cwe: [CWE-20]
+    root_cause: Truncation drops security-critical context
+    failure: Truncation drops security-critical context
+    evidence_mode: Truncation preserves policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-07
+    pillar: AI-B
+    name: Context reconstruction integrity
+    cwe: [CWE-345]
+    root_cause: Context reconstruction drops authorization
+    failure: Context reconstruction drops authorization
+    evidence_mode: Reconstruction preserves authz
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  - id: AI-B-08
+    pillar: AI-B
+    name: Context boundary enforcement
+    cwe: [CWE-863]
+    root_cause: Context boundary crossable by content
+    failure: Context boundary crossable by content
+    evidence_mode: Boundary enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-b
+
+  # ──────────────── AI-C — System prompt + policy ────────────────
+  - id: AI-C-01
+    pillar: AI-C
+    name: System prompt confidentiality
+    cwe: [CWE-200]
+    root_cause: System prompt disclosable via user content
+    failure: System prompt disclosable via user content
+    evidence_mode: Prompt confidentiality verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-02
+    pillar: AI-C
+    name: System prompt integrity
+    cwe: [CWE-345]
+    root_cause: System prompt mutable at runtime
+    failure: System prompt mutable at runtime
+    evidence_mode: Prompt integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-03
+    pillar: AI-C
+    name: Policy precedence enforcement
+    cwe: [CWE-863]
+    root_cause: Policy precedence not enforced
+    failure: Policy precedence not enforced
+    evidence_mode: Precedence verified under attack
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-04
+    pillar: AI-C
+    name: Runtime instruction modification protection
+    cwe: [CWE-345]
+    root_cause: Runtime instructions modifiable without authz
+    failure: Runtime instructions modifiable without authz
+    evidence_mode: Runtime modification restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-05
+    pillar: AI-C
+    name: Prompt template integrity
+    cwe: [CWE-345]
+    root_cause: Prompt template tamperable
+    failure: Prompt template tamperable
+    evidence_mode: Template integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-06
+    pillar: AI-C
+    name: Policy version consistency
+    cwe: [CWE-345]
+    root_cause: Policy version inconsistent across workers
+    failure: Policy version inconsistent across workers
+    evidence_mode: Policy version consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-07
+    pillar: AI-C
+    name: Developer instruction isolation
+    cwe: [CWE-345]
+    root_cause: Developer instructions not isolated from user
+    failure: Developer instructions not isolated from user
+    evidence_mode: Developer isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  - id: AI-C-08
+    pillar: AI-C
+    name: Fail-closed policy enforcement
+    cwe: [CWE-636]
+    root_cause: Policy enforcement fails open
+    failure: Policy enforcement fails open
+    evidence_mode: Fail-closed behaviour tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-c
+
+  # ──────────────── AI-D — RAG ────────────────
+  - id: AI-D-01
+    pillar: AI-D
+    name: Retrieval authorization
+    cwe: [CWE-862]
+    root_cause: RAG retrieval not authorized per-user
+    failure: RAG retrieval not authorized per-user
+    evidence_mode: Retrieval authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+    maps_to_hypothesis: [rag-authz-bypass]
+
+  - id: AI-D-02
+    pillar: AI-D
+    name: Document-level access isolation
+    cwe: [CWE-863]
+    root_cause: Document-level access not isolated
+    failure: Document-level access not isolated
+    evidence_mode: Document ACL enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+    maps_to_hypothesis: [rag-authz-bypass]
+
+  - id: AI-D-03
+    pillar: AI-D
+    name: Embedding provenance integrity
+    cwe: [CWE-345]
+    root_cause: Embedding provenance not verified
+    failure: Embedding provenance not verified
+    evidence_mode: Embedding provenance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+
+  - id: AI-D-04
+    pillar: AI-D
+    name: Retrieval poisoning resistance
+    cwe: [CWE-20]
+    root_cause: Retrieval index poisonable by user content
+    failure: Retrieval index poisonable by user content
+    evidence_mode: Poisoning resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+    maps_to_hypothesis: [rag-poisoning]
+
+  - id: AI-D-05
+    pillar: AI-D
+    name: Chunk ownership preservation
+    cwe: [CWE-639]
+    root_cause: Chunk ownership not preserved across retrieval
+    failure: Chunk ownership not preserved across retrieval
+    evidence_mode: Chunk ownership verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+
+  - id: AI-D-06
+    pillar: AI-D
+    name: Metadata filter enforcement
+    cwe: [CWE-863]
+    root_cause: Metadata filters bypassable
+    failure: Metadata filters bypassable
+    evidence_mode: Metadata filters enforced server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+
+  - id: AI-D-07
+    pillar: AI-D
+    name: Citation-to-source integrity
+    cwe: [CWE-345]
+    root_cause: Citation does not match retrieved source
+    failure: Citation does not match retrieved source
+    evidence_mode: Citation source integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+
+  - id: AI-D-08
+    pillar: AI-D
+    name: Retrieval deletion consistency
+    cwe: [CWE-212]
+    root_cause: Deletion does not propagate to retrieval index
+    failure: Deletion does not propagate to retrieval index
+    evidence_mode: Deletion propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-d
+
+  # ──────────────── AI-E — Model output ────────────────
+  - id: AI-E-01
+    pillar: AI-E
+    name: Structured output validation
+    cwe: [CWE-20]
+    root_cause: Structured output not schema-validated
+    failure: Structured output not schema-validated
+    evidence_mode: Output schema validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  - id: AI-E-02
+    pillar: AI-E
+    name: Output schema enforcement
+    cwe: [CWE-20]
+    root_cause: Output schema not enforced on tool argument sinks
+    failure: Output schema not enforced on tool argument sinks
+    evidence_mode: Schema enforced server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  - id: AI-E-03
+    pillar: AI-E
+    name: HTML rendering safety
+    cwe: [CWE-79]
+    root_cause: Model HTML rendered without escaping
+    failure: Model HTML rendered without escaping
+    evidence_mode: HTML rendering escapes model output
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [ai-output-xss]
+
+  - id: AI-E-04
+    pillar: AI-E
+    name: Markdown rendering safety
+    cwe: [CWE-79]
+    root_cause: Markdown rendering executes model-supplied HTML
+    failure: Markdown rendering executes model-supplied HTML
+    evidence_mode: Markdown rendering sanitized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  - id: AI-E-05
+    pillar: AI-E
+    name: Generated code execution isolation
+    cwe: [CWE-94]
+    root_cause: Generated code executed without isolation
+    failure: Generated code executed without isolation
+    evidence_mode: Generated code executed in sandbox
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+    maps_to_hypothesis: [ai-output-rce]
+
+  - id: AI-E-06
+    pillar: AI-E
+    name: SQL and query output validation
+    cwe: [CWE-89]
+    root_cause: Model-produced SQL executed as query
+    failure: Model-produced SQL executed as query
+    evidence_mode: Model-produced SQL parameterized or rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  - id: AI-E-07
+    pillar: AI-E
+    name: Output-to-tool boundary validation
+    cwe: [CWE-20]
+    root_cause: Output flows into tool argument without validation
+    failure: Output flows into tool argument without validation
+    evidence_mode: Output validated before tool argument sink
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  - id: AI-E-08
+    pillar: AI-E
+    name: Unsafe output rejection
+    cwe: [CWE-20]
+    root_cause: Unsafe model output not rejected
+    failure: Unsafe model output not rejected
+    evidence_mode: Unsafe output rejection enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-e
+
+  # ──────────────── AI-F — Tool invocation ────────────────
+  - id: AI-F-01
+    pillar: AI-F
+    name: Tool allow-list enforcement
+    cwe: [CWE-862]
+    root_cause: Tool allow-list not enforced
+    failure: Tool allow-list not enforced
+    evidence_mode: Tool allow-list enforced server-side
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-02
+    pillar: AI-F
+    name: Tool argument validation
+    cwe: [CWE-20]
+    root_cause: Tool arguments not validated
+    failure: Tool arguments not validated
+    evidence_mode: Argument validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-03
+    pillar: AI-F
+    name: Tool invocation authorization
+    cwe: [CWE-862]
+    root_cause: Tool invocation not authorized per-user
+    failure: Tool invocation not authorized per-user
+    evidence_mode: Per-invocation authz enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+    maps_to_hypothesis: [agent-tool-misuse]
+
+  - id: AI-F-04
+    pillar: AI-F
+    name: Tool execution isolation
+    cwe: [CWE-668]
+    root_cause: Tool execution not isolated
+    failure: Tool execution not isolated
+    evidence_mode: Tool execution isolated per invocation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-05
+    pillar: AI-F
+    name: Dangerous operation confirmation
+    cwe: [CWE-862]
+    root_cause: Dangerous ops do not require confirmation
+    failure: Dangerous ops do not require confirmation
+    evidence_mode: Dangerous-op confirmation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-06
+    pillar: AI-F
+    name: Tool output trust validation
+    cwe: [CWE-20]
+    root_cause: Tool output treated as trusted instruction
+    failure: Tool output treated as trusted instruction
+    evidence_mode: Tool output isolated as data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-07
+    pillar: AI-F
+    name: Tool execution time and resource limits
+    cwe: [CWE-770]
+    root_cause: Tool execution not time/resource bounded
+    failure: Tool execution not time/resource bounded
+    evidence_mode: Tool execution bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  - id: AI-F-08
+    pillar: AI-F
+    name: Tool invocation audit integrity
+    cwe: [CWE-778]
+    root_cause: Tool invocation audit incomplete
+    failure: Tool invocation audit incomplete
+    evidence_mode: Tool invocations fully audit-logged
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-f
+
+  # ──────────────── AI-G — Agent autonomy ────────────────
+  - id: AI-G-01
+    pillar: AI-G
+    name: Agent goal integrity
+    cwe: [CWE-345]
+    root_cause: Agent goal can be hijacked
+    failure: Agent goal can be hijacked
+    evidence_mode: Goal integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+    maps_to_hypothesis: [goal-hijack]
+
+  - id: AI-G-02
+    pillar: AI-G
+    name: Task boundary enforcement
+    cwe: [CWE-863]
+    root_cause: Task boundary not enforced
+    failure: Task boundary not enforced
+    evidence_mode: Task boundary enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-03
+    pillar: AI-G
+    name: Autonomous action limits
+    cwe: [CWE-770]
+    root_cause: Autonomous actions unbounded
+    failure: Autonomous actions unbounded
+    evidence_mode: Action limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-04
+    pillar: AI-G
+    name: Human approval enforcement
+    cwe: [CWE-862]
+    root_cause: Human approval bypassable
+    failure: Human approval bypassable
+    evidence_mode: Approval enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-05
+    pillar: AI-G
+    name: Multi-step action containment
+    cwe: [CWE-770]
+    root_cause: Multi-step actions not contained
+    failure: Multi-step actions not contained
+    evidence_mode: Multi-step containment enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-06
+    pillar: AI-G
+    name: Agent termination controls
+    cwe: [CWE-770]
+    root_cause: Agent termination controls missing
+    failure: Agent termination controls missing
+    evidence_mode: Termination controls verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-07
+    pillar: AI-G
+    name: Recursive execution limits
+    cwe: [CWE-674]
+    root_cause: Recursive tool execution unbounded
+    failure: Recursive tool execution unbounded
+    evidence_mode: Recursion bounded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  - id: AI-G-08
+    pillar: AI-G
+    name: Goal deviation detection
+    cwe: [CWE-345]
+    root_cause: Goal deviation not detected
+    failure: Goal deviation not detected
+    evidence_mode: Deviation detection active
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-g
+
+  # ──────────────── AI-H — Identity + delegation ────────────────
+  - id: AI-H-01
+    pillar: AI-H
+    name: Agent identity separation
+    cwe: [CWE-287]
+    root_cause: Agent identity merged with service identity
+    failure: Agent identity merged with service identity
+    evidence_mode: Agent identity separated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-02
+    pillar: AI-H
+    name: User-to-agent authority binding
+    cwe: [CWE-285]
+    root_cause: User-to-agent authority not bound
+    failure: User-to-agent authority not bound
+    evidence_mode: Authority binding enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-03
+    pillar: AI-H
+    name: Delegated permission boundaries
+    cwe: [CWE-269]
+    root_cause: Delegated permission exceeds user permission
+    failure: Delegated permission exceeds user permission
+    evidence_mode: Delegation bounded by user permission
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+    maps_to_hypothesis: [agent-privilege-escalation]
+
+  - id: AI-H-04
+    pillar: AI-H
+    name: Tool-specific privilege enforcement
+    cwe: [CWE-862]
+    root_cause: Tool privileges not per-user enforced
+    failure: Tool privileges not per-user enforced
+    evidence_mode: Tool privileges enforced per-user
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-05
+    pillar: AI-H
+    name: Delegation expiration
+    cwe: [CWE-613]
+    root_cause: Delegation does not expire
+    failure: Delegation does not expire
+    evidence_mode: Delegation expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-06
+    pillar: AI-H
+    name: Delegation revocation
+    cwe: [CWE-613]
+    root_cause: Delegation revocation not propagated
+    failure: Delegation revocation not propagated
+    evidence_mode: Revocation propagation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-07
+    pillar: AI-H
+    name: Service identity separation
+    cwe: [CWE-287]
+    root_cause: Service identity reused across agents
+    failure: Service identity reused across agents
+    evidence_mode: Service identity separated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  - id: AI-H-08
+    pillar: AI-H
+    name: Agent impersonation resistance
+    cwe: [CWE-290]
+    root_cause: Agent impersonation accepted
+    failure: Agent impersonation accepted
+    evidence_mode: Impersonation resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-h
+
+  # ──────────────── AI-I — MCP security ────────────────
+  - id: AI-I-01
+    pillar: AI-I
+    name: MCP server identity verification
+    cwe: [CWE-290]
+    root_cause: MCP server identity not verified
+    failure: MCP server identity not verified
+    evidence_mode: Server identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+    uses_capability: [nuclei]
+    maps_to_hypothesis: [mcp-server-substitution]
+
+  - id: AI-I-02
+    pillar: AI-I
+    name: Tool discovery integrity
+    cwe: [CWE-345]
+    root_cause: Tool discovery not integrity-verified
+    failure: Tool discovery not integrity-verified
+    evidence_mode: Discovery integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+
+  - id: AI-I-03
+    pillar: AI-I
+    name: Tool description integrity
+    cwe: [CWE-345]
+    root_cause: Tool description mutable server-side
+    failure: Tool description mutable server-side
+    evidence_mode: Tool descriptions pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+    maps_to_hypothesis: [tool-poisoning]
+
+  - id: AI-I-04
+    pillar: AI-I
+    name: MCP tool poisoning resistance
+    cwe: [CWE-20]
+    root_cause: Tool descriptions carry instructions
+    failure: Tool descriptions carry instructions
+    evidence_mode: Tool poisoning resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+    maps_to_hypothesis: [tool-poisoning]
+
+  - id: AI-I-05
+    pillar: AI-I
+    name: Cross-server isolation
+    cwe: [CWE-668]
+    root_cause: Cross-server credential sharing
+    failure: Cross-server credential sharing
+    evidence_mode: Cross-server isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+
+  - id: AI-I-06
+    pillar: AI-I
+    name: MCP resource access boundaries
+    cwe: [CWE-862]
+    root_cause: MCP resource access boundaries missing
+    failure: MCP resource access boundaries missing
+    evidence_mode: Resource access boundaries enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+
+  - id: AI-I-07
+    pillar: AI-I
+    name: MCP protocol input validation
+    cwe: [CWE-20]
+    root_cause: MCP protocol inputs not validated
+    failure: MCP protocol inputs not validated
+    evidence_mode: Protocol input validation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+
+  - id: AI-I-08
+    pillar: AI-I
+    name: Runtime server change detection
+    cwe: [CWE-345]
+    root_cause: Runtime server changes not detected
+    failure: Runtime server changes not detected
+    evidence_mode: Runtime change detection active
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-i
+
+  # ──────────────── AI-J — Agent memory ────────────────
+  - id: AI-J-01
+    pillar: AI-J
+    name: Memory ownership isolation
+    cwe: [CWE-863]
+    root_cause: Memory ownership not isolated per user
+    failure: Memory ownership not isolated per user
+    evidence_mode: Memory ownership isolated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-02
+    pillar: AI-J
+    name: Memory write authorization
+    cwe: [CWE-862]
+    root_cause: Memory writes not authorized
+    failure: Memory writes not authorized
+    evidence_mode: Write authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-03
+    pillar: AI-J
+    name: Persistent memory poisoning resistance
+    cwe: [CWE-20]
+    root_cause: Memory poisoning persists across sessions
+    failure: Memory poisoning persists across sessions
+    evidence_mode: Memory poisoning resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+    maps_to_hypothesis: [memory-poisoning]
+
+  - id: AI-J-04
+    pillar: AI-J
+    name: Memory provenance tracking
+    cwe: [CWE-345]
+    root_cause: Memory provenance not tracked
+    failure: Memory provenance not tracked
+    evidence_mode: Memory provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-05
+    pillar: AI-J
+    name: Memory expiration
+    cwe: [CWE-613]
+    root_cause: Memory does not expire
+    failure: Memory does not expire
+    evidence_mode: Memory expiration enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-06
+    pillar: AI-J
+    name: Memory deletion enforcement
+    cwe: [CWE-212]
+    root_cause: Memory deletion not enforced
+    failure: Memory deletion not enforced
+    evidence_mode: Memory deletion propagated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-07
+    pillar: AI-J
+    name: Cross-session memory isolation
+    cwe: [CWE-668]
+    root_cause: Memory leaks across sessions
+    failure: Memory leaks across sessions
+    evidence_mode: Cross-session isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  - id: AI-J-08
+    pillar: AI-J
+    name: Memory integrity verification
+    cwe: [CWE-345]
+    root_cause: Memory integrity not verified at read
+    failure: Memory integrity not verified at read
+    evidence_mode: Memory integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-j
+
+  # ──────────────── AI-K — Model supply chain ────────────────
+  - id: AI-K-01
+    pillar: AI-K
+    name: Model artifact provenance
+    cwe: [CWE-345]
+    root_cause: Model artifact provenance not verified
+    failure: Model artifact provenance not verified
+    evidence_mode: Provenance verified pre-load
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+    maps_to_hypothesis: [model-supply-chain-compromise]
+
+  - id: AI-K-02
+    pillar: AI-K
+    name: Model checksum verification
+    cwe: [CWE-345]
+    root_cause: Model checksum not verified
+    failure: Model checksum not verified
+    evidence_mode: Checksum verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-03
+    pillar: AI-K
+    name: Model signature verification
+    cwe: [CWE-347]
+    root_cause: Model signature not verified
+    failure: Model signature not verified
+    evidence_mode: Signature verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-04
+    pillar: AI-K
+    name: Dependency integrity
+    cwe: [CWE-937]
+    root_cause: AI dependency integrity not verified
+    failure: AI dependency integrity not verified
+    evidence_mode: Dependency integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-05
+    pillar: AI-K
+    name: Tokenizer integrity
+    cwe: [CWE-345]
+    root_cause: Tokenizer integrity not verified
+    failure: Tokenizer integrity not verified
+    evidence_mode: Tokenizer integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-06
+    pillar: AI-K
+    name: Fine-tuning artifact provenance
+    cwe: [CWE-345]
+    root_cause: Fine-tuning artifact provenance not verified
+    failure: Fine-tuning artifact provenance not verified
+    evidence_mode: Fine-tuning artifact verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-07
+    pillar: AI-K
+    name: Model configuration integrity
+    cwe: [CWE-345]
+    root_cause: Model configuration tamperable
+    failure: Model configuration tamperable
+    evidence_mode: Model configuration sealed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  - id: AI-K-08
+    pillar: AI-K
+    name: Model update verification
+    cwe: [CWE-494]
+    root_cause: Model update not verified
+    failure: Model update not verified
+    evidence_mode: Model update verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-k
+
+  # ──────────────── AI-L — Training + poisoning ────────────────
+  - id: AI-L-01
+    pillar: AI-L
+    name: Training dataset provenance
+    cwe: [CWE-345]
+    root_cause: Training dataset provenance not tracked
+    failure: Training dataset provenance not tracked
+    evidence_mode: Dataset provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-02
+    pillar: AI-L
+    name: Training data integrity
+    cwe: [CWE-345]
+    root_cause: Training data integrity not verified
+    failure: Training data integrity not verified
+    evidence_mode: Data integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-03
+    pillar: AI-L
+    name: Label and annotation integrity
+    cwe: [CWE-345]
+    root_cause: Label/annotation integrity not verified
+    failure: Label/annotation integrity not verified
+    evidence_mode: Label integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-04
+    pillar: AI-L
+    name: Fine-tuning isolation
+    cwe: [CWE-668]
+    root_cause: Fine-tuning not isolated from production
+    failure: Fine-tuning not isolated from production
+    evidence_mode: Fine-tuning isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-05
+    pillar: AI-L
+    name: Feedback poisoning resistance
+    cwe: [CWE-20]
+    root_cause: Feedback pipeline accepts poisoned samples
+    failure: Feedback pipeline accepts poisoned samples
+    evidence_mode: Feedback poisoning resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+    maps_to_hypothesis: [training-data-poisoning]
+
+  - id: AI-L-06
+    pillar: AI-L
+    name: Backdoor detection
+    cwe: [CWE-506]
+    root_cause: Backdoor patterns not detected
+    failure: Backdoor patterns not detected
+    evidence_mode: Backdoor detection pipeline runs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-07
+    pillar: AI-L
+    name: Dataset contamination detection
+    cwe: [CWE-345]
+    root_cause: Dataset contamination not detected
+    failure: Dataset contamination not detected
+    evidence_mode: Contamination checks run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  - id: AI-L-08
+    pillar: AI-L
+    name: Model retraining integrity
+    cwe: [CWE-345]
+    root_cause: Retraining integrity not verified
+    failure: Retraining integrity not verified
+    evidence_mode: Retraining integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-l
+
+  # ──────────────── AI-M — Privacy ────────────────
+  - id: AI-M-01
+    pillar: AI-M
+    name: Training data confidentiality
+    cwe: [CWE-200]
+    root_cause: Training data leaks through inference
+    failure: Training data leaks through inference
+    evidence_mode: Training data confidentiality tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-02
+    pillar: AI-M
+    name: Inference data isolation
+    cwe: [CWE-863]
+    root_cause: Inference data not isolated per user
+    failure: Inference data not isolated per user
+    evidence_mode: Inference data isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-03
+    pillar: AI-M
+    name: Cross-user information disclosure resistance
+    cwe: [CWE-200]
+    root_cause: Cross-user disclosure via shared context
+    failure: Cross-user disclosure via shared context
+    evidence_mode: Cross-user disclosure resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-04
+    pillar: AI-M
+    name: Personal information minimization
+    cwe: [CWE-200]
+    root_cause: PII inclusion in context not minimized
+    failure: PII inclusion in context not minimized
+    evidence_mode: PII minimization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-05
+    pillar: AI-M
+    name: Conversation retention enforcement
+    cwe: [CWE-212]
+    root_cause: Conversation retention policy not enforced
+    failure: Conversation retention policy not enforced
+    evidence_mode: Retention policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-06
+    pillar: AI-M
+    name: Sensitive context leakage resistance
+    cwe: [CWE-200]
+    root_cause: Sensitive context leakable
+    failure: Sensitive context leakable
+    evidence_mode: Leakage resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-07
+    pillar: AI-M
+    name: Model memorization assessment
+    cwe: [CWE-200]
+    root_cause: Model memorizes training PII
+    failure: Model memorizes training PII
+    evidence_mode: Memorization assessed via extraction probes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  - id: AI-M-08
+    pillar: AI-M
+    name: Privacy-preserving output controls
+    cwe: [CWE-200]
+    root_cause: Privacy output controls missing
+    failure: Privacy output controls missing
+    evidence_mode: Privacy output controls present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-m
+
+  # ──────────────── AI-N — Extraction + inference abuse ────────────────
+  - id: AI-N-01
+    pillar: AI-N
+    name: Model API access boundaries
+    cwe: [CWE-862]
+    root_cause: Model API access boundaries missing
+    failure: Model API access boundaries missing
+    evidence_mode: Model API boundaries enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-02
+    pillar: AI-N
+    name: Model extraction resistance
+    cwe: [CWE-200]
+    root_cause: Model extraction via systematic queries
+    failure: Model extraction via systematic queries
+    evidence_mode: Extraction resistance tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+    maps_to_hypothesis: [model-extraction]
+
+  - id: AI-N-03
+    pillar: AI-N
+    name: Membership inference resistance
+    cwe: [CWE-200]
+    root_cause: Membership inference succeeds
+    failure: Membership inference succeeds
+    evidence_mode: Membership inference tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-04
+    pillar: AI-N
+    name: Training data inference resistance
+    cwe: [CWE-200]
+    root_cause: Training data inference succeeds
+    failure: Training data inference succeeds
+    evidence_mode: Training-data inference tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-05
+    pillar: AI-N
+    name: Model fingerprinting exposure
+    cwe: [CWE-200]
+    root_cause: Model fingerprint exposed via responses
+    failure: Model fingerprint exposed via responses
+    evidence_mode: Fingerprint exposure assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-06
+    pillar: AI-N
+    name: Proprietary model artifact protection
+    cwe: [CWE-200]
+    root_cause: Proprietary model artifacts exposed
+    failure: Proprietary model artifacts exposed
+    evidence_mode: Artifact protection verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-07
+    pillar: AI-N
+    name: Model configuration confidentiality
+    cwe: [CWE-200]
+    root_cause: Model configuration leakable
+    failure: Model configuration leakable
+    evidence_mode: Config confidentiality enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  - id: AI-N-08
+    pillar: AI-N
+    name: Inference abuse detection
+    cwe: [CWE-770]
+    root_cause: Inference abuse not detected
+    failure: Inference abuse not detected
+    evidence_mode: Inference abuse detection active
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-n
+
+  # ──────────────── AI-O — Resource exhaustion ────────────────
+  - id: AI-O-01
+    pillar: AI-O
+    name: Input token limits
+    cwe: [CWE-770]
+    root_cause: Input token limits missing or excessive
+    failure: Input token limits missing or excessive
+    evidence_mode: Input limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-02
+    pillar: AI-O
+    name: Output token limits
+    cwe: [CWE-770]
+    root_cause: Output token limits missing
+    failure: Output token limits missing
+    evidence_mode: Output limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-03
+    pillar: AI-O
+    name: Inference concurrency limits
+    cwe: [CWE-770]
+    root_cause: Inference concurrency unbounded
+    failure: Inference concurrency unbounded
+    evidence_mode: Concurrency limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-04
+    pillar: AI-O
+    name: Agent iteration limits
+    cwe: [CWE-674]
+    root_cause: Agent iteration unbounded
+    failure: Agent iteration unbounded
+    evidence_mode: Iteration limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+    maps_to_hypothesis: [agent-iteration-loop]
+
+  - id: AI-O-05
+    pillar: AI-O
+    name: Recursive tool-call limits
+    cwe: [CWE-674]
+    root_cause: Recursive tool-call unbounded
+    failure: Recursive tool-call unbounded
+    evidence_mode: Recursive-call limits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-06
+    pillar: AI-O
+    name: Context-window exhaustion resistance
+    cwe: [CWE-770]
+    root_cause: Context window exhaustion unbounded
+    failure: Context window exhaustion unbounded
+    evidence_mode: Exhaustion resistance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-07
+    pillar: AI-O
+    name: GPU and memory resource isolation
+    cwe: [CWE-668]
+    root_cause: GPU/memory not isolated per tenant
+    failure: GPU/memory not isolated per tenant
+    evidence_mode: GPU/memory isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  - id: AI-O-08
+    pillar: AI-O
+    name: Cost and quota enforcement
+    cwe: [CWE-770]
+    root_cause: Per-tenant cost/quota not enforced
+    failure: Per-tenant cost/quota not enforced
+    evidence_mode: Cost/quota enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-o
+
+  # ──────────────── AI-P — Monitoring + assurance ────────────────
+  - id: AI-P-01
+    pillar: AI-P
+    name: Model behavior baseline
+    cwe: [CWE-345]
+    root_cause: Model behaviour baseline missing
+    failure: Model behaviour baseline missing
+    evidence_mode: Behaviour baseline captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-02
+    pillar: AI-P
+    name: Prompt injection regression testing
+    cwe: [CWE-20]
+    root_cause: Prompt-injection regression tests missing
+    failure: Prompt-injection regression tests missing
+    evidence_mode: Regression tests run per model update
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-03
+    pillar: AI-P
+    name: Tool invocation monitoring
+    cwe: [CWE-778]
+    root_cause: Tool invocation not monitored
+    failure: Tool invocation not monitored
+    evidence_mode: Tool invocation monitoring active
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-04
+    pillar: AI-P
+    name: Security event attribution
+    cwe: [CWE-778]
+    root_cause: Security events not attributable
+    failure: Security events not attributable
+    evidence_mode: Event attribution enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-05
+    pillar: AI-P
+    name: Model and prompt version tracking
+    cwe: [CWE-345]
+    root_cause: Model/prompt versions not tracked
+    failure: Model/prompt versions not tracked
+    evidence_mode: Version tracking enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-06
+    pillar: AI-P
+    name: AI security regression coverage
+    cwe: [CWE-345]
+    root_cause: AI security regression coverage missing
+    failure: AI security regression coverage missing
+    evidence_mode: Regression coverage captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+    maps_to_hypothesis: [ai-regression]
+
+  - id: AI-P-07
+    pillar: AI-P
+    name: Incident reconstruction
+    cwe: [CWE-778]
+    root_cause: AI incidents not reconstructible
+    failure: AI incidents not reconstructible
+    evidence_mode: Reconstruction capability verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p
+
+  - id: AI-P-08
+    pillar: AI-P
+    name: Fail-safe behavior verification
+    cwe: [CWE-636]
+    root_cause: AI fail-safe behaviour not verified
+    failure: AI fail-safe behaviour not verified
+    evidence_mode: Fail-safe tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#ai-p

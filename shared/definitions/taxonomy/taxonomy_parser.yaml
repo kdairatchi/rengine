@@ -1,0 +1,1319 @@
+# Ars0n Custom Research — PARSER Taxonomy (Document processing, media
+# formats, serialization, parser differentials and native memory safety)
+#
+# 128 requirements across 16 architectural pillars (PARSER-A..PARSER-P).
+# Same shape as the preceding thirteen volumes — index only; actions
+# live in hypothesis_catalog.yaml, gold standard in cheatsheets/.
+#
+# Sources: OWASP ASVS 5.0 V1 + V5, OWASP XML Security / XXE Prevention
+# / Deserialization / Server-Side Document and Media Rendering cheat
+# sheets, RFC 8259 JSON, MITRE CWE 5.0 (CWE-20/22/59/73/78/79/88/94/
+# 116/125/129/130/131/176/180/190/191/200/250/400/409/415/416/430/434/
+# 436/457/502/611/643/653/674/749/770/776/787/789/829/835/843/915/918/
+# 1236/1286/1287/1321/1339), Ghostscript SAFER docs, ImageMagick
+# security policy + advisories, Sharp / libvips / libheif / libjxl /
+# FFmpeg / libxml2 / libxslt / libarchive advisories, LLVM libFuzzer /
+# AddressSanitizer / UBSan / MSan / TSan, OSS-Fuzz guidance.
+#
+# uses_capability names the operator's existing parser-aware arsenal —
+# caido, noir, reaStudio, cve-bin-tool, httpx — so the taxonomy is
+# actionable without a new scanner. Build-on-top rule: zero new
+# scanners, zero new DBs, zero new MCPs. Note: reaStudio owns all
+# native-parser analysis (PARSER-N + PARSER-O + PARSER-P fuzzing);
+# cve-bin-tool owns dependency applicability; httpx drives XXE/SSRF
+# OOB callbacks; caido+noir drive application-layer discovery.
+
+version: 1
+family: PARSER
+family_name: Document processing, media formats, serialization, parser differentials and native memory safety
+source_authorities:
+  - OWASP ASVS 5.0 V1 + V5
+  - OWASP XML Security / XXE Prevention cheat sheets
+  - OWASP Deserialization cheat sheet
+  - OWASP Server-Side Document and Media Rendering cheat sheet
+  - RFC 8259 JSON
+  - MITRE CWE 5.0
+  - Ghostscript SAFER documentation
+  - ImageMagick security policy + advisories
+  - Sharp / libvips documentation
+  - libheif / libjxl / FFmpeg security documentation
+  - libxml2 / libxslt / libarchive advisories
+  - LLVM libFuzzer / AddressSanitizer / UBSan / MSan / TSan
+  - OSS-Fuzz guidance
+
+pillars:
+  - id: PARSER-A
+    name: Format identification and grammar
+    objective: Ensure that content is identified and interpreted according to its actual format and supported grammar.
+  - id: PARSER-B
+    name: Parser differentials and format confusion
+    objective: Ensure different processing components agree about the security-relevant meaning of submitted content.
+  - id: PARSER-C
+    name: XML and external entities
+    objective: Ensure XML processing cannot access unauthorized external resources, expand uncontrolled structures or alter the intended application-data model.
+  - id: PARSER-D
+    name: XSLT, XPath and transformation engines
+    objective: Ensure transformation and query languages cannot acquire capabilities outside their intended document-processing context.
+  - id: PARSER-E
+    name: JSON, YAML and structured data
+    objective: Ensure structured input preserves its intended values, types, relationships and security context across all parsing components.
+  - id: PARSER-F
+    name: Unsafe deserialization and object reconstruction
+    objective: Prevent untrusted serialized data from acquiring unintended object-construction, execution or resource-access capabilities.
+  - id: PARSER-G
+    name: PDF and PostScript
+    objective: Ensure document rendering, interpretation and conversion preserve file, network, memory and execution boundaries.
+  - id: PARSER-H
+    name: SVG and vector graphics
+    objective: Ensure vector graphics remain within the intended document, rendering and browser-execution context.
+  - id: PARSER-I
+    name: Raster images and image codecs
+    objective: Ensure image decoders correctly handle dimensions, buffers, frame relationships, color information and embedded content.
+  - id: PARSER-J
+    name: Office documents and compound formats
+    objective: Ensure document containers, relationships, embedded objects and conversion engines remain within intended capabilities.
+  - id: PARSER-K
+    name: Audio, video and multimedia containers
+    objective: Ensure multimedia demuxers, decoders, filters and protocol handlers operate within their intended structural and resource boundaries.
+  - id: PARSER-L
+    name: Archives and compressed formats
+    objective: Ensure container extraction and decompression preserve directory containment, structural integrity and resource limits.
+  - id: PARSER-M
+    name: Metadata and embedded resources
+    objective: Ensure descriptive information and secondary content cannot acquire unintended authority or processing capabilities.
+  - id: PARSER-N
+    name: Native memory safety and arithmetic
+    objective: Ensure format decoding and interpretation do not violate memory boundaries, object lifetimes or numerical constraints.
+  - id: PARSER-O
+    name: Processing engines, delegates and sandboxing
+    objective: Ensure a parser or interpreter cannot access more authority than necessary for its intended application function.
+  - id: PARSER-P
+    name: Fuzzing, regression and crash analysis
+    objective: Systematically identify and characterize parser defects using reproducible, controlled local testing.
+
+requirements:
+
+  # ───────────── PARSER-A : Format identification and grammar ─────────────
+
+  - id: PARSER-A-01
+    pillar: PARSER-A
+    name: Signature validation
+    cwe: [CWE-20, CWE-434]
+    root_cause: Incorrect file-signature classification
+    failure: Incorrect file-signature classification
+    evidence_mode: File signature is classified inconsistently with the applicable format
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+    uses_capability: [noir]
+
+  - id: PARSER-A-02
+    pillar: PARSER-A
+    name: Structural validation
+    cwe: [CWE-1286]
+    root_cause: Invalid format structure receives unintended processing
+    failure: Invalid format structure receives unintended processing
+    evidence_mode: Invalid format structure is processed instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-03
+    pillar: PARSER-A
+    name: Length-field integrity
+    cwe: [CWE-130]
+    root_cause: Declared length conflicts with actual available data
+    failure: Declared length conflicts with actual available data
+    evidence_mode: Declared length conflicts with actual available data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-04
+    pillar: PARSER-A
+    name: Offset validation
+    cwe: [CWE-129]
+    root_cause: Internal file references exceed valid resource boundaries
+    failure: Internal file references exceed valid resource boundaries
+    evidence_mode: Internal file references exceed valid resource boundaries
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-05
+    pillar: PARSER-A
+    name: Format-version enforcement
+    cwe: [CWE-20]
+    root_cause: Unsupported format version receives unsafe interpretation
+    failure: Unsupported format version receives unsafe interpretation
+    evidence_mode: Unsupported format version receives unsafe interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-06
+    pillar: PARSER-A
+    name: Grammar completeness
+    cwe: [CWE-1286]
+    root_cause: Truncated or incomplete structures are processed incorrectly
+    failure: Truncated or incomplete structures are processed incorrectly
+    evidence_mode: Truncated or incomplete structure is processed instead of rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-07
+    pillar: PARSER-A
+    name: Character-encoding integrity
+    cwe: [CWE-176]
+    root_cause: Incorrect decoding changes interpreted content
+    failure: Incorrect decoding changes interpreted content
+    evidence_mode: Incorrect character decoding changes interpreted content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  - id: PARSER-A-08
+    pillar: PARSER-A
+    name: Trailing-data policy
+    cwe: [CWE-436]
+    root_cause: Additional content receives unintended downstream interpretation
+    failure: Additional content receives unintended downstream interpretation
+    evidence_mode: Trailing data receives unintended downstream interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-a
+
+  # ───────────── PARSER-B : Parser differentials and format confusion ─────────────
+
+  - id: PARSER-B-01
+    pillar: PARSER-B
+    name: Format-detection consistency
+    cwe: [CWE-436]
+    root_cause: Validator and processing engine select different formats
+    failure: Validator and processing engine select different formats
+    evidence_mode: Validator and processing engine select different formats
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+    uses_capability: [caido]
+    maps_to_hypothesis: [parser-differential-validation]
+
+  - id: PARSER-B-02
+    pillar: PARSER-B
+    name: Multi-format interpretation
+    cwe: [CWE-436]
+    root_cause: One file is interpreted under incompatible format grammars
+    failure: One file is interpreted under incompatible format grammars
+    evidence_mode: One file is interpreted under incompatible format grammars
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+    maps_to_hypothesis: [polyglot-upload]
+
+  - id: PARSER-B-03
+    pillar: PARSER-B
+    name: Duplicate-field semantics
+    cwe: [CWE-436]
+    root_cause: Parsers disagree about repeated structural fields
+    failure: Parsers disagree about repeated structural fields
+    evidence_mode: Parsers disagree about repeated structural fields
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  - id: PARSER-B-04
+    pillar: PARSER-B
+    name: Canonicalization consistency
+    cwe: [CWE-180]
+    root_cause: Normalization changes security-sensitive interpretation
+    failure: Normalization changes security-sensitive interpretation
+    evidence_mode: Normalization changes security-sensitive interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  - id: PARSER-B-05
+    pillar: PARSER-B
+    name: Error-recovery consistency
+    cwe: [CWE-436]
+    root_cause: Tolerant parser accepts content rejected by the validation model
+    failure: Tolerant parser accepts content rejected by the validation model
+    evidence_mode: Tolerant parser accepts content rejected by validation model
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  - id: PARSER-B-06
+    pillar: PARSER-B
+    name: Encoding consistency
+    cwe: [CWE-176, CWE-436]
+    root_cause: Components interpret identical bytes under different encodings
+    failure: Components interpret identical bytes under different encodings
+    evidence_mode: Components interpret identical bytes under different encodings
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  - id: PARSER-B-07
+    pillar: PARSER-B
+    name: Embedded-format classification
+    cwe: [CWE-434, CWE-436]
+    root_cause: Nested resource receives an unintended interpretation
+    failure: Nested resource receives an unintended interpretation
+    evidence_mode: Nested resource receives an unintended interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  - id: PARSER-B-08
+    pillar: PARSER-B
+    name: Validation-to-rendering consistency
+    cwe: [CWE-436]
+    root_cause: Approved input acquires prohibited capabilities during later processing
+    failure: Approved input acquires prohibited capabilities during later processing
+    evidence_mode: Approved input acquires prohibited capabilities during later processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-b
+
+  # ───────────── PARSER-C : XML and external entities ─────────────
+
+  - id: PARSER-C-01
+    pillar: PARSER-C
+    name: External-entity restrictions
+    cwe: [CWE-611]
+    root_cause: XML parser resolves unauthorized external entities
+    failure: XML parser resolves unauthorized external entities
+    evidence_mode: XML parser resolves unauthorized external entity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+    uses_capability: [caido, httpx]
+    maps_to_hypothesis: [xxe-external-entity]
+
+  - id: PARSER-C-02
+    pillar: PARSER-C
+    name: External-DTD restrictions
+    cwe: [CWE-611]
+    root_cause: Document type processing accesses unapproved resources
+    failure: Document type processing accesses unapproved resources
+    evidence_mode: DTD processing accesses unapproved resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+    maps_to_hypothesis: [xxe-external-dtd]
+
+  - id: PARSER-C-03
+    pillar: PARSER-C
+    name: Parameter-entity policy
+    cwe: [CWE-611]
+    root_cause: Entity processing violates intended resource restrictions
+    failure: Entity processing violates intended resource restrictions
+    evidence_mode: Parameter-entity processing violates intended resource restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+    maps_to_hypothesis: [xxe-parameter-entity-oob]
+
+  - id: PARSER-C-04
+    pillar: PARSER-C
+    name: XInclude restrictions
+    cwe: [CWE-829, CWE-918]
+    root_cause: XML inclusion accesses resources outside approved policy
+    failure: XML inclusion accesses resources outside approved policy
+    evidence_mode: XInclude accesses resources outside approved policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+
+  - id: PARSER-C-05
+    pillar: PARSER-C
+    name: Schema-resolution policy
+    cwe: [CWE-918]
+    root_cause: Schema validation retrieves unauthorized external resources
+    failure: Schema validation retrieves unauthorized external resources
+    evidence_mode: Schema validation retrieves unauthorized external resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+
+  - id: PARSER-C-06
+    pillar: PARSER-C
+    name: Entity-expansion limits
+    cwe: [CWE-776]
+    root_cause: Recursive expansion exceeds processing budgets
+    failure: Recursive expansion exceeds processing budgets
+    evidence_mode: Recursive entity expansion exceeds processing budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+    maps_to_hypothesis: [billion-laughs]
+
+  - id: PARSER-C-07
+    pillar: PARSER-C
+    name: XML namespace consistency
+    cwe: [CWE-436]
+    root_cause: Incorrect namespace interpretation changes security decisions
+    failure: Incorrect namespace interpretation changes security decisions
+    evidence_mode: Incorrect namespace interpretation changes security decision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+
+  - id: PARSER-C-08
+    pillar: PARSER-C
+    name: Signature-to-object association
+    cwe: [CWE-347, CWE-345]
+    root_cause: Verified XML content differs from the object used by the application
+    failure: Verified XML content differs from the object used by the application
+    evidence_mode: Verified XML content differs from object used by the application
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-c
+    maps_to_hypothesis: [xml-signature-wrapping]
+
+  # ───────────── PARSER-D : XSLT, XPath and transformation engines ─────────────
+
+  - id: PARSER-D-01
+    pillar: PARSER-D
+    name: Stylesheet provenance
+    cwe: [CWE-94, CWE-829]
+    root_cause: Untrusted transformation instructions are executed as trusted code
+    failure: Untrusted transformation instructions are executed as trusted code
+    evidence_mode: Untrusted stylesheet is executed as trusted transformation code
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+
+  - id: PARSER-D-02
+    pillar: PARSER-D
+    name: XPath expression integrity
+    cwe: [CWE-643]
+    root_cause: Untrusted data changes an intended XPath expression
+    failure: Untrusted data changes an intended XPath expression
+    evidence_mode: Untrusted data alters XPath expression structure
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+    maps_to_hypothesis: [xpath-injection]
+
+  - id: PARSER-D-03
+    pillar: PARSER-D
+    name: External-document restrictions
+    cwe: [CWE-918, CWE-829]
+    root_cause: Transformation accesses unauthorized resources
+    failure: Transformation accesses unauthorized resources
+    evidence_mode: Transformation accesses unauthorized external resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+    maps_to_hypothesis: [xslt-document-ssrf]
+
+  - id: PARSER-D-04
+    pillar: PARSER-D
+    name: Stylesheet dependency policy
+    cwe: [CWE-829]
+    root_cause: Imported stylesheets originate outside the approved trust boundary
+    failure: Imported stylesheets originate outside the approved trust boundary
+    evidence_mode: Imported stylesheet originates outside approved trust boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+
+  - id: PARSER-D-05
+    pillar: PARSER-D
+    name: Extension-function restrictions
+    cwe: [CWE-94]
+    root_cause: Transformation receives unintended host-language capabilities
+    failure: Transformation receives unintended host-language capabilities
+    evidence_mode: Transformation receives unintended host-language capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+    maps_to_hypothesis: [xslt-extension-rce]
+
+  - id: PARSER-D-06
+    pillar: PARSER-D
+    name: Output-resource containment
+    cwe: [CWE-73, CWE-22]
+    root_cause: Transformation creates resources outside approved destinations
+    failure: Transformation creates resources outside approved destinations
+    evidence_mode: Transformation creates resources outside approved destinations
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+
+  - id: PARSER-D-07
+    pillar: PARSER-D
+    name: Transformation resource limits
+    cwe: [CWE-674, CWE-770]
+    root_cause: Recursive or excessive processing exceeds resource budgets
+    failure: Recursive or excessive processing exceeds resource budgets
+    evidence_mode: Recursive transformation exceeds resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+
+  - id: PARSER-D-08
+    pillar: PARSER-D
+    name: Generated-content safety
+    cwe: [CWE-79, CWE-116]
+    root_cause: Transformed output acquires prohibited downstream interpretation
+    failure: Transformed output acquires prohibited downstream interpretation
+    evidence_mode: Transformed output acquires prohibited downstream interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-d
+
+  # ───────────── PARSER-E : JSON, YAML and structured data ─────────────
+
+  - id: PARSER-E-01
+    pillar: PARSER-E
+    name: Duplicate-property policy
+    cwe: [CWE-436]
+    root_cause: Components assign different meanings to repeated keys
+    failure: Components assign different meanings to repeated keys
+    evidence_mode: Components assign different meanings to repeated JSON keys
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+    uses_capability: [caido]
+    maps_to_hypothesis: [json-duplicate-key]
+
+  - id: PARSER-E-02
+    pillar: PARSER-E
+    name: Type integrity
+    cwe: [CWE-1287]
+    root_cause: Unexpected data type changes application semantics
+    failure: Unexpected data type changes application semantics
+    evidence_mode: Unexpected data type changes application semantics
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+    maps_to_hypothesis: [type-juggling]
+
+  - id: PARSER-E-03
+    pillar: PARSER-E
+    name: Numeric representation
+    cwe: [CWE-1339, CWE-190]
+    root_cause: Precision or range differences change security-sensitive values
+    failure: Precision or range differences change security-sensitive values
+    evidence_mode: Numeric precision loss changes security-sensitive value
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+
+  - id: PARSER-E-04
+    pillar: PARSER-E
+    name: Unicode consistency
+    cwe: [CWE-176]
+    root_cause: String decoding or normalization changes resource identity
+    failure: String decoding or normalization changes resource identity
+    evidence_mode: Unicode normalization changes resource identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+
+  - id: PARSER-E-05
+    pillar: PARSER-E
+    name: Nesting restrictions
+    cwe: [CWE-674]
+    root_cause: Excessive recursion violates processing budgets
+    failure: Excessive recursion violates processing budgets
+    evidence_mode: Excessive JSON/YAML nesting violates processing budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+
+  - id: PARSER-E-06
+    pillar: PARSER-E
+    name: YAML object-construction policy
+    cwe: [CWE-502]
+    root_cause: Loader creates unintended application objects
+    failure: Loader creates unintended application objects
+    evidence_mode: YAML loader creates unintended application objects
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+    maps_to_hypothesis: [yaml-unsafe-load]
+
+  - id: PARSER-E-07
+    pillar: PARSER-E
+    name: Object-property isolation
+    cwe: [CWE-915, CWE-1321]
+    root_cause: Parsed data modifies protected object properties or prototypes
+    failure: Parsed data modifies protected object properties or prototypes
+    evidence_mode: Parsed data modifies protected object properties or prototypes
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+    maps_to_hypothesis: [prototype-pollution]
+
+  - id: PARSER-E-08
+    pillar: PARSER-E
+    name: Structured-data schema consistency
+    cwe: [CWE-436]
+    root_cause: Parsers and validators disagree on the resulting data model
+    failure: Parsers and validators disagree on the resulting data model
+    evidence_mode: Parsers and validators disagree on the resulting data model
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-e
+
+  # ───────────── PARSER-F : Unsafe deserialization and object reconstruction ─────────────
+
+  - id: PARSER-F-01
+    pillar: PARSER-F
+    name: Object-type restrictions
+    cwe: [CWE-502]
+    root_cause: Untrusted input selects an unauthorized object type
+    failure: Untrusted input selects an unauthorized object type
+    evidence_mode: Deserializer accepts an unauthorized object type
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+    uses_capability: [caido]
+    maps_to_hypothesis: [unsafe-deserialization]
+
+  - id: PARSER-F-02
+    pillar: PARSER-F
+    name: Constructor side-effect safety
+    cwe: [CWE-502]
+    root_cause: Reconstruction triggers prohibited application behavior
+    failure: Reconstruction triggers prohibited application behavior
+    evidence_mode: Reconstruction triggers prohibited application behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  - id: PARSER-F-03
+    pillar: PARSER-F
+    name: Object-graph restrictions
+    cwe: [CWE-502]
+    root_cause: Reconstructed relationships violate application constraints
+    failure: Reconstructed relationships violate application constraints
+    evidence_mode: Reconstructed object graph violates application constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  - id: PARSER-F-04
+    pillar: PARSER-F
+    name: Lifecycle-hook integrity
+    cwe: [CWE-502]
+    root_cause: Deserialization invokes unintended object callbacks
+    failure: Deserialization invokes unintended object callbacks
+    evidence_mode: Deserialization invokes unintended object callback
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+    maps_to_hypothesis: [gadget-chain-rce]
+
+  - id: PARSER-F-05
+    pillar: PARSER-F
+    name: Polymorphic type policy
+    cwe: [CWE-502]
+    root_cause: Externally influenced type selection changes trusted behavior
+    failure: Externally influenced type selection changes trusted behavior
+    evidence_mode: Externally influenced polymorphic-type selection changes trusted behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  - id: PARSER-F-06
+    pillar: PARSER-F
+    name: Deserialized-state validation
+    cwe: [CWE-915, CWE-502]
+    root_cause: Reconstructed object violates security-sensitive invariants
+    failure: Reconstructed object violates security-sensitive invariants
+    evidence_mode: Reconstructed object violates security-sensitive invariant
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  - id: PARSER-F-07
+    pillar: PARSER-F
+    name: Serialized-data authenticity
+    cwe: [CWE-345, CWE-347]
+    root_cause: Modified protected representation is accepted without required verification
+    failure: Modified protected representation is accepted without required verification
+    evidence_mode: Modified serialized representation accepted without required verification
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  - id: PARSER-F-08
+    pillar: PARSER-F
+    name: Object-graph resource limits
+    cwe: [CWE-674, CWE-770]
+    root_cause: Reconstruction exceeds memory or recursion budgets
+    failure: Reconstruction exceeds memory or recursion budgets
+    evidence_mode: Object-graph reconstruction exceeds memory or recursion budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-f
+
+  # ───────────── PARSER-G : PDF and PostScript ─────────────
+
+  - id: PARSER-G-01
+    pillar: PARSER-G
+    name: PDF object-reference validation
+    cwe: [CWE-129, CWE-125]
+    root_cause: Invalid object relationships cause unsafe processing
+    failure: Invalid object relationships cause unsafe processing
+    evidence_mode: Invalid PDF object reference causes unsafe processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+    uses_capability: [reaStudio]
+
+  - id: PARSER-G-02
+    pillar: PARSER-G
+    name: Cross-reference integrity
+    cwe: [CWE-129, CWE-130]
+    root_cause: Incorrect object offsets affect parsing or resource identity
+    failure: Incorrect object offsets affect parsing or resource identity
+    evidence_mode: Incorrect xref offset affects parsing or resource identity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+
+  - id: PARSER-G-03
+    pillar: PARSER-G
+    name: Stream-decoding safety
+    cwe: [CWE-409, CWE-787]
+    root_cause: Embedded compressed content violates decoding constraints
+    failure: Embedded compressed content violates decoding constraints
+    evidence_mode: Embedded compressed content violates decoding constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+
+  - id: PARSER-G-04
+    pillar: PARSER-G
+    name: Embedded-action policy
+    cwe: [CWE-749, CWE-829]
+    root_cause: Document actions acquire capabilities outside the intended viewer policy
+    failure: Document actions acquire capabilities outside the intended viewer policy
+    evidence_mode: PDF action acquires capabilities outside the intended viewer policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+
+  - id: PARSER-G-05
+    pillar: PARSER-G
+    name: Font-processing safety
+    cwe: [CWE-125, CWE-787]
+    root_cause: Embedded font data triggers unsafe native parsing
+    failure: Embedded font data triggers unsafe native parsing
+    evidence_mode: Embedded font data triggers unsafe native parsing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+
+  - id: PARSER-G-06
+    pillar: PARSER-G
+    name: External-resource policy
+    cwe: [CWE-918, CWE-611]
+    root_cause: Rendering engine accesses unauthorized resources
+    failure: Rendering engine accesses unauthorized resources
+    evidence_mode: Rendering engine accesses unauthorized external resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+    maps_to_hypothesis: [pdf-render-ssrf]
+
+  - id: PARSER-G-07
+    pillar: PARSER-G
+    name: PostScript capability restrictions
+    cwe: [CWE-250, CWE-653]
+    root_cause: Interpreter receives authority beyond its intended resource policy
+    failure: Interpreter receives authority beyond its intended resource policy
+    evidence_mode: PostScript interpreter receives authority beyond intended policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+    maps_to_hypothesis: [ghostscript-safer-bypass]
+
+  - id: PARSER-G-08
+    pillar: PARSER-G
+    name: Incremental-update consistency
+    cwe: [CWE-436]
+    root_cause: Components disagree about the active document revision
+    failure: Components disagree about the active document revision
+    evidence_mode: Components disagree about the active PDF revision
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-g
+
+  # ───────────── PARSER-H : SVG and vector graphics ─────────────
+
+  - id: PARSER-H-01
+    pillar: PARSER-H
+    name: XML-parser restrictions
+    cwe: [CWE-611]
+    root_cause: SVG parsing inherits unsafe external XML capabilities
+    failure: SVG parsing inherits unsafe external XML capabilities
+    evidence_mode: SVG parsing inherits unsafe external XML capabilities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-02
+    pillar: PARSER-H
+    name: Active-content policy
+    cwe: [CWE-79]
+    root_cause: SVG receives prohibited script or interaction capabilities
+    failure: SVG receives prohibited script or interaction capabilities
+    evidence_mode: SVG receives prohibited script or interaction capabilities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+    maps_to_hypothesis: [svg-script-xss]
+
+  - id: PARSER-H-03
+    pillar: PARSER-H
+    name: External-reference policy
+    cwe: [CWE-918, CWE-829]
+    root_cause: Renderer accesses unapproved remote or local resources
+    failure: Renderer accesses unapproved remote or local resources
+    evidence_mode: SVG renderer accesses unapproved remote or local resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-04
+    pillar: PARSER-H
+    name: Embedded-document policy
+    cwe: [CWE-79, CWE-434]
+    root_cause: Nested document receives unintended processing capabilities
+    failure: Nested document receives unintended processing capabilities
+    evidence_mode: Nested SVG document receives unintended processing capabilities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-05
+    pillar: PARSER-H
+    name: CSS interpretation safety
+    cwe: [CWE-79]
+    root_cause: Styling introduces prohibited downstream behavior
+    failure: Styling introduces prohibited downstream behavior
+    evidence_mode: SVG CSS styling introduces prohibited downstream behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-06
+    pillar: PARSER-H
+    name: Filter and geometry limits
+    cwe: [CWE-400, CWE-770]
+    root_cause: Rendering exceeds approved computation or memory budgets
+    failure: Rendering exceeds approved computation or memory budgets
+    evidence_mode: SVG rendering exceeds approved computation or memory budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-07
+    pillar: PARSER-H
+    name: Sanitizer consistency
+    cwe: [CWE-436]
+    root_cause: Sanitizer and renderer disagree about active content
+    failure: Sanitizer and renderer disagree about active content
+    evidence_mode: SVG sanitizer and renderer disagree about active content
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  - id: PARSER-H-08
+    pillar: PARSER-H
+    name: Delivery-context consistency
+    cwe: [CWE-430, CWE-79]
+    root_cause: Stored vector image is served under an unintended execution context
+    failure: Stored vector image is served under an unintended execution context
+    evidence_mode: Stored SVG served under an unintended execution context
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-h
+
+  # ───────────── PARSER-I : Raster images and image codecs ─────────────
+
+  - id: PARSER-I-01
+    pillar: PARSER-I
+    name: Dimension validation
+    cwe: [CWE-190, CWE-789]
+    root_cause: Declared image dimensions violate allocation constraints
+    failure: Declared image dimensions violate allocation constraints
+    evidence_mode: Declared image dimensions violate allocation constraints
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+    uses_capability: [reaStudio, cve-bin-tool]
+
+  - id: PARSER-I-02
+    pillar: PARSER-I
+    name: Pixel-buffer integrity
+    cwe: [CWE-125, CWE-787]
+    root_cause: Decoding accesses memory outside allocated pixel storage
+    failure: Decoding accesses memory outside allocated pixel storage
+    evidence_mode: Decoding accesses memory outside allocated pixel storage
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-03
+    pillar: PARSER-I
+    name: Frame-count restrictions
+    cwe: [CWE-770]
+    root_cause: Multi-frame image exceeds processing limits
+    failure: Multi-frame image exceeds processing limits
+    evidence_mode: Multi-frame image exceeds processing limits
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-04
+    pillar: PARSER-I
+    name: Stride and channel calculations
+    cwe: [CWE-131, CWE-190]
+    root_cause: Incorrect pixel-layout arithmetic produces unsafe memory access
+    failure: Incorrect pixel-layout arithmetic produces unsafe memory access
+    evidence_mode: Incorrect stride/channel arithmetic produces unsafe memory access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-05
+    pillar: PARSER-I
+    name: Tile and strip validation
+    cwe: [CWE-129, CWE-787]
+    root_cause: Invalid image-region references cause incorrect buffer access
+    failure: Invalid image-region references cause incorrect buffer access
+    evidence_mode: Invalid tile/strip reference causes incorrect buffer access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-06
+    pillar: PARSER-I
+    name: Color-profile processing
+    cwe: [CWE-125, CWE-787]
+    root_cause: Embedded color data triggers unsafe interpretation or memory access
+    failure: Embedded color data triggers unsafe interpretation or memory access
+    evidence_mode: ICC profile triggers unsafe interpretation or memory access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-07
+    pillar: PARSER-I
+    name: Codec-selection integrity
+    cwe: [CWE-436]
+    root_cause: Decoder selection violates the intended format policy
+    failure: Decoder selection violates the intended format policy
+    evidence_mode: Decoder selection violates the intended format policy
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+
+  - id: PARSER-I-08
+    pillar: PARSER-I
+    name: Decoded-size restrictions
+    cwe: [CWE-409, CWE-770]
+    root_cause: Encoded input expands beyond permitted memory requirements
+    failure: Encoded input expands beyond permitted memory requirements
+    evidence_mode: Encoded input expands beyond permitted memory requirements
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-i
+    maps_to_hypothesis: [pixel-flood]
+
+  # ───────────── PARSER-J : Office documents and compound formats ─────────────
+
+  - id: PARSER-J-01
+    pillar: PARSER-J
+    name: Package-container integrity
+    cwe: [CWE-130, CWE-129]
+    root_cause: Invalid container structures receive unsafe processing
+    failure: Invalid container structures receive unsafe processing
+    evidence_mode: Invalid Office package structure receives unsafe processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  - id: PARSER-J-02
+    pillar: PARSER-J
+    name: Relationship-resolution policy
+    cwe: [CWE-918, CWE-829]
+    root_cause: Document relationships access unauthorized resources
+    failure: Document relationships access unauthorized resources
+    evidence_mode: Office document relationship accesses unauthorized resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+    maps_to_hypothesis: [office-remote-template]
+
+  - id: PARSER-J-03
+    pillar: PARSER-J
+    name: Embedded-object restrictions
+    cwe: [CWE-434, CWE-829]
+    root_cause: Embedded objects acquire unintended execution capabilities
+    failure: Embedded objects acquire unintended execution capabilities
+    evidence_mode: Embedded Office object acquires unintended execution capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  - id: PARSER-J-04
+    pillar: PARSER-J
+    name: Macro execution policy
+    cwe: [CWE-94]
+    root_cause: Automated processing executes prohibited document macros
+    failure: Automated processing executes prohibited document macros
+    evidence_mode: Automated conversion executes prohibited document macros
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  - id: PARSER-J-05
+    pillar: PARSER-J
+    name: Spreadsheet interpretation
+    cwe: [CWE-1236]
+    root_cause: Imported data becomes unintended spreadsheet instructions
+    failure: Imported data becomes unintended spreadsheet instructions
+    evidence_mode: Imported data becomes unintended spreadsheet formula
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+    maps_to_hypothesis: [csv-formula-injection]
+
+  - id: PARSER-J-06
+    pillar: PARSER-J
+    name: Compound-storage integrity
+    cwe: [CWE-125, CWE-787]
+    root_cause: Invalid stream or sector relationships cause unsafe access
+    failure: Invalid stream or sector relationships cause unsafe access
+    evidence_mode: Invalid compound-storage stream causes unsafe access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  - id: PARSER-J-07
+    pillar: PARSER-J
+    name: Conversion-policy consistency
+    cwe: [CWE-436]
+    root_cause: Format conversion loses required content restrictions
+    failure: Format conversion loses required content restrictions
+    evidence_mode: Format conversion loses required content restriction
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  - id: PARSER-J-08
+    pillar: PARSER-J
+    name: Document metadata confidentiality
+    cwe: [CWE-200]
+    root_cause: Generated output retains protected hidden document information
+    failure: Generated output retains protected hidden document information
+    evidence_mode: Generated Office output retains protected hidden information
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-j
+
+  # ───────────── PARSER-K : Audio, video and multimedia containers ─────────────
+
+  - id: PARSER-K-01
+    pillar: PARSER-K
+    name: Container-boundary integrity
+    cwe: [CWE-129, CWE-130]
+    root_cause: Invalid container offsets or sizes cause unsafe access
+    failure: Invalid container offsets or sizes cause unsafe access
+    evidence_mode: Invalid multimedia container offset causes unsafe access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+    uses_capability: [reaStudio]
+
+  - id: PARSER-K-02
+    pillar: PARSER-K
+    name: Stream-description validation
+    cwe: [CWE-20, CWE-131]
+    root_cause: Incorrect stream properties cause unsafe decoder behavior
+    failure: Incorrect stream properties cause unsafe decoder behavior
+    evidence_mode: Incorrect stream property causes unsafe decoder behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  - id: PARSER-K-03
+    pillar: PARSER-K
+    name: Codec-buffer integrity
+    cwe: [CWE-125, CWE-787]
+    root_cause: Decoder reads or writes beyond valid memory
+    failure: Decoder reads or writes beyond valid memory
+    evidence_mode: Decoder reads or writes beyond valid memory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  - id: PARSER-K-04
+    pillar: PARSER-K
+    name: Timestamp arithmetic
+    cwe: [CWE-190, CWE-682]
+    root_cause: Timing calculations overflow or produce invalid processing state
+    failure: Timing calculations overflow or produce invalid processing state
+    evidence_mode: Timestamp arithmetic overflows or produces invalid processing state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  - id: PARSER-K-05
+    pillar: PARSER-K
+    name: Playlist-resource policy
+    cwe: [CWE-918]
+    root_cause: Media processing retrieves unauthorized resources
+    failure: Media processing retrieves unauthorized resources
+    evidence_mode: Playlist processing retrieves unauthorized resource
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+    maps_to_hypothesis: [ffmpeg-m3u-ssrf]
+
+  - id: PARSER-K-06
+    pillar: PARSER-K
+    name: Protocol-handler restrictions
+    cwe: [CWE-441, CWE-918]
+    root_cause: Input activates unapproved protocol capabilities
+    failure: Input activates unapproved protocol capabilities
+    evidence_mode: Multimedia input activates unapproved protocol capability
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  - id: PARSER-K-07
+    pillar: PARSER-K
+    name: Filter-graph integrity
+    cwe: [CWE-74]
+    root_cause: Untrusted configuration changes trusted transformation behavior
+    failure: Untrusted configuration changes trusted transformation behavior
+    evidence_mode: Untrusted filter-graph config changes trusted transformation behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  - id: PARSER-K-08
+    pillar: PARSER-K
+    name: Stream-resource limits
+    cwe: [CWE-770]
+    root_cause: Media processing exceeds approved frame, memory or time budgets
+    failure: Media processing exceeds approved frame, memory or time budgets
+    evidence_mode: Media processing exceeds approved resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-k
+
+  # ───────────── PARSER-L : Archives and compressed formats ─────────────
+
+  - id: PARSER-L-01
+    pillar: PARSER-L
+    name: Archive-entry containment
+    cwe: [CWE-22]
+    root_cause: Extracted resource escapes the intended directory
+    failure: Extracted resource escapes the intended directory
+    evidence_mode: Extracted archive entry escapes the intended directory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+    uses_capability: [reaStudio]
+    maps_to_hypothesis: [zip-slip]
+
+  - id: PARSER-L-02
+    pillar: PARSER-L
+    name: Header and directory consistency
+    cwe: [CWE-436, CWE-130]
+    root_cause: Archive metadata describes incompatible entry structures
+    failure: Archive metadata describes incompatible entry structures
+    evidence_mode: Archive metadata describes incompatible entry structures
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  - id: PARSER-L-03
+    pillar: PARSER-L
+    name: Compression-ratio controls
+    cwe: [CWE-409]
+    root_cause: Small encoded content expands beyond permitted budgets
+    failure: Small encoded content expands beyond permitted budgets
+    evidence_mode: Small encoded content expands beyond permitted budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+    maps_to_hypothesis: [decompression-bomb]
+
+  - id: PARSER-L-04
+    pillar: PARSER-L
+    name: Nested-container limits
+    cwe: [CWE-674]
+    root_cause: Recursive processing exceeds permitted depth
+    failure: Recursive processing exceeds permitted depth
+    evidence_mode: Recursive archive processing exceeds permitted depth
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  - id: PARSER-L-05
+    pillar: PARSER-L
+    name: Entry-count restrictions
+    cwe: [CWE-770]
+    root_cause: Excessive entries exceed processing resources
+    failure: Excessive entries exceed processing resources
+    evidence_mode: Excessive archive entries exceed processing resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  - id: PARSER-L-06
+    pillar: PARSER-L
+    name: Archive-link policy
+    cwe: [CWE-59]
+    root_cause: Extracted links affect unauthorized resources
+    failure: Extracted links affect unauthorized resources
+    evidence_mode: Extracted symlink affects unauthorized resources
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  - id: PARSER-L-07
+    pillar: PARSER-L
+    name: Special-entry handling
+    cwe: [CWE-73]
+    root_cause: Unsupported filesystem objects receive inappropriate processing
+    failure: Unsupported filesystem objects receive inappropriate processing
+    evidence_mode: Unsupported filesystem object receives inappropriate processing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  - id: PARSER-L-08
+    pillar: PARSER-L
+    name: Partial-extraction integrity
+    cwe: [CWE-841, CWE-459]
+    root_cause: Failed extraction leaves prohibited published state
+    failure: Failed extraction leaves prohibited published state
+    evidence_mode: Failed archive extraction leaves prohibited published state
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-l
+
+  # ───────────── PARSER-M : Metadata and embedded resources ─────────────
+
+  - id: PARSER-M-01
+    pillar: PARSER-M
+    name: EXIF structure validation
+    cwe: [CWE-129, CWE-130]
+    root_cause: Invalid metadata offsets or lengths cause unsafe parsing
+    failure: Invalid metadata offsets or lengths cause unsafe parsing
+    evidence_mode: Invalid EXIF offset or length causes unsafe parsing
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-02
+    pillar: PARSER-M
+    name: XMP processing safety
+    cwe: [CWE-611]
+    root_cause: Embedded XML receives prohibited processing capabilities
+    failure: Embedded XML receives prohibited processing capabilities
+    evidence_mode: XMP embedded XML receives prohibited processing capabilities
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-03
+    pillar: PARSER-M
+    name: ICC profile integrity
+    cwe: [CWE-125, CWE-787]
+    root_cause: Color-profile parsing triggers native memory or arithmetic errors
+    failure: Color-profile parsing triggers native memory or arithmetic errors
+    evidence_mode: ICC profile parsing triggers native memory or arithmetic error
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-04
+    pillar: PARSER-M
+    name: Embedded-thumbnail isolation
+    cwe: [CWE-434]
+    root_cause: Secondary image is processed outside applicable input restrictions
+    failure: Secondary image is processed outside applicable input restrictions
+    evidence_mode: Embedded thumbnail processed outside applicable input restrictions
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-05
+    pillar: PARSER-M
+    name: Metadata rendering safety
+    cwe: [CWE-79]
+    root_cause: Descriptive content receives unintended browser interpretation
+    failure: Descriptive content receives unintended browser interpretation
+    evidence_mode: Metadata receives unintended browser interpretation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-06
+    pillar: PARSER-M
+    name: Metadata confidentiality
+    cwe: [CWE-200]
+    root_cause: Private location or document information survives unintended publication
+    failure: Private location or document information survives unintended publication
+    evidence_mode: Private metadata survives unintended publication
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+    maps_to_hypothesis: [exif-geolocation-leak]
+
+  - id: PARSER-M-07
+    pillar: PARSER-M
+    name: Embedded-font restrictions
+    cwe: [CWE-125, CWE-787]
+    root_cause: Font content activates prohibited or unsafe processing behavior
+    failure: Font content activates prohibited or unsafe processing behavior
+    evidence_mode: Embedded font content activates unsafe processing behavior
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  - id: PARSER-M-08
+    pillar: PARSER-M
+    name: Secondary-resource provenance
+    cwe: [CWE-829, CWE-345]
+    root_cause: Embedded resource is incorrectly classified as trusted
+    failure: Embedded resource is incorrectly classified as trusted
+    evidence_mode: Embedded resource is incorrectly classified as trusted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-m
+
+  # ───────────── PARSER-N : Native memory safety and arithmetic ─────────────
+
+  - id: PARSER-N-01
+    pillar: PARSER-N
+    name: Read-boundary enforcement
+    cwe: [CWE-125]
+    root_cause: Parser reads beyond valid allocated memory
+    failure: Parser reads beyond valid allocated memory
+    evidence_mode: Parser reads beyond valid allocated memory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+    uses_capability: [reaStudio]
+
+  - id: PARSER-N-02
+    pillar: PARSER-N
+    name: Write-boundary enforcement
+    cwe: [CWE-787]
+    root_cause: Parser writes beyond valid allocated memory
+    failure: Parser writes beyond valid allocated memory
+    evidence_mode: Parser writes beyond valid allocated memory
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+    uses_capability: [reaStudio]
+
+  - id: PARSER-N-03
+    pillar: PARSER-N
+    name: Allocation-size arithmetic
+    cwe: [CWE-131]
+    root_cause: Calculated buffer size is insufficient or incorrect
+    failure: Calculated buffer size is insufficient or incorrect
+    evidence_mode: Calculated buffer size is insufficient or incorrect
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  - id: PARSER-N-04
+    pillar: PARSER-N
+    name: Integer-boundary integrity
+    cwe: [CWE-190, CWE-191]
+    root_cause: Arithmetic overflows or underflows
+    failure: Arithmetic overflows or underflows
+    evidence_mode: Parser arithmetic overflows or underflows
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  - id: PARSER-N-05
+    pillar: PARSER-N
+    name: Object-lifetime integrity
+    cwe: [CWE-416]
+    root_cause: Parser accesses memory after release
+    failure: Parser accesses memory after release
+    evidence_mode: Parser accesses memory after release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  - id: PARSER-N-06
+    pillar: PARSER-N
+    name: Object-type integrity
+    cwe: [CWE-843]
+    root_cause: Program interprets an object under an incompatible type
+    failure: Program interprets an object under an incompatible type
+    evidence_mode: Program interprets an object under an incompatible type
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  - id: PARSER-N-07
+    pillar: PARSER-N
+    name: Initialization integrity
+    cwe: [CWE-457]
+    root_cause: Parser uses uninitialized data
+    failure: Parser uses uninitialized data
+    evidence_mode: Parser uses uninitialized data
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  - id: PARSER-N-08
+    pillar: PARSER-N
+    name: Recursion and termination
+    cwe: [CWE-674, CWE-835]
+    root_cause: Parsing recursion or iteration lacks appropriate bounds
+    failure: Parsing recursion or iteration lacks appropriate bounds
+    evidence_mode: Parsing recursion or iteration lacks appropriate bounds
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-n
+
+  # ───────────── PARSER-O : Processing engines, delegates and sandboxing ─────────────
+
+  - id: PARSER-O-01
+    pillar: PARSER-O
+    name: Delegate restrictions
+    cwe: [CWE-78, CWE-829]
+    root_cause: Processing invokes unauthorized external helpers
+    failure: Processing invokes unauthorized external helpers
+    evidence_mode: Processing invokes unauthorized external helper
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+    uses_capability: [cve-bin-tool]
+    maps_to_hypothesis: [imagemagick-delegate-rce]
+
+  - id: PARSER-O-02
+    pillar: PARSER-O
+    name: Argument integrity
+    cwe: [CWE-88]
+    root_cause: Untrusted input changes trusted helper-program arguments
+    failure: Untrusted input changes trusted helper-program arguments
+    evidence_mode: Untrusted input alters trusted helper-program arguments
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+    maps_to_hypothesis: [delegate-arg-injection]
+
+  - id: PARSER-O-03
+    pillar: PARSER-O
+    name: Filesystem isolation
+    cwe: [CWE-653, CWE-250]
+    root_cause: Worker accesses resources outside its approved filesystem
+    failure: Worker accesses resources outside its approved filesystem
+    evidence_mode: Worker accesses resources outside approved filesystem
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  - id: PARSER-O-04
+    pillar: PARSER-O
+    name: Network isolation
+    cwe: [CWE-918, CWE-653]
+    root_cause: Processing performs unauthorized outbound resource access
+    failure: Processing performs unauthorized outbound resource access
+    evidence_mode: Processing performs unauthorized outbound resource access
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  - id: PARSER-O-05
+    pillar: PARSER-O
+    name: Process privilege restrictions
+    cwe: [CWE-250]
+    root_cause: Parser operates with unnecessary system authority
+    failure: Parser operates with unnecessary system authority
+    evidence_mode: Parser operates with unnecessary system authority
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  - id: PARSER-O-06
+    pillar: PARSER-O
+    name: Environment isolation
+    cwe: [CWE-200, CWE-250]
+    root_cause: Worker inherits unnecessary sensitive environment or configuration
+    failure: Worker inherits unnecessary sensitive environment or configuration
+    evidence_mode: Worker inherits unnecessary sensitive environment or configuration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  - id: PARSER-O-07
+    pillar: PARSER-O
+    name: Processing-budget enforcement
+    cwe: [CWE-770]
+    root_cause: Interpreter exceeds approved memory, time or storage requirements
+    failure: Interpreter exceeds approved memory, time or storage requirements
+    evidence_mode: Interpreter exceeds approved resource budget
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  - id: PARSER-O-08
+    pillar: PARSER-O
+    name: Sandbox-policy integrity
+    cwe: [CWE-653]
+    root_cause: Processor or delegate operates outside the intended isolation boundary
+    failure: Processor or delegate operates outside the intended isolation boundary
+    evidence_mode: Processor or delegate operates outside intended isolation boundary
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-o
+
+  # ───────────── PARSER-P : Fuzzing, regression and crash analysis ─────────────
+
+  - id: PARSER-P-01
+    pillar: PARSER-P
+    name: Parser reachability
+    cwe: [CWE-20]
+    root_cause: Harness does not reach the intended processing function
+    failure: Harness does not reach the intended processing function
+    evidence_mode: Harness does not reach the intended processing function
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+    uses_capability: [reaStudio]
+
+  - id: PARSER-P-02
+    pillar: PARSER-P
+    name: Corpus diversity
+    cwe: [CWE-20]
+    root_cause: Corpus does not include supported format structures and processing variants
+    failure: Corpus does not include supported format structures and processing variants
+    evidence_mode: Fuzz corpus does not include supported format structures and variants
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-03
+    pillar: PARSER-P
+    name: Instrumentation coverage
+    cwe: [CWE-20]
+    root_cause: Instrumentation does not detect relevant failure classes
+    failure: Instrumentation does not detect relevant failure classes
+    evidence_mode: Instrumentation does not detect relevant failure class
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-04
+    pillar: PARSER-P
+    name: Differential analysis
+    cwe: [CWE-436]
+    root_cause: Comparison does not surface security-relevant interpretation differences
+    failure: Comparison does not surface security-relevant interpretation differences
+    evidence_mode: Differential analysis surfaces security-relevant interpretation difference
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-05
+    pillar: PARSER-P
+    name: Resource-boundary validation
+    cwe: [CWE-400, CWE-770]
+    root_cause: Observed resource excess is not distinguished from configured rejection
+    failure: Observed resource excess is not distinguished from configured rejection
+    evidence_mode: Resource excess is not distinguished from configured rejection
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-06
+    pillar: PARSER-P
+    name: Crash reproducibility
+    cwe: [CWE-20]
+    root_cause: Observed failure cannot be reliably reproduced
+    failure: Observed failure cannot be reliably reproduced
+    evidence_mode: Observed failure cannot be reliably reproduced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-07
+    pillar: PARSER-P
+    name: Root-cause deduplication
+    cwe: [CWE-20]
+    root_cause: Failures are not grouped by actual underlying defect
+    failure: Failures are not grouped by actual underlying defect
+    evidence_mode: Failures are not grouped by actual underlying defect
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p
+
+  - id: PARSER-P-08
+    pillar: PARSER-P
+    name: Regression verification
+    cwe: [CWE-693]
+    root_cause: Correction does not resolve the established weakness
+    failure: Correction does not resolve the established weakness
+    evidence_mode: Correction does not resolve the established weakness
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#parser-p

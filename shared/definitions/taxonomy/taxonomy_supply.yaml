@@ -1,0 +1,1294 @@
+# Ars0n Custom Research — SUPPLY Taxonomy (Software supply-chain
+# security, dependency provenance, SBOM integrity, build system
+# integrity, CI/CD pipeline security, artifact signing, update
+# security, container image provenance, IaC module integrity and
+# supply-chain incident response)
+#
+# 128 requirements across 16 architectural pillars (SUPPLY-A..SUPPLY-P).
+# Same shape as the preceding eighteen volumes. Boundary: CVE owns known
+# vulnerability applicability; SEC owns secret exposure; SUPPLY owns the
+# INTEGRITY and TRUSTWORTHINESS of the software delivery chain.
+#
+# Sources: MITRE CWE 5.0 (CWE-494/506/829/830/937/1035/1104/1277),
+# OWASP Top 10 A08:2021 Software and Data Integrity Failures,
+# SLSA framework v1.0, CISA SBOM guidance, SPDX + CycloneDX SBOM
+# specifications, Sigstore / cosign, Syft + Grype, OSV-Scanner, GitHub
+# Actions security hardening, NIST SP 800-161 C-SCRM.
+#
+# uses_capability names the operator's existing supply-chain arsenal —
+# trufflehog, syft, grype, osv-scanner, cosign, semgrep, gitleaks,
+# nuclei, reaStudio. Build-on-top rule: zero new scanners, zero new DBs,
+# zero new MCPs.
+
+version: 1
+family: SUPPLY
+family_name: Software supply-chain security — provenance, SBOM, build, CI/CD, artifacts, updates, containers, IaC and incident response
+source_authorities:
+  - MITRE CWE 5.0
+  - OWASP Top 10 A08:2021 Software and Data Integrity Failures
+  - SLSA framework v1.0
+  - CISA SBOM guidance
+  - SPDX + CycloneDX SBOM specifications
+  - Sigstore / cosign
+  - Syft + Grype + OSV-Scanner (anchore / google)
+  - GitHub Actions security hardening
+  - NIST SP 800-161 Cybersecurity Supply Chain Risk Management
+  - IETF RFC 9019 (TUF update framework)
+
+pillars:
+  - id: SUPPLY-A
+    name: Dependency provenance
+    objective: Verify that every direct and transitive dependency has an authenticated origin, publisher and owner.
+  - id: SUPPLY-B
+    name: Package namespace and dependency confusion
+    objective: Prevent dependency-confusion by enforcing namespace reservation, package source priority and scoped-package rules.
+  - id: SUPPLY-C
+    name: Package integrity
+    objective: Verify checksums, signatures and reproducibility so a substituted or tampered artifact is rejected at install time.
+  - id: SUPPLY-D
+    name: SBOM completeness and accuracy
+    objective: Ensure the SBOM reflects every dependency actually present in the shipped artifact, including bundled libraries.
+  - id: SUPPLY-E
+    name: Build system integrity
+    objective: Isolate and authenticate the build environment, build runner, build scripts and build inputs.
+  - id: SUPPLY-F
+    name: CI/CD pipeline security
+    objective: Enforce least-privilege workflow permissions, trigger authorization, PR isolation and secret protection.
+  - id: SUPPLY-G
+    name: Build-to-release provenance
+    objective: Record and verify source→build→artifact traceability with signed attestations.
+  - id: SUPPLY-H
+    name: Artifact repository security
+    objective: Enforce authorization, immutability, namespace isolation and auditability at the artifact repository.
+  - id: SUPPLY-I
+    name: Software update security
+    objective: Enforce update authenticity, signature verification, version/downgrade protection and rollback integrity.
+  - id: SUPPLY-J
+    name: Release and distribution integrity
+    objective: Verify release digest, signature and distribution-channel consistency across mirrors.
+  - id: SUPPLY-K
+    name: Developer and maintainer trust
+    objective: Enforce access control, branch protection, signed commits and secure offboarding for repository actors.
+  - id: SUPPLY-L
+    name: Third-party software and vendor trust
+    objective: Verify supplier identity, assess vendor security posture and bound supplier access to build and runtime environments.
+  - id: SUPPLY-M
+    name: Container and image supply chain
+    objective: Enforce base-image provenance, digest pinning, signature verification and image SBOM completeness.
+  - id: SUPPLY-N
+    name: Infrastructure-as-code and deployment dependencies
+    objective: Verify IaC module provenance, provider plugin integrity, version pinning and state integrity.
+  - id: SUPPLY-O
+    name: Software composition and licensing
+    objective: Track direct and transitive licenses, obligations and distribution compliance.
+  - id: SUPPLY-P
+    name: Supply-chain incident detection and recovery
+    objective: Detect compromised dependencies and artifacts, contain impact, rebuild from verified sources and validate recovery.
+
+requirements:
+  # ──────────────── SUPPLY-A — Dependency provenance ─────────────────
+  - id: SUPPLY-A-01
+    pillar: SUPPLY-A
+    name: Direct dependency provenance
+    cwe: [CWE-937]
+    root_cause: Direct dependency provenance not recorded
+    failure: Direct dependency provenance not recorded
+    evidence_mode: Direct dependency provenance recorded from manifest
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+    uses_capability: [syft]
+    maps_to_hypothesis: [dependency-confusion]
+
+  - id: SUPPLY-A-02
+    pillar: SUPPLY-A
+    name: Transitive dependency provenance
+    cwe: [CWE-937]
+    root_cause: Transitive dependency provenance not recorded
+    failure: Transitive dependency provenance not recorded
+    evidence_mode: Transitive dependency provenance recorded from lockfile
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+    uses_capability: [syft]
+
+  - id: SUPPLY-A-03
+    pillar: SUPPLY-A
+    name: Package publisher verification
+    cwe: [CWE-345]
+    root_cause: Package publisher identity not verified
+    failure: Package publisher identity not verified
+    evidence_mode: Publisher identity verified via registry metadata
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+
+  - id: SUPPLY-A-04
+    pillar: SUPPLY-A
+    name: Repository origin verification
+    cwe: [CWE-830]
+    root_cause: Dependency fetched from unauthorized repository
+    failure: Dependency fetched from unauthorized repository
+    evidence_mode: Repository origin compared to approved list
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+
+  - id: SUPPLY-A-05
+    pillar: SUPPLY-A
+    name: Dependency source consistency
+    cwe: [CWE-830]
+    root_cause: Dependency source differs across build environments
+    failure: Dependency source differs across build environments
+    evidence_mode: Source consistency verified across envs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+
+  - id: SUPPLY-A-06
+    pillar: SUPPLY-A
+    name: Dependency ownership verification
+    cwe: [CWE-345]
+    root_cause: Dependency ownership transfer not detected
+    failure: Dependency ownership transfer not detected
+    evidence_mode: Ownership history captured from registry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+    maps_to_hypothesis: [maintainer-takeover]
+
+  - id: SUPPLY-A-07
+    pillar: SUPPLY-A
+    name: Maintainer identity verification
+    cwe: [CWE-345]
+    root_cause: Maintainer identity not verified against registry account
+    failure: Maintainer identity not verified against registry account
+    evidence_mode: Maintainer identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+
+  - id: SUPPLY-A-08
+    pillar: SUPPLY-A
+    name: Provenance metadata integrity
+    cwe: [CWE-345]
+    root_cause: Provenance metadata not signed or verified
+    failure: Provenance metadata not signed or verified
+    evidence_mode: Signed provenance metadata verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-a
+    uses_capability: [cosign]
+
+  # ────── SUPPLY-B — Package namespace and dependency confusion ──────
+  - id: SUPPLY-B-01
+    pillar: SUPPLY-B
+    name: Internal package namespace reservation
+    cwe: [CWE-829]
+    root_cause: Internal namespace not reserved on public registry
+    failure: Internal namespace not reserved on public registry
+    evidence_mode: Namespace reservation verified on public registry
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+    maps_to_hypothesis: [dependency-confusion]
+
+  - id: SUPPLY-B-02
+    pillar: SUPPLY-B
+    name: Public/private namespace separation
+    cwe: [CWE-829]
+    root_cause: Public and private namespaces not separated
+    failure: Public and private namespaces not separated
+    evidence_mode: Namespace boundary enforced in resolver
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+
+  - id: SUPPLY-B-03
+    pillar: SUPPLY-B
+    name: Package source priority
+    cwe: [CWE-829]
+    root_cause: Resolver prefers public over private namespace
+    failure: Resolver prefers public over private namespace
+    evidence_mode: Source priority configured and verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+    maps_to_hypothesis: [dependency-confusion]
+
+  - id: SUPPLY-B-04
+    pillar: SUPPLY-B
+    name: Dependency confusion resistance
+    cwe: [CWE-829]
+    root_cause: Dependency confusion attack path not tested
+    failure: Dependency confusion attack path not tested
+    evidence_mode: Synthetic public-name shadow test performed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+    maps_to_hypothesis: [dependency-confusion]
+
+  - id: SUPPLY-B-05
+    pillar: SUPPLY-B
+    name: Package name collision detection
+    cwe: [CWE-829]
+    root_cause: Package name collisions not detected pre-install
+    failure: Package name collisions not detected pre-install
+    evidence_mode: Collision check present in install pipeline
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+
+  - id: SUPPLY-B-06
+    pillar: SUPPLY-B
+    name: Namespace ownership verification
+    cwe: [CWE-829]
+    root_cause: Namespace ownership on public registry not verified
+    failure: Namespace ownership on public registry not verified
+    evidence_mode: Namespace ownership verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+
+  - id: SUPPLY-B-07
+    pillar: SUPPLY-B
+    name: Scoped package enforcement
+    cwe: [CWE-829]
+    root_cause: Scoped-package enforcement missing in resolver
+    failure: Scoped-package enforcement missing in resolver
+    evidence_mode: Scope enforced on resolver configuration
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+
+  - id: SUPPLY-B-08
+    pillar: SUPPLY-B
+    name: Dependency resolution consistency
+    cwe: [CWE-829]
+    root_cause: Resolution differs between environments
+    failure: Resolution differs between environments
+    evidence_mode: Resolution deterministic across envs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-b
+
+  # ───────────────────── SUPPLY-C — Package integrity ────────────────
+  - id: SUPPLY-C-01
+    pillar: SUPPLY-C
+    name: Package checksum verification
+    cwe: [CWE-345]
+    root_cause: Package checksum not verified at install
+    failure: Package checksum not verified at install
+    evidence_mode: Checksum verification enforced at install
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  - id: SUPPLY-C-02
+    pillar: SUPPLY-C
+    name: Artifact signature verification
+    cwe: [CWE-347]
+    root_cause: Artifact signature not verified at install
+    failure: Artifact signature not verified at install
+    evidence_mode: Signature verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+    uses_capability: [cosign]
+    maps_to_hypothesis: [unsigned-artifact]
+
+  - id: SUPPLY-C-03
+    pillar: SUPPLY-C
+    name: Signature identity verification
+    cwe: [CWE-347]
+    root_cause: Signer identity not verified against allowlist
+    failure: Signer identity not verified against allowlist
+    evidence_mode: Signer identity compared to allowlist
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  - id: SUPPLY-C-04
+    pillar: SUPPLY-C
+    name: Registry integrity verification
+    cwe: [CWE-345]
+    root_cause: Registry integrity metadata not verified
+    failure: Registry integrity metadata not verified
+    evidence_mode: Registry integrity metadata validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  - id: SUPPLY-C-05
+    pillar: SUPPLY-C
+    name: Lockfile integrity
+    cwe: [CWE-345]
+    root_cause: Lockfile not enforced or not integrity-checked
+    failure: Lockfile not enforced or not integrity-checked
+    evidence_mode: Lockfile integrity verified at install
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  - id: SUPPLY-C-06
+    pillar: SUPPLY-C
+    name: Package substitution detection
+    cwe: [CWE-830]
+    root_cause: Package substitution at mirror not detected
+    failure: Package substitution at mirror not detected
+    evidence_mode: Substitution detection in place
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  - id: SUPPLY-C-07
+    pillar: SUPPLY-C
+    name: Artifact tampering detection
+    cwe: [CWE-345]
+    root_cause: Post-build artifact tampering not detected
+    failure: Post-build artifact tampering not detected
+    evidence_mode: Artifact integrity monitored
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+    uses_capability: [trufflehog]
+
+  - id: SUPPLY-C-08
+    pillar: SUPPLY-C
+    name: Reproducible package verification
+    cwe: [CWE-345]
+    root_cause: Builds not reproducible
+    failure: Builds not reproducible
+    evidence_mode: Reproducible-build verification attempted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-c
+
+  # ───────────── SUPPLY-D — SBOM completeness and accuracy ───────────
+  - id: SUPPLY-D-01
+    pillar: SUPPLY-D
+    name: Direct dependency inventory
+    cwe: [CWE-937]
+    root_cause: Direct dependency inventory missing from SBOM
+    failure: Direct dependency inventory missing from SBOM
+    evidence_mode: Direct deps present in SBOM
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+    uses_capability: [syft]
+
+  - id: SUPPLY-D-02
+    pillar: SUPPLY-D
+    name: Transitive dependency inventory
+    cwe: [CWE-937]
+    root_cause: Transitive dependencies missing from SBOM
+    failure: Transitive dependencies missing from SBOM
+    evidence_mode: Transitive deps present in SBOM
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+    uses_capability: [syft]
+
+  - id: SUPPLY-D-03
+    pillar: SUPPLY-D
+    name: Component version accuracy
+    cwe: [CWE-937]
+    root_cause: Component version in SBOM differs from artifact
+    failure: Component version in SBOM differs from artifact
+    evidence_mode: SBOM version compared to runtime
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+
+  - id: SUPPLY-D-04
+    pillar: SUPPLY-D
+    name: Component supplier attribution
+    cwe: [CWE-937]
+    root_cause: Component supplier not recorded in SBOM
+    failure: Component supplier not recorded in SBOM
+    evidence_mode: Supplier recorded per component
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+
+  - id: SUPPLY-D-05
+    pillar: SUPPLY-D
+    name: Dependency relationship accuracy
+    cwe: [CWE-937]
+    root_cause: Dependency relationships in SBOM inaccurate
+    failure: Dependency relationships in SBOM inaccurate
+    evidence_mode: SBOM relationships validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+
+  - id: SUPPLY-D-06
+    pillar: SUPPLY-D
+    name: Bundled component identification
+    cwe: [CWE-937]
+    root_cause: Statically-bundled components missing from SBOM
+    failure: Statically-bundled components missing from SBOM
+    evidence_mode: Bundled components identified via binary scan
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+    uses_capability: [reaStudio]
+
+  - id: SUPPLY-D-07
+    pillar: SUPPLY-D
+    name: SBOM freshness
+    cwe: [CWE-937]
+    root_cause: SBOM not refreshed per build
+    failure: SBOM not refreshed per build
+    evidence_mode: SBOM refresh pipeline present
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+
+  - id: SUPPLY-D-08
+    pillar: SUPPLY-D
+    name: SBOM-to-artifact consistency
+    cwe: [CWE-937]
+    root_cause: SBOM drifts from shipped artifact
+    failure: SBOM drifts from shipped artifact
+    evidence_mode: SBOM-to-artifact consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-d
+
+  # ───────────────── SUPPLY-E — Build system integrity ───────────────
+  - id: SUPPLY-E-01
+    pillar: SUPPLY-E
+    name: Build environment isolation
+    cwe: [CWE-653]
+    root_cause: Build environment not isolated from production
+    failure: Build environment not isolated from production
+    evidence_mode: Build env isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-02
+    pillar: SUPPLY-E
+    name: Build runner trust
+    cwe: [CWE-494]
+    root_cause: Build runner not attested
+    failure: Build runner not attested
+    evidence_mode: Runner attestation captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-03
+    pillar: SUPPLY-E
+    name: Build script integrity
+    cwe: [CWE-494]
+    root_cause: Build scripts not integrity-verified
+    failure: Build scripts not integrity-verified
+    evidence_mode: Build scripts verified at run
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+    uses_capability: [semgrep]
+
+  - id: SUPPLY-E-04
+    pillar: SUPPLY-E
+    name: Build dependency verification
+    cwe: [CWE-494]
+    root_cause: Build-time dependencies not verified
+    failure: Build-time dependencies not verified
+    evidence_mode: Build deps verified pre-build
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-05
+    pillar: SUPPLY-E
+    name: Build configuration integrity
+    cwe: [CWE-15]
+    root_cause: Build configuration mutable by non-admins
+    failure: Build configuration mutable by non-admins
+    evidence_mode: Build config access control captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-06
+    pillar: SUPPLY-E
+    name: Build privilege minimization
+    cwe: [CWE-250]
+    root_cause: Build process runs with excess privilege
+    failure: Build process runs with excess privilege
+    evidence_mode: Build privileges enumerated and minimized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-07
+    pillar: SUPPLY-E
+    name: Build input provenance
+    cwe: [CWE-345]
+    root_cause: Build inputs not provenance-tracked
+    failure: Build inputs not provenance-tracked
+    evidence_mode: Build input provenance recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+
+  - id: SUPPLY-E-08
+    pillar: SUPPLY-E
+    name: Build output integrity
+    cwe: [CWE-345]
+    root_cause: Build output integrity not sealed
+    failure: Build output integrity not sealed
+    evidence_mode: Build output signed and sealed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-e
+    uses_capability: [cosign]
+
+  # ─────────────────── SUPPLY-F — CI/CD pipeline security ────────────
+  - id: SUPPLY-F-01
+    pillar: SUPPLY-F
+    name: Workflow permission minimization
+    cwe: [CWE-250]
+    root_cause: Workflow runs with excess GITHUB_TOKEN permissions
+    failure: Workflow runs with excess GITHUB_TOKEN permissions
+    evidence_mode: Workflow permissions scoped to minimum
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+    uses_capability: [semgrep]
+    maps_to_hypothesis: [workflow-privilege-escalation]
+
+  - id: SUPPLY-F-02
+    pillar: SUPPLY-F
+    name: Pipeline trigger authorization
+    cwe: [CWE-862]
+    root_cause: Untrusted trigger can run privileged workflow
+    failure: Untrusted trigger can run privileged workflow
+    evidence_mode: Trigger authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+
+  - id: SUPPLY-F-03
+    pillar: SUPPLY-F
+    name: Pull-request isolation
+    cwe: [CWE-862]
+    root_cause: PR workflows share secrets with release workflows
+    failure: PR workflows share secrets with release workflows
+    evidence_mode: PR workflows isolated from release secrets
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+    maps_to_hypothesis: [pwn-request]
+
+  - id: SUPPLY-F-04
+    pillar: SUPPLY-F
+    name: Untrusted contribution isolation
+    cwe: [CWE-862]
+    root_cause: Untrusted contributions run with trusted permissions
+    failure: Untrusted contributions run with trusted permissions
+    evidence_mode: Untrusted PR isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+    maps_to_hypothesis: [pwn-request]
+
+  - id: SUPPLY-F-05
+    pillar: SUPPLY-F
+    name: Workflow secret protection
+    cwe: [CWE-532]
+    root_cause: Workflow secrets logged or exposed
+    failure: Workflow secrets logged or exposed
+    evidence_mode: Secret protection enforced in workflow
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+    uses_capability: [gitleaks]
+
+  - id: SUPPLY-F-06
+    pillar: SUPPLY-F
+    name: Artifact publishing authorization
+    cwe: [CWE-862]
+    root_cause: Artifact publishing not authorized per release
+    failure: Artifact publishing not authorized per release
+    evidence_mode: Publishing authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+
+  - id: SUPPLY-F-07
+    pillar: SUPPLY-F
+    name: Pipeline environment separation
+    cwe: [CWE-653]
+    root_cause: Pipeline envs (dev/stage/prod) not separated
+    failure: Pipeline envs (dev/stage/prod) not separated
+    evidence_mode: Env separation configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+
+  - id: SUPPLY-F-08
+    pillar: SUPPLY-F
+    name: Deployment approval integrity
+    cwe: [CWE-862]
+    root_cause: Deployment approvals bypassable
+    failure: Deployment approvals bypassable
+    evidence_mode: Approval integrity enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-f
+
+  # ─────────────── SUPPLY-G — Build-to-release provenance ────────────
+  - id: SUPPLY-G-01
+    pillar: SUPPLY-G
+    name: Source-to-build traceability
+    cwe: [CWE-345]
+    root_cause: Source commit not linked to build
+    failure: Source commit not linked to build
+    evidence_mode: Source-to-build traceability captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+    maps_to_hypothesis: [slsa-provenance-missing]
+
+  - id: SUPPLY-G-02
+    pillar: SUPPLY-G
+    name: Build-to-artifact traceability
+    cwe: [CWE-345]
+    root_cause: Build not linked to artifact digest
+    failure: Build not linked to artifact digest
+    evidence_mode: Build-to-artifact traceability captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+    uses_capability: [cosign]
+
+  - id: SUPPLY-G-03
+    pillar: SUPPLY-G
+    name: Artifact digest recording
+    cwe: [CWE-345]
+    root_cause: Artifact digest not recorded post-build
+    failure: Artifact digest not recorded post-build
+    evidence_mode: Digest recorded per release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+
+  - id: SUPPLY-G-04
+    pillar: SUPPLY-G
+    name: Builder identity verification
+    cwe: [CWE-345]
+    root_cause: Builder identity not verified in attestation
+    failure: Builder identity not verified in attestation
+    evidence_mode: Builder identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+
+  - id: SUPPLY-G-05
+    pillar: SUPPLY-G
+    name: Build attestation verification
+    cwe: [CWE-345]
+    root_cause: Build attestation not verified downstream
+    failure: Build attestation not verified downstream
+    evidence_mode: Attestation verified downstream
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+    uses_capability: [cosign]
+
+  - id: SUPPLY-G-06
+    pillar: SUPPLY-G
+    name: Release metadata integrity
+    cwe: [CWE-345]
+    root_cause: Release metadata not integrity-sealed
+    failure: Release metadata not integrity-sealed
+    evidence_mode: Release metadata sealed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+
+  - id: SUPPLY-G-07
+    pillar: SUPPLY-G
+    name: Provenance signature verification
+    cwe: [CWE-347]
+    root_cause: Provenance signature not verified
+    failure: Provenance signature not verified
+    evidence_mode: Provenance signature verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+    uses_capability: [cosign]
+
+  - id: SUPPLY-G-08
+    pillar: SUPPLY-G
+    name: Attestation completeness
+    cwe: [CWE-345]
+    root_cause: Attestation does not cover all SLSA levels
+    failure: Attestation does not cover all SLSA levels
+    evidence_mode: Attestation SLSA level recorded
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-g
+
+  # ──────────────── SUPPLY-H — Artifact repository security ──────────
+  - id: SUPPLY-H-01
+    pillar: SUPPLY-H
+    name: Artifact access authorization
+    cwe: [CWE-862]
+    root_cause: Artifact access not authorized per-role
+    failure: Artifact access not authorized per-role
+    evidence_mode: Access authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-02
+    pillar: SUPPLY-H
+    name: Artifact publication authorization
+    cwe: [CWE-862]
+    root_cause: Artifact publish not scoped per-namespace
+    failure: Artifact publish not scoped per-namespace
+    evidence_mode: Publish authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-03
+    pillar: SUPPLY-H
+    name: Repository namespace isolation
+    cwe: [CWE-653]
+    root_cause: Repository namespaces not isolated
+    failure: Repository namespaces not isolated
+    evidence_mode: Namespace isolation enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-04
+    pillar: SUPPLY-H
+    name: Artifact immutability
+    cwe: [CWE-345]
+    root_cause: Published artifact can be mutated in place
+    failure: Published artifact can be mutated in place
+    evidence_mode: Immutability flag enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+    maps_to_hypothesis: [artifact-mutation]
+
+  - id: SUPPLY-H-05
+    pillar: SUPPLY-H
+    name: Artifact retention integrity
+    cwe: [CWE-345]
+    root_cause: Retention policy mutates historical artifacts
+    failure: Retention policy mutates historical artifacts
+    evidence_mode: Retention policy preserves integrity
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-06
+    pillar: SUPPLY-H
+    name: Artifact deletion controls
+    cwe: [CWE-862]
+    root_cause: Artifact deletion not authorized
+    failure: Artifact deletion not authorized
+    evidence_mode: Deletion controls enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-07
+    pillar: SUPPLY-H
+    name: Repository audit integrity
+    cwe: [CWE-778]
+    root_cause: Repository audit log incomplete
+    failure: Repository audit log incomplete
+    evidence_mode: Audit log integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  - id: SUPPLY-H-08
+    pillar: SUPPLY-H
+    name: Artifact download integrity
+    cwe: [CWE-345]
+    root_cause: Download integrity not verified client-side
+    failure: Download integrity not verified client-side
+    evidence_mode: Download integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-h
+
+  # ────────────────── SUPPLY-I — Software update security ────────────
+  - id: SUPPLY-I-01
+    pillar: SUPPLY-I
+    name: Update authenticity
+    cwe: [CWE-494]
+    root_cause: Update authenticity not verified before install
+    failure: Update authenticity not verified before install
+    evidence_mode: Authenticity verified before install
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+    maps_to_hypothesis: [update-unverified]
+
+  - id: SUPPLY-I-02
+    pillar: SUPPLY-I
+    name: Update signature enforcement
+    cwe: [CWE-347]
+    root_cause: Update signature not enforced
+    failure: Update signature not enforced
+    evidence_mode: Update signature enforcement verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  - id: SUPPLY-I-03
+    pillar: SUPPLY-I
+    name: Update version verification
+    cwe: [CWE-494]
+    root_cause: Update version not verified against policy
+    failure: Update version not verified against policy
+    evidence_mode: Version policy enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  - id: SUPPLY-I-04
+    pillar: SUPPLY-I
+    name: Update downgrade protection
+    cwe: [CWE-494]
+    root_cause: Update downgrade accepted
+    failure: Update downgrade accepted
+    evidence_mode: Downgrade rejected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+    maps_to_hypothesis: [update-downgrade]
+
+  - id: SUPPLY-I-05
+    pillar: SUPPLY-I
+    name: Update channel integrity
+    cwe: [CWE-494]
+    root_cause: Update channel can be swapped by attacker
+    failure: Update channel can be swapped by attacker
+    evidence_mode: Channel integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  - id: SUPPLY-I-06
+    pillar: SUPPLY-I
+    name: Update source authorization
+    cwe: [CWE-494]
+    root_cause: Update source not authorized
+    failure: Update source not authorized
+    evidence_mode: Source authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  - id: SUPPLY-I-07
+    pillar: SUPPLY-I
+    name: Interrupted update recovery
+    cwe: [CWE-494]
+    root_cause: Interrupted update leaves vulnerable state
+    failure: Interrupted update leaves vulnerable state
+    evidence_mode: Interrupted-update recovery tested
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  - id: SUPPLY-I-08
+    pillar: SUPPLY-I
+    name: Update rollback integrity
+    cwe: [CWE-494]
+    root_cause: Update rollback integrity not preserved
+    failure: Update rollback integrity not preserved
+    evidence_mode: Rollback integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-i
+
+  # ──────────── SUPPLY-J — Release and distribution integrity ────────
+  - id: SUPPLY-J-01
+    pillar: SUPPLY-J
+    name: Release artifact authenticity
+    cwe: [CWE-345]
+    root_cause: Release artifact authenticity not verified
+    failure: Release artifact authenticity not verified
+    evidence_mode: Release authenticity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  - id: SUPPLY-J-02
+    pillar: SUPPLY-J
+    name: Release checksum publication
+    cwe: [CWE-345]
+    root_cause: Release checksums not published
+    failure: Release checksums not published
+    evidence_mode: Checksums published and pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  - id: SUPPLY-J-03
+    pillar: SUPPLY-J
+    name: Release signature availability
+    cwe: [CWE-347]
+    root_cause: Release signatures not available
+    failure: Release signatures not available
+    evidence_mode: Signatures published alongside release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+    uses_capability: [cosign]
+
+  - id: SUPPLY-J-04
+    pillar: SUPPLY-J
+    name: Distribution channel consistency
+    cwe: [CWE-345]
+    root_cause: Distribution channel content differs across mirrors
+    failure: Distribution channel content differs across mirrors
+    evidence_mode: Mirror consistency verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+    maps_to_hypothesis: [mirror-divergence]
+
+  - id: SUPPLY-J-05
+    pillar: SUPPLY-J
+    name: Release metadata accuracy
+    cwe: [CWE-345]
+    root_cause: Release metadata inaccurate
+    failure: Release metadata inaccurate
+    evidence_mode: Release metadata validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  - id: SUPPLY-J-06
+    pillar: SUPPLY-J
+    name: Mirror integrity
+    cwe: [CWE-345]
+    root_cause: Mirror not integrity-verified
+    failure: Mirror not integrity-verified
+    evidence_mode: Mirror integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  - id: SUPPLY-J-07
+    pillar: SUPPLY-J
+    name: Release access control
+    cwe: [CWE-862]
+    root_cause: Release publication not access-controlled
+    failure: Release publication not access-controlled
+    evidence_mode: Release publication access enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  - id: SUPPLY-J-08
+    pillar: SUPPLY-J
+    name: Release provenance retention
+    cwe: [CWE-345]
+    root_cause: Release provenance not retained
+    failure: Release provenance not retained
+    evidence_mode: Release provenance retained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-j
+
+  # ──────────── SUPPLY-K — Developer and maintainer trust ────────────
+  - id: SUPPLY-K-01
+    pillar: SUPPLY-K
+    name: Maintainer access control
+    cwe: [CWE-862]
+    root_cause: Maintainer access not least-privileged
+    failure: Maintainer access not least-privileged
+    evidence_mode: Access roles enumerated and scoped
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+    maps_to_hypothesis: [maintainer-takeover]
+
+  - id: SUPPLY-K-02
+    pillar: SUPPLY-K
+    name: Repository administrator separation
+    cwe: [CWE-250]
+    root_cause: Repository administrators not separated by scope
+    failure: Repository administrators not separated by scope
+    evidence_mode: Admin scope enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-03
+    pillar: SUPPLY-K
+    name: Commit identity verification
+    cwe: [CWE-345]
+    root_cause: Commit identity not verified via signature
+    failure: Commit identity not verified via signature
+    evidence_mode: Signed commits enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-04
+    pillar: SUPPLY-K
+    name: Branch protection
+    cwe: [CWE-862]
+    root_cause: Branch protection missing on default branch
+    failure: Branch protection missing on default branch
+    evidence_mode: Branch protection configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-05
+    pillar: SUPPLY-K
+    name: Protected release permissions
+    cwe: [CWE-862]
+    root_cause: Release permissions not restricted
+    failure: Release permissions not restricted
+    evidence_mode: Release permissions restricted
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-06
+    pillar: SUPPLY-K
+    name: Maintainer offboarding
+    cwe: [CWE-862]
+    root_cause: Maintainer offboarding incomplete
+    failure: Maintainer offboarding incomplete
+    evidence_mode: Offboarding verified on sample account
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-07
+    pillar: SUPPLY-K
+    name: Publisher account protection
+    cwe: [CWE-308]
+    root_cause: Publisher account lacks 2FA
+    failure: Publisher account lacks 2FA
+    evidence_mode: Publisher 2FA enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  - id: SUPPLY-K-08
+    pillar: SUPPLY-K
+    name: Maintainer activity auditability
+    cwe: [CWE-778]
+    root_cause: Maintainer activity not audit-logged
+    failure: Maintainer activity not audit-logged
+    evidence_mode: Maintainer audit trail verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-k
+
+  # ────────── SUPPLY-L — Third-party software and vendor trust ───────
+  - id: SUPPLY-L-01
+    pillar: SUPPLY-L
+    name: Supplier identity verification
+    cwe: [CWE-345]
+    root_cause: Supplier identity not verified
+    failure: Supplier identity not verified
+    evidence_mode: Supplier identity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-02
+    pillar: SUPPLY-L
+    name: Supplier security assessment
+    cwe: [CWE-1357]
+    root_cause: Supplier security posture not assessed
+    failure: Supplier security posture not assessed
+    evidence_mode: Supplier posture assessed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-03
+    pillar: SUPPLY-L
+    name: Vendor dependency inventory
+    cwe: [CWE-937]
+    root_cause: Vendor dependency inventory missing
+    failure: Vendor dependency inventory missing
+    evidence_mode: Vendor dependency inventory maintained
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-04
+    pillar: SUPPLY-L
+    name: Third-party component provenance
+    cwe: [CWE-345]
+    root_cause: Third-party component provenance not verified
+    failure: Third-party component provenance not verified
+    evidence_mode: Provenance verified per component
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-05
+    pillar: SUPPLY-L
+    name: Vendor update verification
+    cwe: [CWE-494]
+    root_cause: Vendor updates not verified
+    failure: Vendor updates not verified
+    evidence_mode: Vendor updates verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-06
+    pillar: SUPPLY-L
+    name: Supplier access minimization
+    cwe: [CWE-250]
+    root_cause: Supplier access not least-privileged
+    failure: Supplier access not least-privileged
+    evidence_mode: Supplier access minimized
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-07
+    pillar: SUPPLY-L
+    name: Vendor compromise response
+    cwe: [CWE-1357]
+    root_cause: Vendor compromise response plan absent
+    failure: Vendor compromise response plan absent
+    evidence_mode: Vendor-compromise response plan exists
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  - id: SUPPLY-L-08
+    pillar: SUPPLY-L
+    name: Supplier termination controls
+    cwe: [CWE-862]
+    root_cause: Supplier termination does not revoke access
+    failure: Supplier termination does not revoke access
+    evidence_mode: Termination revokes access verifiably
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-l
+
+  # ──────────── SUPPLY-M — Container and image supply chain ──────────
+  - id: SUPPLY-M-01
+    pillar: SUPPLY-M
+    name: Base image provenance
+    cwe: [CWE-830]
+    root_cause: Base image provenance not verified
+    failure: Base image provenance not verified
+    evidence_mode: Base image provenance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+
+  - id: SUPPLY-M-02
+    pillar: SUPPLY-M
+    name: Image digest pinning
+    cwe: [CWE-345]
+    root_cause: Image referenced by mutable tag
+    failure: Image referenced by mutable tag
+    evidence_mode: Image digest pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+    maps_to_hypothesis: [mutable-image-tag]
+
+  - id: SUPPLY-M-03
+    pillar: SUPPLY-M
+    name: Registry authenticity
+    cwe: [CWE-345]
+    root_cause: Registry authenticity not verified
+    failure: Registry authenticity not verified
+    evidence_mode: Registry authenticity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+
+  - id: SUPPLY-M-04
+    pillar: SUPPLY-M
+    name: Container layer inspection
+    cwe: [CWE-937]
+    root_cause: Container layers not inspected for untrusted content
+    failure: Container layers not inspected for untrusted content
+    evidence_mode: Layers inspected via syft/grype
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+    uses_capability: [grype]
+
+  - id: SUPPLY-M-05
+    pillar: SUPPLY-M
+    name: Build-stage isolation
+    cwe: [CWE-653]
+    root_cause: Build-stage not isolated from runtime stage
+    failure: Build-stage not isolated from runtime stage
+    evidence_mode: Multi-stage isolation verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+
+  - id: SUPPLY-M-06
+    pillar: SUPPLY-M
+    name: Image signature verification
+    cwe: [CWE-347]
+    root_cause: Image signature not verified at pull
+    failure: Image signature not verified at pull
+    evidence_mode: Image signature verification enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+    uses_capability: [cosign]
+
+  - id: SUPPLY-M-07
+    pillar: SUPPLY-M
+    name: Image SBOM completeness
+    cwe: [CWE-937]
+    root_cause: Image SBOM incomplete
+    failure: Image SBOM incomplete
+    evidence_mode: Image SBOM generated and validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+    uses_capability: [syft]
+
+  - id: SUPPLY-M-08
+    pillar: SUPPLY-M
+    name: Runtime image provenance
+    cwe: [CWE-830]
+    root_cause: Runtime image diverges from attested image
+    failure: Runtime image diverges from attested image
+    evidence_mode: Runtime image matches attestation
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-m
+
+  # ────── SUPPLY-N — Infrastructure-as-code and deployment deps ──────
+  - id: SUPPLY-N-01
+    pillar: SUPPLY-N
+    name: IaC module provenance
+    cwe: [CWE-829]
+    root_cause: IaC module provenance not verified
+    failure: IaC module provenance not verified
+    evidence_mode: IaC module provenance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-02
+    pillar: SUPPLY-N
+    name: Provider plugin integrity
+    cwe: [CWE-494]
+    root_cause: Provider plugin integrity not verified
+    failure: Provider plugin integrity not verified
+    evidence_mode: Provider plugin verified by checksum
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-03
+    pillar: SUPPLY-N
+    name: Module version pinning
+    cwe: [CWE-345]
+    root_cause: IaC module version not pinned
+    failure: IaC module version not pinned
+    evidence_mode: Module version pinned
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-04
+    pillar: SUPPLY-N
+    name: Deployment dependency verification
+    cwe: [CWE-494]
+    root_cause: Deployment dependencies not verified
+    failure: Deployment dependencies not verified
+    evidence_mode: Deployment deps verified pre-apply
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-05
+    pillar: SUPPLY-N
+    name: Configuration source integrity
+    cwe: [CWE-345]
+    root_cause: Configuration source integrity not verified
+    failure: Configuration source integrity not verified
+    evidence_mode: Config source integrity verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-06
+    pillar: SUPPLY-N
+    name: Infrastructure change authorization
+    cwe: [CWE-862]
+    root_cause: Infrastructure changes not authorized
+    failure: Infrastructure changes not authorized
+    evidence_mode: Change authorization enforced
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-07
+    pillar: SUPPLY-N
+    name: Deployment artifact verification
+    cwe: [CWE-345]
+    root_cause: Deployment artifact integrity not verified
+    failure: Deployment artifact integrity not verified
+    evidence_mode: Deployment artifact verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  - id: SUPPLY-N-08
+    pillar: SUPPLY-N
+    name: IaC state integrity
+    cwe: [CWE-345]
+    root_cause: IaC state file integrity not protected
+    failure: IaC state file integrity not protected
+    evidence_mode: IaC state integrity protected
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-n
+
+  # ────────────── SUPPLY-O — Software composition and licensing ──────
+  - id: SUPPLY-O-01
+    pillar: SUPPLY-O
+    name: Direct license identification
+    cwe: [CWE-1104]
+    root_cause: Direct component licenses not identified
+    failure: Direct component licenses not identified
+    evidence_mode: Direct licenses captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-02
+    pillar: SUPPLY-O
+    name: Transitive license identification
+    cwe: [CWE-1104]
+    root_cause: Transitive licenses not identified
+    failure: Transitive licenses not identified
+    evidence_mode: Transitive licenses captured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-03
+    pillar: SUPPLY-O
+    name: License compatibility
+    cwe: [CWE-1104]
+    root_cause: License compatibility not evaluated
+    failure: License compatibility not evaluated
+    evidence_mode: License compatibility matrix evaluated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-04
+    pillar: SUPPLY-O
+    name: Copyleft obligation tracking
+    cwe: [CWE-1104]
+    root_cause: Copyleft obligations not tracked
+    failure: Copyleft obligations not tracked
+    evidence_mode: Copyleft obligations tracked
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-05
+    pillar: SUPPLY-O
+    name: Third-party attribution completeness
+    cwe: [CWE-1104]
+    root_cause: Third-party attribution incomplete
+    failure: Third-party attribution incomplete
+    evidence_mode: Attribution captured per release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-06
+    pillar: SUPPLY-O
+    name: License metadata integrity
+    cwe: [CWE-1104]
+    root_cause: License metadata not integrity-checked
+    failure: License metadata not integrity-checked
+    evidence_mode: License metadata validated
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-07
+    pillar: SUPPLY-O
+    name: Restricted component identification
+    cwe: [CWE-1104]
+    root_cause: Restricted-license components not flagged
+    failure: Restricted-license components not flagged
+    evidence_mode: Restricted-license components flagged
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  - id: SUPPLY-O-08
+    pillar: SUPPLY-O
+    name: Distribution compliance verification
+    cwe: [CWE-1104]
+    root_cause: Distribution compliance not verified
+    failure: Distribution compliance not verified
+    evidence_mode: Distribution compliance verified
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-o
+
+  # ────── SUPPLY-P — Supply-chain incident detection and recovery ────
+  - id: SUPPLY-P-01
+    pillar: SUPPLY-P
+    name: Compromised dependency detection
+    cwe: [CWE-506]
+    root_cause: Compromised dependency not detected
+    failure: Compromised dependency not detected
+    evidence_mode: Detection pipeline runs on every release
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+    uses_capability: [osv-scanner]
+    maps_to_hypothesis: [compromised-dependency]
+
+  - id: SUPPLY-P-02
+    pillar: SUPPLY-P
+    name: Malicious package identification
+    cwe: [CWE-506]
+    root_cause: Malicious packages not identified at ingest
+    failure: Malicious packages not identified at ingest
+    evidence_mode: Malicious-package scan configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+    uses_capability: [osv-scanner]
+
+  - id: SUPPLY-P-03
+    pillar: SUPPLY-P
+    name: Unexpected package change detection
+    cwe: [CWE-506]
+    root_cause: Unexpected package version changes not detected
+    failure: Unexpected package version changes not detected
+    evidence_mode: Package-change monitoring configured
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+    uses_capability: [grype]
+
+  - id: SUPPLY-P-04
+    pillar: SUPPLY-P
+    name: Build compromise investigation
+    cwe: [CWE-506]
+    root_cause: Build compromise investigation playbook absent
+    failure: Build compromise investigation playbook absent
+    evidence_mode: Build-compromise playbook exists
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+
+  - id: SUPPLY-P-05
+    pillar: SUPPLY-P
+    name: Artifact compromise investigation
+    cwe: [CWE-506]
+    root_cause: Artifact compromise investigation playbook absent
+    failure: Artifact compromise investigation playbook absent
+    evidence_mode: Artifact-compromise playbook exists
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+
+  - id: SUPPLY-P-06
+    pillar: SUPPLY-P
+    name: Compromised dependency containment
+    cwe: [CWE-506]
+    root_cause: Compromised dependency containment slow or missing
+    failure: Compromised dependency containment slow or missing
+    evidence_mode: Containment steps defined and timed
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+
+  - id: SUPPLY-P-07
+    pillar: SUPPLY-P
+    name: Trusted rebuild verification
+    cwe: [CWE-345]
+    root_cause: Trusted rebuild path not verified
+    failure: Trusted rebuild path not verified
+    evidence_mode: Trusted-rebuild verification runs
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
+
+  - id: SUPPLY-P-08
+    pillar: SUPPLY-P
+    name: Supply-chain recovery validation
+    cwe: [CWE-506]
+    root_cause: Supply-chain recovery not validated end-to-end
+    failure: Supply-chain recovery not validated end-to-end
+    evidence_mode: Recovery validated end-to-end
+    cheatsheet_anchor: CHAINMAP-FAMILIES.md#supply-p
