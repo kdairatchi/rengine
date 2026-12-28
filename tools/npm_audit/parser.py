@@ -63,8 +63,9 @@ def fingerprint(binary_id: uuid.UUID, advisory_id: int) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def coerce_severity(raw: str | None) -> str:
-    if not raw:
+def coerce_severity(raw: object) -> str:
+    """Advisory severity → stock severity vocabulary. Non-str maps to info."""
+    if not isinstance(raw, str) or not raw:
         return "info"
     return _SEVERITY_MAP.get(raw.strip().lower(), "info")
 
@@ -85,7 +86,12 @@ def finding_from_advisory(
     cvss_vector = cvss.get("vectorString") if isinstance(cvss, dict) else None
     title = advisory.get("title") or f"advisory #{raw_id}"
     url = advisory.get("url") or ""
-    cwe_ids = [c for c in (advisory.get("cwe") or []) if isinstance(c, str)]
+    raw_cwe = advisory.get("cwe")
+    cwe_ids = (
+        [c for c in raw_cwe if isinstance(c, str)]
+        if isinstance(raw_cwe, list)
+        else []
+    )
     severity = coerce_severity(advisory.get("severity"))
     return Finding(
         fingerprint=fingerprint(binary_id, raw_id),
@@ -133,8 +139,18 @@ def finding_from_advisory(
     )
 
 
-def fetch(coords: dict[str, list[str]]) -> dict[str, list[dict]]:
-    """POST the coord set. Returns the parsed response, or {} on failure."""
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+
+def fetch(coords: dict[str, list[str]]) -> dict[str, list[dict]] | None:
+    """POST the coord set.
+
+    Returns the parsed response dict — `{}` means "the registry answered
+    and reported no advisories" (a success). `None` means the call never
+    completed cleanly (network error, timeout, non-JSON, non-dict, or
+    truncated-read). Callers must distinguish these so they can emit
+    FAILED coverage instead of silently reporting "0 findings".
+    """
     if not coords:
         return {}
     data = json.dumps(coords).encode("utf-8")
@@ -149,17 +165,25 @@ def fetch(coords: dict[str, list[str]]) -> dict[str, list[dict]]:
     )
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            payload = resp.read()
-    except (urllib.error.URLError, TimeoutError) as exc:
+            payload = resp.read(MAX_RESPONSE_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        # OSError covers IncompleteRead, ConnectionResetError, and the
+        # rest of socket's error tree on top of URLError's own.
         logger.warning("npm_audit fetch failed: %s", exc)
-        return {}
+        return None
+    if len(payload) > MAX_RESPONSE_BYTES:
+        logger.warning(
+            "npm_audit response exceeded %d bytes; treating as failure",
+            MAX_RESPONSE_BYTES,
+        )
+        return None
     try:
         parsed = json.loads(payload.decode("utf-8", errors="replace"))
     except json.JSONDecodeError:
         logger.warning("npm_audit non-json response")
-        return {}
+        return None
     if not isinstance(parsed, dict):
-        return {}
+        return None
     return {
         name: advisories
         for name, advisories in parsed.items()

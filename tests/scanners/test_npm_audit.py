@@ -113,6 +113,26 @@ class FindingFromAdvisory(unittest.TestCase):
         self.assertIsNone(f.cvss_score)
         self.assertIsNone(f.cvss_metrics)
 
+    def test_non_string_severity_tolerated(self):
+        """A response with severity as a dict must not crash coerce_severity."""
+        f = npm_parser.finding_from_advisory(
+            binary_id=uuid.uuid4(),
+            coord=("x", "1"),
+            advisory={"id": 4, "severity": {"level": "high"}},
+        )
+        self.assertIsNotNone(f)
+        self.assertEqual(f.severity, "info")
+
+    def test_non_list_cwe_tolerated(self):
+        """A response with cwe as a dict must not crash the list comprehension."""
+        f = npm_parser.finding_from_advisory(
+            binary_id=uuid.uuid4(),
+            coord=("x", "1"),
+            advisory={"id": 5, "severity": "high", "cwe": {"id": "CWE-77"}},
+        )
+        self.assertIsNotNone(f)
+        self.assertEqual(f.cwe_ids, [])
+
 
 class Fingerprint(unittest.TestCase):
     def test_stable(self):
@@ -148,7 +168,7 @@ class Fetch(unittest.TestCase):
         ).encode("utf-8")
 
         class FakeResp:
-            def read(self):
+            def read(self, _n=None):
                 return payload
 
             def __enter__(self):
@@ -159,19 +179,29 @@ class Fetch(unittest.TestCase):
 
         with patch("urllib.request.urlopen", return_value=FakeResp()):
             got = npm_parser.fetch({"lodash": ["4.17.15"]})
+        self.assertIsNotNone(got)
         self.assertIn("lodash", got)
         self.assertEqual(got["lodash"][0]["id"], 1)
 
-    def test_timeout_returns_empty(self):
+    def test_timeout_returns_none(self):
         with patch(
             "urllib.request.urlopen", side_effect=TimeoutError("slow")
         ):
             got = npm_parser.fetch({"lodash": ["4.17.15"]})
-        self.assertEqual(got, {})
+        self.assertIsNone(got)
 
-    def test_non_json_returns_empty(self):
+    def test_connection_reset_returns_none(self):
+        """OSError family (IncompleteRead, ConnectionResetError, …) is caught."""
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=ConnectionResetError("peer closed"),
+        ):
+            got = npm_parser.fetch({"lodash": ["4.17.15"]})
+        self.assertIsNone(got)
+
+    def test_non_json_returns_none(self):
         class FakeResp:
-            def read(self):
+            def read(self, _n=None):
                 return b"<html>not json</html>"
 
             def __enter__(self):
@@ -182,12 +212,46 @@ class Fetch(unittest.TestCase):
 
         with patch("urllib.request.urlopen", return_value=FakeResp()):
             got = npm_parser.fetch({"lodash": ["4.17.15"]})
-        self.assertEqual(got, {})
+        self.assertIsNone(got)
 
-    def test_non_dict_response_returns_empty(self):
+    def test_non_dict_response_returns_none(self):
         class FakeResp:
-            def read(self):
+            def read(self, _n=None):
                 return b"[1,2,3]"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        with patch("urllib.request.urlopen", return_value=FakeResp()):
+            got = npm_parser.fetch({"lodash": ["4.17.15"]})
+        self.assertIsNone(got)
+
+    def test_oversized_response_returns_none(self):
+        class FakeResp:
+            def read(self, n=None):
+                # Honor the read(limit) contract: return limit bytes exactly.
+                return b"x" * (n if n else npm_parser.MAX_RESPONSE_BYTES + 1)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        with patch("urllib.request.urlopen", return_value=FakeResp()):
+            got = npm_parser.fetch({"lodash": ["4.17.15"]})
+        self.assertIsNone(got)
+
+    def test_empty_response_dict_is_success(self):
+        """Successful empty response is {}, not None. This is the signal
+        that the registry answered and found nothing."""
+
+        class FakeResp:
+            def read(self, _n=None):
+                return b"{}"
 
             def __enter__(self):
                 return self
