@@ -30,6 +30,10 @@ from app.api.deps import CurrentUser
 from app.core.database import get_session
 from app.services.artifact import ArtifactService, IngestResult
 from app.services.binary_finding import BinaryFindingRead, BinaryFindingService
+from app.services.binary_finding_triage import (
+    BinaryFindingTriageService,
+    InvalidTriageState,
+)
 from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
 from shared.definitions.retention import MEDIA_ROOT
@@ -59,6 +63,12 @@ def get_finding_service(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> BinaryFindingService:
     return BinaryFindingService(session)
+
+
+def get_triage_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BinaryFindingTriageService:
+    return BinaryFindingTriageService(session)
 
 
 class ArtifactIngestResponse(BaseModel):
@@ -356,6 +366,10 @@ class BinaryFindingOut(BaseModel):
     evidence: dict
     first_seen: str
     last_seen: str
+    # Ticket 38 — nested triage, null when the operator hasn't decided
+    triage_state: str | None = None
+    triage_notes: str | None = None
+    triage_updated_at: str | None = None
 
 
 def _finding_out(r: BinaryFindingRead) -> BinaryFindingOut:
@@ -374,7 +388,26 @@ def _finding_out(r: BinaryFindingRead) -> BinaryFindingOut:
         evidence=r.evidence,
         first_seen=r.first_seen.isoformat(),
         last_seen=r.last_seen.isoformat(),
+        triage_state=r.triage_state,
+        triage_notes=r.triage_notes,
+        triage_updated_at=(
+            r.triage_updated_at.isoformat() if r.triage_updated_at else None
+        ),
     )
+
+
+class TriageIn(BaseModel):
+    state: str = Field(..., description="open|confirmed|false_positive|accepted")
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class TriageOut(BaseModel):
+    binary_id: uuid.UUID
+    fingerprint: str
+    state: str
+    notes: str | None
+    decided_at: str
+    updated_at: str
 
 
 @router.get("/binary/{sha256}/findings", response_model=list[BinaryFindingOut])
@@ -401,3 +434,67 @@ async def list_binary_findings_for_target(
 ):
     """Every binary finding for every binary linked to this target."""
     return [_finding_out(r) for r in await finding_service.for_target(target_id)]
+
+
+# ---------- ticket 38: binary finding triage ----------
+
+
+@router.post(
+    "/binary/{sha256}/findings/{fingerprint}/triage",
+    response_model=TriageOut,
+)
+async def set_binary_finding_triage(
+    current_user: CurrentUser,
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    triage_service: Annotated[
+        BinaryFindingTriageService, Depends(get_triage_service)
+    ],
+    sha256: str,
+    fingerprint: str,
+    body: TriageIn,
+):
+    """Set/replace the triage state for one finding on this binary.
+
+    Keyed on (binary_id, fingerprint) — the decision follows the blob,
+    not any particular target link. Reuses the Vulnerability state
+    vocabulary (open | confirmed | false_positive | accepted).
+    """
+    # Resolve sha256 → binary_id by looking up any finding on that binary.
+    # (ArtifactService would be the cleaner source but is heavier to
+    # wire; a single row is enough.)
+    reads = await finding_service.for_binary(sha256)
+    if not reads:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="no binary with that sha256 (or no findings on it)",
+        )
+    binary_id = reads[0].binary_id
+    # Guard: the fingerprint must correspond to an actual finding on
+    # this binary — otherwise we'd persist orphan triage rows.
+    if not any(r.fingerprint == fingerprint for r in reads):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="no finding with that fingerprint on this binary",
+        )
+    try:
+        tr = await triage_service.set_triage(
+            binary_id=binary_id,
+            fingerprint=fingerprint,
+            state=body.state,
+            notes=body.notes,
+            decided_by=current_user.id,
+        )
+    except InvalidTriageState as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        )
+    return TriageOut(
+        binary_id=binary_id,
+        fingerprint=fingerprint,
+        state=tr.state,
+        notes=tr.notes,
+        decided_at=tr.decided_at.isoformat(),
+        updated_at=tr.updated_at.isoformat(),
+    )

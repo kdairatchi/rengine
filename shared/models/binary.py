@@ -123,3 +123,37 @@ class BinaryFinding(SQLModel, table=True):
     evidence: dict = json_dict()
     first_seen: datetime = SQLField(default_factory=utc_now)
     last_seen: datetime = SQLField(default_factory=utc_now)
+
+
+class BinaryFindingTriage(SQLModel, table=True):
+    """Ticket 38 — triage state for a BinaryFinding.
+
+    Keyed on (binary_id, fingerprint) — triage follows the finding on
+    the blob, NOT on any particular target link. A binary linked to
+    multiple targets shows the same triage state on every target detail
+    page. Reuses the existing VulnState vocabulary (open / confirmed /
+    false_positive / accepted) so operators don't learn a new one.
+
+    No FK to binary_findings.id — if the finding row gets regenerated
+    (template rename, reaper), triage keyed on the fingerprint still
+    applies.
+    """
+
+    __tablename__ = "binary_finding_triage"
+    __table_args__ = (
+        UniqueConstraint(
+            "binary_id", "fingerprint", name="uq_binfind_triage_binary_fp"
+        ),
+        Index("ix_binary_finding_triage_state", "state"),
+    )
+
+    id: uuid.UUID = SQLField(default_factory=uuid.uuid4, primary_key=True)
+    binary_id: uuid.UUID = SQLField(
+        foreign_key="binaries.id", ondelete="CASCADE", index=True
+    )
+    fingerprint: str = SQLField(max_length=16, index=True)
+    state: str = SQLField(max_length=20)
+    notes: str | None = text_column()
+    decided_by: uuid.UUID | None = SQLField(default=None)
+    decided_at: datetime = SQLField(default_factory=utc_now)
+    updated_at: datetime = SQLField(default_factory=utc_now)

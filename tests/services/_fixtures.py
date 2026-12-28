@@ -99,6 +99,10 @@ def bootstrap() -> None:
         "app.services.binary_finding",
         _HERE / "api/app/services/binary_finding.py",
     )
+    _load(
+        "app.services.binary_finding_triage",
+        _HERE / "api/app/services/binary_finding_triage.py",
+    )
     stage_base = _load(
         "stages.artifact_analysis.stage",
         _HERE / "stages/artifact_analysis/stage.py",

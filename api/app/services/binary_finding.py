@@ -53,6 +53,12 @@ class BinaryFindingRead:
     evidence: dict
     first_seen: datetime
     last_seen: datetime
+    # Ticket 38 — triage is `None` when the operator hasn't decided yet
+    # (effective state = "open"). When present, mirrors
+    # BinaryFindingTriageService.TriageRead.
+    triage_state: str | None = None
+    triage_notes: str | None = None
+    triage_updated_at: datetime | None = None
 
 
 class BinaryFindingService:
@@ -122,7 +128,8 @@ class BinaryFindingService:
             .order_by(BinaryFinding.severity, BinaryFinding.last_seen.desc())
         )
         rows = (await self.session.execute(q)).all()
-        return [self._read(f, s) for (f, s) in rows]
+        triage = await self._triage_for_binaries({f.binary_id for (f, _) in rows})
+        return [self._read(f, s, triage) for (f, s) in rows]
 
     async def for_target(self, target_id: uuid.UUID) -> list[BinaryFindingRead]:
         q = (
@@ -136,10 +143,38 @@ class BinaryFindingService:
             .order_by(BinaryFinding.severity, BinaryFinding.last_seen.desc())
         )
         rows = (await self.session.execute(q)).all()
-        return [self._read(f, s) for (f, s) in rows]
+        triage = await self._triage_for_binaries({f.binary_id for (f, _) in rows})
+        return [self._read(f, s, triage) for (f, s) in rows]
+
+    async def _triage_for_binaries(
+        self, binary_ids: set[uuid.UUID]
+    ) -> dict[tuple[uuid.UUID, str], tuple[str, str | None, datetime]]:
+        """Bulk-load triage for a set of binary ids and return a dict
+        keyed on (binary_id, fingerprint)."""
+        if not binary_ids:
+            return {}
+        from shared.models.binary import BinaryFindingTriage
+
+        rows = (
+            await self.session.execute(
+                select(
+                    BinaryFindingTriage.binary_id,
+                    BinaryFindingTriage.fingerprint,
+                    BinaryFindingTriage.state,
+                    BinaryFindingTriage.notes,
+                    BinaryFindingTriage.updated_at,
+                ).where(BinaryFindingTriage.binary_id.in_(binary_ids))
+            )
+        ).all()
+        return {(bid, fp): (st, nt, ua) for bid, fp, st, nt, ua in rows}
 
     @staticmethod
-    def _read(f: BinaryFinding, sha256: str) -> BinaryFindingRead:
+    def _read(
+        f: BinaryFinding,
+        sha256: str,
+        triage: dict[tuple[uuid.UUID, str], tuple[str, str | None, datetime]],
+    ) -> BinaryFindingRead:
+        t = triage.get((f.binary_id, f.fingerprint))
         return BinaryFindingRead(
             id=f.id,
             binary_id=f.binary_id,
@@ -155,4 +190,7 @@ class BinaryFindingService:
             evidence=dict(f.evidence or {}),
             first_seen=f.first_seen,
             last_seen=f.last_seen,
+            triage_state=t[0] if t else None,
+            triage_notes=t[1] if t else None,
+            triage_updated_at=t[2] if t else None,
         )
