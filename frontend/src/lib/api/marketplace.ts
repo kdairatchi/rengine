@@ -10,6 +10,8 @@ export interface Pack {
 	source_url: string | null;
 	version: string | null;
 	refresh_cron: string | null;
+	refresh_interval_sec: number | null;
+	next_refresh_at: string | null;
 	installed_at: string | null;
 	last_refreshed_at: string | null;
 	last_error: string | null;
@@ -42,6 +44,12 @@ export const marketplaceApi = {
 	disablePack(slug: string, disabled: boolean): Promise<Pack> {
 		return api.post<Pack>(`/marketplace/packs/${encodeURIComponent(slug)}/disable`, {
 			disabled
+		});
+	},
+
+	schedulePack(slug: string, interval_sec: number | null): Promise<Pack> {
+		return api.post<Pack>(`/marketplace/packs/${encodeURIComponent(slug)}/schedule`, {
+			interval_sec
 		});
 	}
 };

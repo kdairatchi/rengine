@@ -33,6 +33,8 @@ class PackOut(BaseModel):
     source_url: str | None
     version: str | None
     refresh_cron: str | None
+    refresh_interval_sec: int | None = None
+    next_refresh_at: str | None = None
     installed_at: str | None
     last_refreshed_at: str | None
     last_error: str | None
@@ -43,6 +45,32 @@ class PackDetailOut(PackOut):
     install_timeout_sec: int
     last_install_log: str | None
     metadata: dict
+
+
+def _pack_out(row) -> PackOut:
+    """Ticket 44c: shared PackOut constructor that carries the new
+    schedule fields. One source of truth across install/disable/schedule
+    endpoint responses."""
+    return PackOut(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        kind=row.kind,
+        state=row.state,
+        description=row.description,
+        source_url=row.source_url,
+        version=row.version,
+        refresh_cron=row.refresh_cron,
+        refresh_interval_sec=getattr(row, "refresh_interval_sec", None),
+        next_refresh_at=(
+            row.next_refresh_at.isoformat() if row.next_refresh_at else None
+        ),
+        installed_at=row.installed_at.isoformat() if row.installed_at else None,
+        last_refreshed_at=(
+            row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
+        ),
+        last_error=row.last_error,
+    )
 
 
 @router.get("/packs", response_model=list[PackOut])
@@ -140,6 +168,29 @@ async def install_pack(
     )
 
 
+class ScheduleIn(BaseModel):
+    """Ticket 44c — refresh cadence. interval_sec=None clears the
+    schedule; a value in [60, 2592000] enables it (clamped)."""
+
+    interval_sec: int | None = None
+
+
+@router.post("/packs/{slug}/schedule", response_model=PackOut)
+async def schedule_pack(
+    _current_user: CurrentUser,
+    slug: str,
+    body: ScheduleIn,
+    svc: Annotated[MarketplaceService, Depends(get_marketplace_service)],
+):
+    try:
+        row = await svc.set_schedule(slug, body.interval_sec)
+    except PackNotFound:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="pack not found"
+        )
+    return _pack_out(row)
+
+
 class DisableIn(BaseModel):
     disabled: bool = True
 
@@ -163,19 +214,4 @@ async def disable_pack(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="pack not found"
         )
-    return PackOut(
-        id=row.id,
-        slug=row.slug,
-        name=row.name,
-        kind=row.kind,
-        state=row.state,
-        description=row.description,
-        source_url=row.source_url,
-        version=row.version,
-        refresh_cron=row.refresh_cron,
-        installed_at=row.installed_at.isoformat() if row.installed_at else None,
-        last_refreshed_at=(
-            row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
-        ),
-        last_error=row.last_error,
-    )
+    return _pack_out(row)

@@ -174,8 +174,14 @@ ISSUE_STATUS_SECONDS = float(STATUS_REFRESH_SECONDS)
 
 # the task itself decides whether the interval is due
 BOUNTY_SYNC_TICK_SECONDS = 60 * 60
+MARKETPLACE_SCHEDULE_TICK_SECONDS = 60
 
 celery_app.conf.beat_schedule = {
+    "marketplace-schedule-tick": {
+        "task": "app.tasks.marketplace.schedule_tick",
+        "schedule": MARKETPLACE_SCHEDULE_TICK_SECONDS,
+        "options": {"expires": MARKETPLACE_SCHEDULE_TICK_SECONDS},
+    },
     "issue-status-refresh": {
         "task": "app.tasks.issue_trackers.refresh",
         "schedule": ISSUE_STATUS_SECONDS,

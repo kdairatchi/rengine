@@ -67,6 +67,7 @@ class MarketplacePack(SQLModel, table=True):
     install_recipe: str | None = text_column()
     install_timeout_sec: int = SQLField(default=300)
     refresh_cron: str | None = SQLField(default=None, max_length=80)
+    refresh_interval_sec: int | None = SQLField(default=None)
     metadata_json: dict = json_dict()
     last_install_log: str | None = text_column()
     last_error: str | None = text_column()

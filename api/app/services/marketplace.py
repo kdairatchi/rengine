@@ -26,6 +26,8 @@ class PackRead:
     source_url: str | None
     version: str | None
     refresh_cron: str | None
+    refresh_interval_sec: int | None
+    next_refresh_at: str | None
     installed_at: str | None
     last_refreshed_at: str | None
     last_error: str | None
@@ -42,6 +44,10 @@ def _to_read(row: MarketplacePack) -> PackRead:
         source_url=row.source_url,
         version=row.version,
         refresh_cron=row.refresh_cron,
+        refresh_interval_sec=getattr(row, "refresh_interval_sec", None),
+        next_refresh_at=(
+            row.next_refresh_at.isoformat() if row.next_refresh_at else None
+        ),
         installed_at=row.installed_at.isoformat() if row.installed_at else None,
         last_refreshed_at=(
             row.last_refreshed_at.isoformat() if row.last_refreshed_at else None
@@ -114,6 +120,36 @@ class MarketplaceService:
         row.last_error = (error_tail or log_tail)[-4000:]
         self.session.add(row)
         await self.session.commit()
+
+    async def set_schedule(
+        self, slug: str, interval_sec: int | None
+    ) -> MarketplacePack:
+        """Ticket 44c — set or clear the pack's refresh schedule.
+
+        None clears the schedule; a positive int sets it + seeds
+        next_refresh_at = now + interval so the next tick picks it up.
+        """
+        from datetime import timedelta
+        from shared.utils.datetime import utc_now
+
+        row = await self.get_by_slug(slug)
+        if row is None:
+            raise PackNotFound(slug)
+
+        if interval_sec is None or interval_sec <= 0:
+            row.refresh_interval_sec = None
+            row.next_refresh_at = None
+        else:
+            row.refresh_interval_sec = max(60, min(interval_sec, 30 * 24 * 3600))
+            row.next_refresh_at = utc_now() + timedelta(
+                seconds=row.refresh_interval_sec
+            )
+
+        row.updated_at = utc_now()
+        self.session.add(row)
+        await self.session.commit()
+        await self.session.refresh(row)
+        return row
 
     async def set_disabled(self, slug: str, disabled: bool) -> MarketplacePack:
         row = await self.get_by_slug(slug)

@@ -17,6 +17,53 @@ from shared.logging import get_logger
 logger = get_logger(__name__)
 
 
+@shared_task(name="app.tasks.marketplace.schedule_tick", bind=True)
+def schedule_tick(self) -> dict:
+    """Ticket 44c — fire due refreshes.
+
+    Scans marketplace_packs for rows where next_refresh_at <= now.
+    For each: advances next_refresh_at by refresh_interval_sec AND
+    dispatches install_pack(slug). The dispatched task's own idempotency
+    (skip when `installing`/`refreshing`) prevents double-fires if the
+    tick runs before the previous install finishes.
+    """
+    from datetime import datetime, timedelta, timezone
+    from shared.models.marketplace import MarketplacePack
+    from shared.services.celery_dispatch import dispatch_pack_install
+
+    now = datetime.now(timezone.utc)
+    fired: list[str] = []
+
+    with get_sync_session() as session:
+        due = (
+            session.query(MarketplacePack)
+            .filter(
+                MarketplacePack.next_refresh_at.is_not(None),
+                MarketplacePack.next_refresh_at <= now,
+                MarketplacePack.state != "disabled",
+            )
+            .limit(50)
+            .all()
+        )
+        for pack in due:
+            # Advance the schedule *before* dispatching so a repeated
+            # tick during the install doesn't double-queue.
+            interval = pack.refresh_interval_sec or 3600
+            pack.next_refresh_at = now + timedelta(seconds=interval)
+            pack.updated_at = now
+            session.add(pack)
+            fired.append(pack.slug)
+        session.commit()
+
+    for slug in fired:
+        try:
+            dispatch_pack_install(slug)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("schedule_tick: dispatch %s failed: %s", slug, exc)
+
+    return {"fired": fired, "count": len(fired)}
+
+
 @shared_task(name="app.tasks.marketplace.install_pack", bind=True, max_retries=0)
 def install_pack(self, slug: str) -> dict:
     """Install the pack identified by slug.
