@@ -17,6 +17,7 @@ size the same and this module stays vendorable without a client lib.
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 from shared.logging import get_logger
@@ -32,6 +33,12 @@ from shared.services.android_runtime.frida_scripts import (
 from shared.services.android_runtime.frida_server import (
     FridaProvisionError,
     FridaProvisioner,
+)
+from shared.services.android_runtime.frida_stream import (
+    FridaStreamError,
+    FridaStreamRunner,
+    FridaStreamUnavailable,
+    messages_to_findings,
 )
 
 
@@ -232,26 +239,109 @@ class RedroidRuntime:
         scripts: list,
         test_plan: str | None,
     ) -> list[AndroidFinding]:
-        # 5a ships the lifecycle; 5b provisions frida-server and 5c
-        # replaces this body with a real `frida -U -l <script>` stream
-        # parser. Until then, emit one WIRED finding per script so the
-        # operator sees what *would* have run, with the real lifecycle
-        # events attached.
-        findings: list[AndroidFinding] = []
-        for s in scripts:
-            slice_sec = max(5, _CONTAINER_BUDGET_SEC // max(1, len(scripts)))
-            findings.append(
+        """Run each script through the stream runner, collect send()
+        messages, tail logcat, convert to AndroidFindings."""
+        if not scripts:
+            return []
+
+        pkg = await self._detect_last_installed_package(ctl)
+        if pkg is None:
+            return [
                 AndroidFinding(
-                    title=f"[WIRED] {s.name} would have run for {slice_sec}s",
+                    title="[frida] BLOCKED — no third-party package installed",
                     severity="info",
-                    category="meta.redroid_wired",
+                    category="meta.frida_blocked",
                     description=(
-                        f"redroid is up, APK installed, container"
-                        f" {ctl.name!r} is ready. The frida-stream"
-                        f" parser for {s.name} ({s.category}) is"
-                        " scheduled for 5c."
+                        "Could not detect the installed APK's package "
+                        "name via `pm list packages -3`. The APK "
+                        "install step may have failed silently."
                     ),
-                    evidence={"category": s.category},
+                    evidence={},
                 )
-            )
-        return findings
+            ]
+
+        slice_sec = max(5.0, _CONTAINER_BUDGET_SEC / max(1, len(scripts)))
+        runner = FridaStreamRunner(ctl, budget_sec=slice_sec)
+
+        # Preflight python3+frida inside the container ONCE for the
+        # whole batch — not per script.
+        try:
+            await runner.preflight()
+        except FridaStreamUnavailable as exc:
+            return [
+                AndroidFinding(
+                    title="[frida] BLOCKED — worker deps missing",
+                    severity="info",
+                    category="meta.frida_blocked",
+                    description=(
+                        "python3 + frida-python are not available "
+                        "inside the redroid container; cannot run "
+                        f"scripts. ({exc.detail})"
+                    ),
+                    evidence={"code": exc.code},
+                )
+            ]
+
+        host_tmp = Path(
+            tempfile.mkdtemp(prefix="rengine-frida-")
+        )
+        try:
+            harness_path = await runner.ensure_harness(host_tmp)
+            all_findings: list[AndroidFinding] = []
+            for s in scripts:
+                try:
+                    result = await runner.run_script(
+                        script_name=s.name,
+                        script_source=s.source,
+                        package_name=pkg,
+                        host_tmpdir=host_tmp,
+                        harness_in_container=harness_path,
+                    )
+                except FridaStreamError as exc:
+                    all_findings.append(
+                        AndroidFinding(
+                            title=f"[frida] {s.name} — runner error",
+                            severity="low",
+                            category="meta.frida_runner_error",
+                            description=exc.detail,
+                            evidence={"code": exc.code},
+                        )
+                    )
+                    continue
+                logcat = await runner.collect_logcat()
+                all_findings.extend(
+                    messages_to_findings(
+                        script_name=s.name,
+                        messages=result.messages,
+                        errors=result.errors,
+                        logcat_tail=logcat,
+                    )
+                )
+            return all_findings
+        finally:
+            # Scrub the host tmpdir — harness copies live only for
+            # the length of the run.
+            try:
+                import shutil as _shutil
+
+                _shutil.rmtree(host_tmp, ignore_errors=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def _detect_last_installed_package(
+        self, ctl: RedroidContainer
+    ) -> str | None:
+        """`pm list packages -3` returns third-party packages. With
+        `-i` it also returns the installer; we just need the
+        package name. Picks the FIRST third-party entry — in the
+        single-APK-per-run flow that's the APK we just installed."""
+        rc, out, _ = await ctl.adb(
+            ["shell", "pm", "list", "packages", "-3"], timeout=15
+        )
+        if rc != 0:
+            return None
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("package:"):
+                return line[len("package:") :].strip()
+        return None
