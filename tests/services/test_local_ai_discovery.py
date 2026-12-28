@@ -337,6 +337,63 @@ class TestModel(unittest.TestCase):
 
         self._run(t())
 
+    def test_api_key_forwarded_as_bearer(self):
+        """Operator-supplied token must reach the server as Bearer."""
+        async def t():
+            captured = {}
+
+            async def fake_post(url, **kw):
+                captured["headers"] = kw.get("headers") or {}
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.json = lambda: {
+                    "choices": [{"message": {"content": "pong"}}]
+                }
+                return resp
+
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                mock_client.post = fake_post
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                await ld.test_model(
+                    "http://x:1234/v1", "qwen", api_key="sk-live-abc"
+                )
+                self.assertEqual(
+                    captured["headers"]["Authorization"], "Bearer sk-live-abc"
+                )
+
+        self._run(t())
+
+    def test_api_key_absent_falls_back_to_local_placeholder(self):
+        """No token still sends the Bearer shape so auth-aware proxies
+        in front of a local server don't 401."""
+        async def t():
+            captured = {}
+
+            async def fake_post(url, **kw):
+                captured["headers"] = kw.get("headers") or {}
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.json = lambda: {
+                    "choices": [{"message": {"content": "pong"}}]
+                }
+                return resp
+
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                mock_client.post = fake_post
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                await ld.test_model("http://x:1234/v1", "qwen")
+                self.assertEqual(
+                    captured["headers"]["Authorization"], "Bearer local"
+                )
+
+        self._run(t())
+
 
 class ProbeCustom(unittest.TestCase):
     """probe_custom returns a LocalEndpoint for every call — success
@@ -361,6 +418,62 @@ class ProbeCustom(unittest.TestCase):
                 self.assertEqual(result.base_url, "http://nope:9/v1")
                 self.assertIsNotNone(result.error)
                 self.assertIn("no connection", result.error)
+
+        self._run(t())
+
+    def test_probe_custom_forwards_api_key_as_bearer(self):
+        """A remote /v1/models that gates on bearer still probes."""
+        async def t():
+            captured = {}
+
+            async def fake_get(url, **kw):
+                captured["headers"] = kw.get("headers") or {}
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.headers = {}
+                resp.json = lambda: {"data": [{"id": "m1"}]}
+                return resp
+
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                mock_client.get = fake_get
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                result = await ld.probe_custom(
+                    "https://remote-ai/v1", api_key="sk-remote-xyz"
+                )
+                self.assertEqual(
+                    captured["headers"].get("Authorization"),
+                    "Bearer sk-remote-xyz",
+                )
+                self.assertIsNone(result.error)
+                self.assertEqual([m.id for m in result.models], ["m1"])
+
+        self._run(t())
+
+    def test_probe_custom_sends_no_auth_header_when_no_token(self):
+        """Truly-local probe stays header-free so no auth-aware
+        wrapper rejects a bearer we never meant."""
+        async def t():
+            captured = {}
+
+            async def fake_get(url, **kw):
+                captured["headers"] = kw.get("headers") or {}
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.headers = {}
+                resp.json = lambda: {"data": []}
+                return resp
+
+            with patch(
+                "shared.services.ai.local_discovery.httpx.AsyncClient"
+            ) as mock_client_cls:
+                mock_client = MagicMock()
+                mock_client.get = fake_get
+                mock_client_cls.return_value.__aenter__.return_value = mock_client
+                await ld.probe_custom("http://127.0.0.1:1234/v1")
+                self.assertNotIn("Authorization", captured["headers"])
 
         self._run(t())
 

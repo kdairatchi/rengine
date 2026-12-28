@@ -21,9 +21,13 @@
 	let found = $state<LocalEndpoint[]>([]);
 	let candidatesTried = $state<string[]>([]);
 	let customUrl = $state('');
+	let customToken = $state('');
 	let adding = $state<string | null>(null);
 	let testing = $state<string | null>(null); // key = `${base_url}::${model_id}`
 	let testResults = $state<Record<string, LocalTestResult>>({});
+	// Bearer token per endpoint (base_url → token), used by Test and Add.
+	// Seeded from the custom-probe token the operator pasted at probe time.
+	let endpointTokens = $state<Record<string, string>>({});
 
 	// Already-added detection: any connection whose base_url matches
 	// a discovered endpoint gets an "Added" state on its card.
@@ -76,13 +80,17 @@
 	async function probeCustom() {
 		if (!customUrl.trim()) return;
 		probing = true;
+		const url = customUrl.trim();
+		const token = customToken.trim();
 		try {
-			const r = await aiApi.probeLocal(customUrl.trim());
+			const r = await aiApi.probeLocal(url, token || null);
 			if (r.error) {
 				toast.error(`Probe failed: ${r.error}`);
 				return;
 			}
 			found = [r, ...found.filter((e) => e.base_url !== r.base_url)];
+			// Remember the token for subsequent Test / Add on this endpoint.
+			if (token) endpointTokens = { ...endpointTokens, [r.base_url]: token };
 			toast.success(`Found: ${r.server_hint} — ${r.models.length} model(s)`);
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -95,7 +103,8 @@
 		const k = resultKey(ep.base_url, model.id);
 		testing = k;
 		try {
-			const r = await aiApi.testLocalModel(ep.base_url, model.id);
+			const token = endpointTokens[ep.base_url] || null;
+			const r = await aiApi.testLocalModel(ep.base_url, model.id, token);
 			testResults = { ...testResults, [k]: r };
 			if (r.ok) {
 				toast.success(`${model.id} · ${r.latency_ms}ms`);
@@ -114,11 +123,15 @@
 		try {
 			const host = ep.base_url.replace(/^https?:\/\//, '').split('/')[0];
 			const name = `${ep.server_hint} (${host})`;
+			// Persist the operator-supplied bearer (remote server). For truly
+			// local servers that need no token, keep the "local" placeholder so
+			// provider-connection records stay well-formed.
+			const token = endpointTokens[ep.base_url];
 			const created = await aiApi.createConnection({
 				name,
 				provider: 'openai_compatible',
 				base_url: ep.base_url,
-				api_key: 'local',
+				api_key: token && token.trim() ? token.trim() : 'local',
 				model: model?.id || ep.models[0]?.id || null,
 				use: ai.connections.length === 0
 			});
@@ -266,14 +279,24 @@
 	<div class="ai-local-custom">
 		<div class="ai-local-custom-label">
 			<PlugIcon class="size-3.5" />
-			<span>Custom endpoint (override LOCAL_AI_ENDPOINTS env for this probe)</span>
+			<span>Custom endpoint — local tunnel or remote OpenAI-compatible host</span>
 		</div>
 		<div class="ai-local-custom-row">
 			<Input
+				class="ai-local-url-input"
 				type="url"
-				placeholder="http://my-vps-tailscale:1234/v1"
+				placeholder="http://172.29.0.1:15337/v1  or  https://my-remote-ai/v1"
 				bind:value={customUrl}
 				disabled={probing}
+			/>
+			<Input
+				class="ai-local-token-input"
+				type="password"
+				placeholder="API token (optional — paste for remote)"
+				bind:value={customToken}
+				disabled={probing}
+				autocomplete="off"
+				spellcheck={false}
 			/>
 			<Button
 				size="sm"
@@ -289,6 +312,11 @@
 				{/if}
 			</Button>
 		</div>
+		<p class="ai-local-custom-note">
+			The token is sent as <code>Authorization: Bearer &lt;token&gt;</code> on probe,
+			test, and chat — and saved with the connection when you Add it, same shape
+			as other provider tokens. Leave blank for truly-local servers.
+		</p>
 	</div>
 
 	{#if candidatesTried.length > 0}
@@ -537,10 +565,32 @@
 	.ai-local-custom-row {
 		display: flex;
 		gap: 6px;
+		flex-wrap: wrap;
 	}
 	.ai-local-custom-row :global(input) {
 		font-family: ui-monospace, 'SF Mono', Menlo, monospace;
 		font-size: 12px;
+	}
+	.ai-local-custom-row :global(.ai-local-url-input) {
+		flex: 1 1 260px;
+		min-width: 0;
+	}
+	.ai-local-custom-row :global(.ai-local-token-input) {
+		flex: 1 1 180px;
+		min-width: 0;
+	}
+	.ai-local-custom-note {
+		font-size: 11px;
+		color: var(--muted-foreground, hsl(var(--muted-foreground)));
+		margin: 0;
+		line-height: 1.4;
+	}
+	.ai-local-custom-note code {
+		font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+		font-size: 10.5px;
+		padding: 1px 4px;
+		border-radius: 3px;
+		background: color-mix(in oklab, var(--muted, #2a2d33) 70%, transparent);
 	}
 
 	.ai-local-tried {

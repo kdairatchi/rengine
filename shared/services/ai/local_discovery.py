@@ -198,16 +198,24 @@ async def discover(
     return [r for r in results if r is not None]
 
 
-async def probe_custom(base_url: str) -> LocalEndpoint:
+async def probe_custom(
+    base_url: str, api_key: str | None = None
+) -> LocalEndpoint:
     """Probe one operator-supplied URL. Always returns a LocalEndpoint;
     `error` is populated when the probe failed so the UI can surface
-    the reason instead of a silent "nothing found"."""
+    the reason instead of a silent "nothing found".
+
+    `api_key` is forwarded as Bearer for remote servers that gate /v1/models.
+    """
     base_url = base_url.rstrip("/")
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     async with httpx.AsyncClient() as client:
         start = time.monotonic()
         try:
             res = await client.get(
-                f"{base_url}/models", timeout=PROBE_TIMEOUT_SEC
+                f"{base_url}/models",
+                timeout=PROBE_TIMEOUT_SEC,
+                headers=headers,
             )
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             return LocalEndpoint(
@@ -261,15 +269,22 @@ class LocalTestResult:
     error: str | None = None
 
 
-async def test_model(base_url: str, model: str) -> LocalTestResult:
+async def test_model(
+    base_url: str, model: str, api_key: str | None = None
+) -> LocalTestResult:
     """Send a tiny chat completion to prove the model actually responds.
 
     Not every /models entry is actually usable (LM Studio lists
     downloaded-but-not-loaded models; some Ollama instances list
     aliases). A quick POST catches those before the operator wires
     the connection into their hunt.
+
+    `api_key` is forwarded as Bearer when provided. For truly-local
+    servers that accept any token, we keep the "local" shape so
+    auth-aware proxies in front of one still see a header.
     """
     base_url = base_url.rstrip("/")
+    bearer = api_key if api_key else "local"
     start = time.monotonic()
     async with httpx.AsyncClient(timeout=TEST_CHAT_TIMEOUT_SEC) as client:
         try:
@@ -283,9 +298,7 @@ async def test_model(base_url: str, model: str) -> LocalTestResult:
                     "temperature": 0,
                 },
                 headers={
-                    # Local servers accept any token, but some auth-aware
-                    # proxies in front of one require the header shape.
-                    "Authorization": "Bearer local",
+                    "Authorization": f"Bearer {bearer}",
                     "Content-Type": "application/json",
                 },
             )

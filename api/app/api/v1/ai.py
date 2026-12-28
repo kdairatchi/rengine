@@ -56,6 +56,9 @@ class LocalTestResultOut(BaseModel):
 class LocalTestIn(BaseModel):
     base_url: HttpUrl
     model: str
+    # Optional bearer token for remote servers that gate /chat/completions.
+    # Local servers accept anything; this is only load-bearing for remote.
+    api_key: str | None = None
 
 
 class LocalDiscoverOut(BaseModel):
@@ -71,6 +74,8 @@ class LocalDiscoverOut(BaseModel):
 
 class LocalProbeIn(BaseModel):
     base_url: HttpUrl
+    # Optional bearer token for remote /v1/models that requires auth.
+    api_key: str | None = None
 
 
 def _endpoint_out(e: local_discovery.LocalEndpoint) -> LocalEndpointOut:
@@ -111,7 +116,9 @@ async def discover_local(_current_user: CurrentUser):
 async def probe_local(_current_user: CurrentUser, body: LocalProbeIn):
     """Probe one operator-supplied URL (no env dependence)."""
     return _endpoint_out(
-        await local_discovery.probe_custom(str(body.base_url))
+        await local_discovery.probe_custom(
+            str(body.base_url), api_key=body.api_key
+        )
     )
 
 
@@ -127,7 +134,7 @@ async def test_local_model(
     in LM Studio before wiring the connection.
     """
     result = await local_discovery.test_model(
-        str(body.base_url), body.model
+        str(body.base_url), body.model, api_key=body.api_key
     )
     return LocalTestResultOut(
         ok=result.ok, latency_ms=result.latency_ms,

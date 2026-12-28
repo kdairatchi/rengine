@@ -110,11 +110,22 @@ export const aiApi = {
 		return api.get<LocalDiscoverResult>('/ai/local/discover');
 	},
 
-	probeLocal(base_url: string): Promise<LocalEndpoint> {
-		return api.post<LocalEndpoint>('/ai/local/probe', { base_url });
+	probeLocal(base_url: string, api_key?: string | null): Promise<LocalEndpoint> {
+		return api.post<LocalEndpoint>('/ai/local/probe', {
+			base_url,
+			...(api_key ? { api_key } : {})
+		});
 	},
 
-	testLocalModel(base_url: string, model: string): Promise<LocalTestResult> {
-		return api.post<LocalTestResult>('/ai/local/test-model', { base_url, model });
+	testLocalModel(
+		base_url: string,
+		model: string,
+		api_key?: string | null
+	): Promise<LocalTestResult> {
+		return api.post<LocalTestResult>('/ai/local/test-model', {
+			base_url,
+			model,
+			...(api_key ? { api_key } : {})
+		});
 	}
 };
