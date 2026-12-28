@@ -14,6 +14,9 @@ from stages.artifact_analysis.providers.rea_release_exposure import (
 from stages.artifact_analysis.providers.strings_secrets import (
     StringsSecretsProvider,
 )
+from stages.artifact_analysis.providers.zword_dangerous_imports import (
+    ZwordDangerousImportsProvider,
+)
 from stages.artifact_analysis.providers.zword_strings_hygiene import (
     ZwordStringsHygieneProvider,
 )
@@ -28,6 +31,7 @@ ARTIFACT_PROVIDERS: tuple = (
     StringsSecretsProvider(),
     ReaReleaseExposureProvider(),
     ZwordStringsHygieneProvider(),
+    ZwordDangerousImportsProvider(),
 )
 
 __all__ = [
@@ -36,5 +40,6 @@ __all__ = [
     "ElfMitigationAuditProvider",
     "ReaReleaseExposureProvider",
     "StringsSecretsProvider",
+    "ZwordDangerousImportsProvider",
     "ZwordStringsHygieneProvider",
 ]
