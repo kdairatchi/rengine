@@ -300,3 +300,89 @@ async def _check_redroid(ctx: dict) -> IntakeCheckResult:
         name="redroid_image_present",
         status=IntakeCheckStatus.OK.value,
     )
+
+
+# ---------- binary scanner tooling (rea + zword) ----------
+# Fires on every native binary kind. The providers each degrade
+# gracefully (log + return []) when their CLI is missing, so a WARN
+# here never blocks ingest — it just surfaces the gap on the Doctor
+# card and the Binary detail page, which is the whole point.
+
+
+async def _probe_cli(name: str) -> tuple[bool, str | None]:
+    """Shell-free presence probe: shutil.which + a `--version` touch.
+
+    Returns (present, version_or_none). A CLI that `which` finds but
+    that errors on `--version` still reports present with version=None,
+    so the doctor doesn't call a working tool missing.
+    """
+    import asyncio as _asyncio
+    import shutil
+
+    if shutil.which(name) is None:
+        return False, None
+    try:
+        proc = await _asyncio.create_subprocess_exec(
+            name,
+            "--version",
+            stdout=_asyncio.subprocess.PIPE,
+            stderr=_asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await _asyncio.wait_for(proc.communicate(), timeout=3.0)
+    except (FileNotFoundError, _asyncio.TimeoutError, OSError):
+        return True, None
+    text = stdout.decode(errors="replace").strip().splitlines()
+    return True, (text[0] if text else None)
+
+
+@register_check(
+    "rea_cli_present",
+    triggers=frozenset(
+        {"binary.elf", "binary.pe", "binary.macho", "binary.apk", "binary"}
+    ),
+)
+async def _check_rea(ctx: dict) -> IntakeCheckResult:
+    """`rea audit-release-exposure` ships with the worker image.
+    WARN when missing — the ingest baseline still fires, but the
+    release-exposure findings never land until the operator reinstalls
+    `rea-agents`."""
+    present, version = await _probe_cli("rea")
+    if not present:
+        return IntakeCheckResult(
+            name="rea_cli_present",
+            status=IntakeCheckStatus.WARN.value,
+            detail="rea not on PATH; `npm install -g rea-agents` on the worker",
+        )
+    return IntakeCheckResult(
+        name="rea_cli_present",
+        status=IntakeCheckStatus.OK.value,
+        detail=f"rea {version}" if version else "rea present",
+    )
+
+
+@register_check(
+    "zword_cli_present",
+    triggers=frozenset(
+        {"binary.elf", "binary.pe", "binary.macho", "binary.apk", "binary"}
+    ),
+)
+async def _check_zword(ctx: dict) -> IntakeCheckResult:
+    """`zword` is the native/CIL/Dex analyzer used by the strings-hygiene
+    provider (and by future sweep providers). WARN when missing — ingest
+    still succeeds, the zword providers simply skip."""
+    present, version = await _probe_cli("zword")
+    if not present:
+        return IntakeCheckResult(
+            name="zword_cli_present",
+            status=IntakeCheckStatus.WARN.value,
+            detail=(
+                "zword not on PATH; install per worker/Dockerfile — "
+                "ZwordStringsHygieneProvider and future zword providers "
+                "will skip until it's back"
+            ),
+        )
+    return IntakeCheckResult(
+        name="zword_cli_present",
+        status=IntakeCheckStatus.OK.value,
+        detail=f"zword {version}" if version else "zword present",
+    )

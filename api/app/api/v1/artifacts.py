@@ -546,6 +546,17 @@ class TriageOut(BaseModel):
     updated_at: str
 
 
+class RescanIn(BaseModel):
+    """Optional narrowing for POST /binary/{sha}/rescan.
+
+    `providers` filters by provider.capability_name — a caller can run
+    just one lane (e.g. only `zword.strings_hygiene`) or several. Empty
+    / unset runs every provider that `supports(kind)`.
+    """
+
+    providers: list[str] | None = None
+
+
 class RescanRunOut(BaseModel):
     capability_name: str
     findings_added: int
@@ -558,6 +569,93 @@ class RescanOut(BaseModel):
     kind: str
     runs: list[RescanRunOut]
     detected_sources_added: int
+
+
+class CapabilityOut(BaseModel):
+    """One scanner lane — what it is, whether it applies to THIS binary,
+    whether the backing CLI is installed on the worker, and what it has
+    emitted for this binary so far."""
+
+    capability_name: str
+    supports_kind: bool
+    tool_present: bool | None  # None = not a subprocess-backed provider
+    tool_name: str | None  # e.g. "rea", "zword" — null for pure-Python
+    findings_recorded: int
+
+
+class BinaryCapabilitiesOut(BaseModel):
+    sha256: str
+    kind: str
+    capabilities: list[CapabilityOut]
+
+
+def _provider_cli_hint(capability_name: str) -> str | None:
+    """Which CLI name the doctor would probe for this capability.
+    Pure-Python providers return None — they're always "present"."""
+    if capability_name.startswith("rea."):
+        return "rea"
+    if capability_name.startswith("zword."):
+        return "zword"
+    return None
+
+
+@router.get(
+    "/binary/{sha256}/capabilities",
+    response_model=BinaryCapabilitiesOut,
+)
+async def list_binary_capabilities(
+    current_user: CurrentUser,
+    artifact_service: Annotated[ArtifactService, Depends(get_service)],
+    finding_service: Annotated[
+        BinaryFindingService, Depends(get_finding_service)
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    sha256: str,
+):
+    """Enumerate the scanner fleet for one binary.
+
+    For each provider in `ARTIFACT_PROVIDERS`, reports whether it
+    supports this binary's kind, whether its backing CLI is installed on
+    the worker (via `shutil.which` on the main app host; for distributed
+    workers the Doctor card is authoritative), and how many findings it
+    has recorded against this binary so far.
+
+    Powers the detail page's "Analyze" dropdown and the doctor delta
+    ("zword installed → 5 lanes active" vs "zword missing → 4 lanes +
+    1 greyed").
+    """
+    import shutil
+
+    from stages.artifact_analysis.providers import ARTIFACT_PROVIDERS
+
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    kind = ArtifactKind(binary.kind) if binary.kind else ArtifactKind.UNKNOWN
+
+    findings = await finding_service.for_binary(sha256)
+    per_cap: dict[str, int] = {}
+    for f in findings:
+        per_cap[f.capability_name] = per_cap.get(f.capability_name, 0) + 1
+
+    caps: list[CapabilityOut] = []
+    for provider in ARTIFACT_PROVIDERS:
+        cli = _provider_cli_hint(provider.capability_name)
+        caps.append(
+            CapabilityOut(
+                capability_name=provider.capability_name,
+                supports_kind=provider.supports(kind),
+                tool_present=(shutil.which(cli) is not None) if cli else None,
+                tool_name=cli,
+                findings_recorded=per_cap.get(provider.capability_name, 0),
+            )
+        )
+    return BinaryCapabilitiesOut(
+        sha256=binary.sha256, kind=kind.value, capabilities=caps
+    )
 
 
 @router.post(
@@ -573,23 +671,21 @@ async def rescan_binary(
     ],
     session: Annotated[AsyncSession, Depends(get_session)],
     sha256: str,
+    body: RescanIn | None = None,
 ):
-    """Re-run the full artifact-analysis stage against a stored blob.
+    """Re-run the full (or filtered) artifact-analysis stage against a
+    stored blob.
 
     Ingest-time ran a minimal baseline (ELF mitigation + strings + APK
     manifest) because the subprocess-backed providers (rea, zword) are
     scan-scoped by design. This route executes `ARTIFACT_PROVIDERS` — the
-    full stock tuple — against the stored blob and upserts via the same
-    `persist_from_analysis` path ingest uses, so re-runs are idempotent
-    on the (binary_id, fingerprint) constraint.
+    full stock tuple, optionally narrowed by `body.providers` — against
+    the stored blob and upserts via the same `persist_from_analysis`
+    path ingest uses, so re-runs are idempotent on the
+    (binary_id, fingerprint) constraint.
 
     Gated the same way as the other sha256-keyed routes: 404 outside
     project scope.
-
-    Response names each capability that applied, the number of findings
-    it contributed (post-upsert: new + updated rows), and any provider
-    whose subprocess was missing on the worker so the operator can tell
-    "no findings" apart from "tool not installed".
     """
     from pathlib import Path
 
@@ -621,7 +717,21 @@ async def rescan_binary(
         size=binary.size_bytes or 0,
         declared_hint=binary.kind or "",
     )
-    result = _analyze(blob, kind, ARTIFACT_PROVIDERS)
+
+    providers = ARTIFACT_PROVIDERS
+    if body and body.providers:
+        wanted = set(body.providers)
+        unknown = wanted - {p.capability_name for p in providers}
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "reason": "providers.unknown",
+                    "detail": f"no such provider(s): {sorted(unknown)}",
+                },
+            )
+        providers = tuple(p for p in providers if p.capability_name in wanted)
+    result = _analyze(blob, kind, providers)
     before = len(await finding_service.for_binary(sha256))
     await finding_service.persist_from_analysis(binary, result)
     await session.commit()

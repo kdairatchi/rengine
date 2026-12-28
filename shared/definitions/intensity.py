@@ -18,6 +18,13 @@ class TransportTool(StrEnum):
     DNSX = "dnsx"
     BANNER = "banner"
     JULIUS = "julius"
+    # Binary-side scanners. Rate-less (subprocess per blob, not a stream
+    # of HTTP probes), but they sit in the same tool catalog so the
+    # ScanContext per-tool override UI can reach them — operator tunes
+    # zword's query budget and rea's audit timeout from the same screen
+    # that governs nuclei throttling.
+    REA = "rea"
+    ZWORD = "zword"
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,10 @@ _NORMAL: dict[str, tuple[int | None, int]] = {
     TransportTool.DNSX.value: (None, 30),
     TransportTool.BANNER.value: (None, 32),
     TransportTool.JULIUS.value: (150, 20),
+    # Subprocess-per-blob scanners: no network rate; concurrency bounds
+    # how many binaries rea/zword audit in parallel per worker.
+    TransportTool.REA.value: (None, 2),
+    TransportTool.ZWORD.value: (None, 2),
 }
 _AGGRESSIVE: dict[str, tuple[int | None, int]] = {
     TransportTool.HTTPX.value: (400, 300),
@@ -52,6 +63,8 @@ _AGGRESSIVE: dict[str, tuple[int | None, int]] = {
     TransportTool.DNSX.value: (None, 50),
     TransportTool.BANNER.value: (None, 64),
     TransportTool.JULIUS.value: (400, 40),
+    TransportTool.REA.value: (None, 4),
+    TransportTool.ZWORD.value: (None, 4),
 }
 PROFILES: dict[str, dict[str, tuple[int | None, int]]] = {
     Intensity.PASSIVE.value: _NORMAL,
@@ -68,6 +81,12 @@ TOOL_TIMEOUT: dict[str, int] = {
     TransportTool.DNSX.value: 5,
     TransportTool.BANNER.value: 4,
     TransportTool.JULIUS.value: 5,
+    # Binary audits take longer than any HTTP probe. The actual per-run
+    # cap is still enforced by env (REA_AUDIT_TIMEOUT_S,
+    # ZWORD_STRINGS_TIMEOUT_S) — these values exist so the ScanContext
+    # UI shows sensible defaults for `per_tool_timeout` overrides.
+    TransportTool.REA.value: 180,
+    TransportTool.ZWORD.value: 60,
 }
 TOOL_RETRIES: dict[str, int] = {
     TransportTool.NAABU.value: 1,
