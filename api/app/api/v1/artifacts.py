@@ -718,3 +718,138 @@ async def queue_strix_source_scan(
         local_path=str(resolved.local_path),
         cloned=resolved.cloned,
     )
+
+
+# ---------- ticket 42: android runtime scans ----------
+
+from app.services.android_run import AndroidRunService  # noqa: E402
+from shared.services.celery_dispatch import dispatch_android_run  # noqa: E402
+
+
+def get_android_run_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AndroidRunService:
+    return AndroidRunService(session)
+
+
+class AndroidScanIn(BaseModel):
+    runtime: str = Field(default="stub", max_length=20)
+    frida_scripts: list[str] = Field(default_factory=list)
+    test_plan: str | None = Field(default=None, max_length=8000)
+    project_id: uuid.UUID | None = None
+
+
+class AndroidScanOut(BaseModel):
+    id: uuid.UUID
+    binary_id: uuid.UUID
+    state: str
+    runtime: str
+    project_id: uuid.UUID | None
+    frida_scripts: list[str]
+    test_plan: str | None
+    result_json: dict
+    stderr_tail: str | None
+    exit_code: int | None
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+
+
+def _android_out(r) -> AndroidScanOut:
+    return AndroidScanOut(
+        id=r.id,
+        binary_id=r.binary_id,
+        state=r.state,
+        runtime=r.runtime,
+        project_id=r.project_id,
+        frida_scripts=list(r.frida_scripts or []),
+        test_plan=r.test_plan,
+        result_json=r.result_json or {},
+        stderr_tail=r.stderr_tail,
+        exit_code=r.exit_code,
+        created_at=r.created_at.isoformat(),
+        started_at=r.started_at.isoformat() if r.started_at else None,
+        finished_at=r.finished_at.isoformat() if r.finished_at else None,
+    )
+
+
+@router.post(
+    "/binary/{sha256}/android-scan",
+    response_model=AndroidScanOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def queue_android_scan(
+    _current_user: CurrentUser,
+    sha256: str,
+    body: AndroidScanIn,
+    artifact_service: Annotated[ArtifactService, Depends(get_artifact_service)],
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+):
+    """Queue an Android dynamic-analysis run against an APK.
+
+    Runtime slots: 'stub' (v1, proves plumbing — produces obviously-
+    labeled stub findings), 'redroid' (42b, real container +
+    Frida scripts), 'mobsf' (42c).
+    """
+    binary = await artifact_service.by_sha256(sha256)
+    if binary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="binary not found"
+        )
+    if (binary.kind or "").lower() != "apk":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"binary kind is {binary.kind!r}, android-scan requires 'apk'",
+        )
+
+    try:
+        run = await android_service.queue(
+            binary_id=binary.id,
+            runtime=body.runtime,
+            frida_scripts=body.frida_scripts,
+            test_plan=body.test_plan,
+            project_id=body.project_id,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+
+    dispatch_android_run(str(run.id))
+    return _android_out(run)
+
+
+@router.get(
+    "/android/scans/{run_id}",
+    response_model=AndroidScanOut,
+)
+async def get_android_scan(
+    _current_user: CurrentUser,
+    run_id: uuid.UUID,
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+):
+    run = await android_service.get(run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="android run not found"
+        )
+    return _android_out(run)
+
+
+@router.get(
+    "/android/scans",
+    response_model=list[AndroidScanOut],
+)
+async def list_android_scans(
+    _current_user: CurrentUser,
+    android_service: Annotated[
+        AndroidRunService, Depends(get_android_run_service)
+    ],
+    limit: int = 25,
+):
+    runs = await android_service.list_recent(limit=limit)
+    return [_android_out(r) for r in runs]

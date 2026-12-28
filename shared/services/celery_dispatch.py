@@ -525,3 +525,12 @@ def dispatch_strix_run(run_id: str) -> None:
         args=[str(run_id)],
         queue="investigate",
     )
+
+
+def dispatch_android_run(run_id: str) -> None:
+    """Ticket 42 — kick off a queued AndroidRun."""
+    get_celery_client().send_task(
+        "app.tasks.android.run",
+        args=[str(run_id)],
+        queue="investigate",
+    )
