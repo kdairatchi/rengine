@@ -29,6 +29,10 @@ from shared.services.android_runtime.frida_scripts import (
     CATALOG as FRIDA_CATALOG,
     resolve_scripts,
 )
+from shared.services.android_runtime.frida_server import (
+    FridaProvisionError,
+    FridaProvisioner,
+)
 
 
 logger = get_logger(__name__)
@@ -39,6 +43,9 @@ _IMAGE = os.environ.get(
 )
 _CONTAINER_BUDGET_SEC = int(os.environ.get("REDROID_BUDGET_SEC", "300"))
 _BOOT_TIMEOUT_SEC = float(os.environ.get("REDROID_BOOT_TIMEOUT_SEC", "180"))
+_PROVISION_FRIDA = os.environ.get(
+    "FRIDA_SERVER_PROVISION", ""
+).strip() in {"1", "true", "TRUE", "yes"}
 _ENABLED = os.environ.get("REDROID_ENABLED", "").strip() in {
     "1",
     "true",
@@ -97,6 +104,8 @@ class RedroidRuntime:
             try:
                 await self._adb_install(ctl, apk_path)
                 events.extend(ctl.drain_events())
+                if _PROVISION_FRIDA:
+                    await self._provision_frida(ctl, events)
                 findings = await self._run_scripts(ctl, scripts, test_plan)
                 events.extend(ctl.drain_events())
             finally:
@@ -176,6 +185,37 @@ class RedroidRuntime:
         )
 
     # --- helpers -------------------------------------------------
+
+    async def _provision_frida(
+        self, ctl: RedroidContainer, events: list[dict]
+    ) -> None:
+        """Push + start a matching frida-server. Records a lifecycle
+        event. Raises on failure — the caller's except block turns it
+        into a LIFECYCLE finding."""
+        provisioner = FridaProvisioner(ctl)
+        try:
+            result = await provisioner.ensure_running()
+        except FridaProvisionError as exc:
+            events.append(
+                {
+                    "phase": "frida_provision",
+                    "ok": False,
+                    "detail": f"{exc.code}: {exc.detail}",
+                }
+            )
+            events.extend(ctl.drain_events())
+            raise
+        events.append(
+            {
+                "phase": "frida_provision",
+                "ok": True,
+                "detail": (
+                    f"frida-server {result.version} on abi={result.abi}"
+                    f" pid={result.pid} via {result.source}"
+                ),
+            }
+        )
+        events.extend(ctl.drain_events())
 
     async def _adb_install(
         self, ctl: RedroidContainer, apk_path: Path
