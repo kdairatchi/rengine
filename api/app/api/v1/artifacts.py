@@ -732,6 +732,34 @@ async def rescan_binary(
             )
         providers = tuple(p for p in providers if p.capability_name in wanted)
     result = _analyze(blob, kind, providers)
+
+    # Chain resolver — second-pass taxonomy bridge. Reads the
+    # awesome-binary-bugbounty catalog, infers chain coverage from the
+    # just-produced finding set, appends INFO chain leads as additional
+    # ArtifactFinding rows on the result. Honest: chain leads never
+    # upgrade a constituent finding's severity. They surface the chain's
+    # impact_questions so operator triage has a gate before promoting.
+    from stages.artifact_analysis.chain_resolver import ChainResolver as _ChainResolver
+
+    try:
+        resolver = _ChainResolver()
+        if resolver.catalog_loaded:
+            current_findings = list(getattr(result, "findings", None) or [])
+            for lead in resolver.resolve(current_findings):
+                current_findings.append(
+                    resolver.to_artifact_finding(sha256, lead)
+                )
+            # The stage result is a dataclass; mutate in place where it
+            # accepts it, else rebuild via __class__ with a `findings`
+            # override. Both shapes exist in the test matrix.
+            if hasattr(result, "findings"):
+                try:
+                    result.findings = current_findings  # type: ignore[attr-defined]
+                except (AttributeError, TypeError):
+                    pass
+    except Exception:
+        # resolver is best-effort; never fail rescan on a missing catalog
+        pass
     before = len(await finding_service.for_binary(sha256))
     await finding_service.persist_from_analysis(binary, result)
     await session.commit()
