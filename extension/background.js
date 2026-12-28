@@ -340,11 +340,33 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 					sendResponse({ ok: false, error: 'unknown mode' });
 				}
 				break;
-			case 'set-caido-endpoint':
-				state.caidoEndpoint = msg.endpoint || null;
+			case 'set-caido-endpoint': {
+				const raw = (msg.endpoint || '').trim();
+				if (!raw) {
+					state.caidoEndpoint = null;
+					await persist();
+					sendResponse({ ok: true });
+					break;
+				}
+				// Only accept http:// / https:// — fetch() silently
+				// drops other schemes and an operator typo like
+				// `localhost:8080/mirror` (no scheme) would never work.
+				let parsed;
+				try {
+					parsed = new URL(raw);
+				} catch {
+					sendResponse({ ok: false, error: 'invalid URL' });
+					break;
+				}
+				if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+					sendResponse({ ok: false, error: 'only http(s) allowed' });
+					break;
+				}
+				state.caidoEndpoint = parsed.toString();
 				await persist();
 				sendResponse({ ok: true });
 				break;
+			}
 			case 'list-targets':
 				try {
 					const res = await fetch(

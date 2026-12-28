@@ -122,12 +122,15 @@ for (const btn of $$('.mode-btn')) {
 	});
 }
 
-// Caido endpoint — debounced save on input
-$('#caido-endpoint').addEventListener('input', (e) => {
+// Caido endpoint — debounced save on input. Background validates scheme.
+const _caidoInput = $('#caido-endpoint');
+_caidoInput.addEventListener('input', (e) => {
 	const value = e.target.value.trim();
 	if (_caidoDebounceTimer) clearTimeout(_caidoDebounceTimer);
 	_caidoDebounceTimer = setTimeout(async () => {
-		await send({ type: 'set-caido-endpoint', endpoint: value || null });
+		const r = await send({ type: 'set-caido-endpoint', endpoint: value || null });
+		_caidoInput.classList.toggle('invalid', !r?.ok);
+		_caidoInput.title = r?.ok ? '' : r?.error || 'invalid';
 	}, 400);
 });
 

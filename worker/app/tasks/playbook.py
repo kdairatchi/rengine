@@ -59,19 +59,16 @@ def _dispatch_step(step_result: dict) -> tuple[str | None, str | None]:
             return slug, None
 
         if kind == "strix_source":
-            # Lazy — avoid pulling api/app into the worker image path
-            from app.services.strix_source import StrixSourceService
-            from app.database import get_sync_session as _
-
             # Strix source needs an async session; keep the sync task
-            # short by using a brief asyncio.run block
+            # short by using a brief asyncio.run block that opens
+            # ONE async session from the shared sessionmaker.
             import asyncio
 
-            async def _queue():
-                # Ticket 45b: reuse the per-session async engine
-                from app.core.database import async_sessionmaker
+            from app.core.database import async_db_session
+            from app.services.strix_source import StrixSourceService
 
-                async with async_sessionmaker() as session:
+            async def _queue():
+                async with async_db_session() as session:
                     svc = StrixSourceService(session)
                     run = await svc.queue_source_scan(
                         source_repo_url=config["source_repo_url"],
@@ -85,14 +82,13 @@ def _dispatch_step(step_result: dict) -> tuple[str | None, str | None]:
             return ref_id, None
 
         if kind == "android_scan":
-            from app.services.android_run import AndroidRunService
-
             import asyncio
 
-            async def _queue():
-                from app.core.database import async_sessionmaker
+            from app.core.database import async_db_session
+            from app.services.android_run import AndroidRunService
 
-                async with async_sessionmaker() as session:
+            async def _queue():
+                async with async_db_session() as session:
                     svc = AndroidRunService(session)
                     run = await svc.queue(
                         sha256=config["sha256"],
@@ -186,94 +182,109 @@ def _poll_ref_state(kind: str, ref_id: str) -> tuple[str, str | None]:
     return "failed", f"unknown ref kind {kind!r}"
 
 
+def _save_run(run_id: uuid.UUID, step_results: list, state: str | None = None,
+              started: bool = False, finished: bool = False) -> None:
+    """Short-lived sync session that writes the run row and returns.
+
+    Holding a sync session across a MAX_STEP_WAIT_SEC poll loop would
+    starve the sync connection pool and trip idle-in-transaction
+    timeouts. We re-open the session per write instead.
+    """
+    from shared.models.playbook import PlaybookRun
+
+    with get_sync_session() as session:
+        run = session.get(PlaybookRun, run_id)
+        if run is None:
+            return
+        if state is not None:
+            run.state = state
+        if started and run.started_at is None:
+            run.started_at = _now()
+        if finished:
+            run.finished_at = _now()
+        run.step_results_json = step_results
+        run.updated_at = _now()
+        session.add(run)
+        session.commit()
+
+
+def _load_run_header(run_id: uuid.UUID) -> tuple[list, str, str]:
+    """Load (step_results, on_step_fail, current_state) for the run.
+
+    Returns on_step_fail='abort' by default when the playbook row is
+    missing (safer than silently continuing).
+    """
+    from shared.models.playbook import Playbook, PlaybookRun
+
+    with get_sync_session() as session:
+        run = session.get(PlaybookRun, run_id)
+        if run is None:
+            return [], "abort", "missing"
+        book = session.get(Playbook, run.playbook_id)
+        on_fail = book.on_step_fail if book else "abort"
+        return list(run.step_results_json or []), on_fail, run.state
+
+
 @shared_task(
     name="app.tasks.playbook.run_playbook", bind=True, max_retries=0
 )
 def run_playbook(self, run_id: str) -> dict:
-    from shared.models.playbook import PlaybookRun
+    run_uuid = uuid.UUID(run_id)
+    step_results, on_fail, current = _load_run_header(run_uuid)
+    if current == "missing":
+        return {"skipped": "run row missing", "run_id": run_id}
+    if current in ("running", "succeeded", "failed", "aborted"):
+        return {"skipped": f"already {current}", "run_id": run_id}
 
-    with get_sync_session() as session:
-        run = session.get(PlaybookRun, uuid.UUID(run_id))
-        if run is None:
-            return {"skipped": "run row missing", "run_id": run_id}
-        if run.state in ("running", "succeeded", "failed", "aborted"):
-            return {"skipped": f"already {run.state}", "run_id": run_id}
+    # Flip to running
+    _save_run(run_uuid, step_results, state="running", started=True)
 
-        run.state = "running"
-        run.started_at = _now()
-        run.updated_at = _now()
-        session.add(run)
-        session.commit()
+    aggregate_state = "succeeded"
 
-        # Load the playbook to read on_step_fail
-        from shared.models.playbook import Playbook
+    for i, step in enumerate(step_results):
+        step["state"] = "running"
+        step["started_at"] = _now().isoformat()
+        _save_run(run_uuid, step_results)
 
-        book = session.get(Playbook, run.playbook_id)
-        on_fail = (book.on_step_fail if book else "abort")
-
-        step_results = list(run.step_results_json or [])
-        aggregate_state = "succeeded"
-
-        for i, step in enumerate(step_results):
-            step["state"] = "running"
-            step["started_at"] = _now().isoformat()
-            run.step_results_json = step_results
-            run.updated_at = _now()
-            session.add(run)
-            session.commit()
-
-            ref_id, err = _dispatch_step(step)
-            if err:
-                step["state"] = "failed"
-                step["output"] = err
-                step["finished_at"] = _now().isoformat()
+        ref_id, err = _dispatch_step(step)
+        if err:
+            step["state"] = "failed"
+            step["output"] = err
+            step["finished_at"] = _now().isoformat()
+            aggregate_state = "failed"
+        elif ref_id is None:
+            # Inline step (doctor) already completed
+            step["state"] = "succeeded"
+            step["finished_at"] = _now().isoformat()
+        else:
+            step["ref_id"] = ref_id
+            start = time.monotonic()
+            final: tuple[str, str | None] = ("timeout", "poll limit exceeded")
+            while time.monotonic() - start < MAX_STEP_WAIT_SEC:
+                state, output = _poll_ref_state(step["kind"], ref_id)
+                if state in ("succeeded", "failed"):
+                    final = (state, output)
+                    break
+                time.sleep(POLL_INTERVAL_SEC)
+            step["state"] = final[0]
+            step["output"] = final[1]
+            step["finished_at"] = _now().isoformat()
+            if final[0] != "succeeded":
                 aggregate_state = "failed"
-            elif ref_id is None:
-                # Inline step (doctor) already completed
-                step["state"] = "succeeded"
-                step["finished_at"] = _now().isoformat()
-            else:
-                step["ref_id"] = ref_id
-                # Poll
-                start = time.monotonic()
-                final = ("timeout", "poll limit exceeded")
-                while time.monotonic() - start < MAX_STEP_WAIT_SEC:
-                    state, output = _poll_ref_state(step["kind"], ref_id)
-                    if state in ("succeeded", "failed"):
-                        final = (state, output)
-                        break
-                    time.sleep(POLL_INTERVAL_SEC)
-                step["state"] = final[0]
-                step["output"] = final[1]
-                step["finished_at"] = _now().isoformat()
-                if final[0] != "succeeded":
-                    aggregate_state = "failed"
 
-            run.step_results_json = step_results
-            run.updated_at = _now()
-            session.add(run)
-            session.commit()
+        _save_run(run_uuid, step_results)
 
-            if (
-                step["state"] in ("failed", "timeout")
-                and on_fail == "abort"
-            ):
-                # Mark remaining steps aborted
-                for later in step_results[i + 1 :]:
-                    later["state"] = "skipped"
-                    later["output"] = "aborted by prior step failure"
-                aggregate_state = "aborted"
-                break
+        if step["state"] in ("failed", "timeout") and on_fail == "abort":
+            for later in step_results[i + 1 :]:
+                later["state"] = "skipped"
+                later["output"] = "aborted by prior step failure"
+            aggregate_state = "aborted"
+            break
 
-        run.state = aggregate_state
-        run.finished_at = _now()
-        run.updated_at = _now()
-        run.step_results_json = step_results
-        session.add(run)
-        session.commit()
+    _save_run(run_uuid, step_results, state=aggregate_state, finished=True)
 
-        return {
-            "run_id": run_id,
-            "state": aggregate_state,
-            "steps": len(step_results),
-        }
+    return {
+        "run_id": run_id,
+        "state": aggregate_state,
+        "steps": len(step_results),
+    }
