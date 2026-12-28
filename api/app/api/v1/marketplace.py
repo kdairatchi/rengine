@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from typing import Annotated
 
@@ -82,7 +83,7 @@ async def list_packs(
 ):
     """List packs, filterable by kind + state."""
     packs = await svc.list_packs(kind=kind, state=state)
-    return [p.__dict__ for p in packs]
+    return [dataclasses.asdict(p) for p in packs]
 
 
 @router.get("/packs/{slug}", response_model=PackDetailOut)

@@ -49,7 +49,7 @@
 		loading = true;
 		error = null;
 		try {
-			const pid = projectsStore.current?.id;
+			const pid = projectsStore.activeProject?.id;
 			if (!pid) {
 				error = 'No project selected.';
 				return;
@@ -65,7 +65,7 @@
 
 	async function create() {
 		try {
-			const pid = projectsStore.current?.id;
+			const pid = projectsStore.activeProject?.id;
 			if (!pid) return;
 			const book = await playbooksApi.create(pid, {
 				name: newName.trim(),
@@ -84,7 +84,7 @@
 	}
 
 	async function remove(slug: string) {
-		const pid = projectsStore.current?.id;
+		const pid = projectsStore.activeProject?.id;
 		if (!pid) return;
 		await playbooksApi.remove(pid, slug);
 		books = books.filter((b) => b.slug !== slug);
@@ -92,7 +92,7 @@
 	}
 
 	async function run(slug: string) {
-		const pid = projectsStore.current?.id;
+		const pid = projectsStore.activeProject?.id;
 		if (!pid) return;
 		recentRun = await playbooksApi.run(pid, slug);
 		// Poll the run for terminal state
@@ -158,7 +158,17 @@
 
 	onMount(() => {
 		pageTitle.set('Playbooks');
-		void load();
+	});
+
+	// React to activeProject becoming available — the store may not be hydrated
+	// when the page mounts, so onMount alone drops us into "no project selected".
+	let lastLoadedPid = $state<string | null>(null);
+	$effect(() => {
+		const pid = projectsStore.activeProject?.id ?? null;
+		if (pid && pid !== lastLoadedPid) {
+			lastLoadedPid = pid;
+			void load();
+		}
 	});
 </script>
 
