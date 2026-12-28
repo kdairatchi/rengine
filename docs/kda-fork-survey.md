@@ -13,7 +13,8 @@ Dated 2026-12-28. Facts verified against the tree at commit
 
 | What | Where | Status | Why it's there |
 |---|---|---|---|
-| `StubRuntime` | `shared/services/android_runtime/adapter.py:63` | **Intentional** — fallback runtime | Proves API→Celery→DB plumbing on a worker without redroid. Produces findings labelled `[STUB]` so operators cannot mistake them for real analysis. Keep. |
+| `StubRuntime` | (removed) | **Deleted** — ADR-0004 §1 | Emitted labeled fake findings so plumbing could be proven without redroid. Policy change: no path in the fork emits fabricated findings. `build_adapter("stub")` now raises `NotImplementedError`. Plumbing verification uses the integration tests against a real fixture APK on a redroid-capable worker. |
+| `RedroidRuntime._disabled_result` | (removed) | **Deleted** — ADR-0004 §1 | Returned a `[REDROID DISABLED]` placeholder finding when `REDROID_ENABLED` was unset. Now the runtime exits `EX_CONFIG (78)` with empty findings and a clear stderr line — no row reaches the DB. |
 | `MobSFRuntime` | referenced in `AndroidRuntime` enum + `build_adapter` docstring | **Missing** — enum value exists, no implementation | Placeholder for ticket 42c. `build_adapter("mobsf")` raises `NotImplementedError` cleanly. |
 | `JiraIssueTracker.create / update` | `shared/services/issue_trackers/jira.py:51, 54` | **Partial** — bare `raise NotImplementedError` | Pre-existing upstream gap. Not touched this session. |
 | `RedroidRuntime._run_scripts` WIRED placeholder | *previously* `redroid.py:196` | **Removed** — lane 5c replaced it | Was the "would have run for N seconds" fake-finding. Now runs real Frida. |

@@ -768,7 +768,7 @@ def get_android_run_service(
 
 
 class AndroidScanIn(BaseModel):
-    runtime: str = Field(default="stub", max_length=20)
+    runtime: str = Field(default="redroid", max_length=20)
     frida_scripts: list[str] = Field(default_factory=list)
     test_plan: str | None = Field(default=None, max_length=8000)
     project_id: uuid.UUID | None = None
@@ -824,9 +824,10 @@ async def queue_android_scan(
 ):
     """Queue an Android dynamic-analysis run against an APK.
 
-    Runtime slots: 'stub' (v1, proves plumbing — produces obviously-
-    labeled stub findings), 'redroid' (42b, real container +
-    Frida scripts), 'mobsf' (42c).
+    Runtime slots: 'redroid' (real container + Frida scripts; default)
+    and 'mobsf' (reserved for a future adapter). A worker without the
+    runtime installed raises NotImplementedError at adapter build time
+    — the service never fabricates results.
     """
     binary = await artifact_service.by_sha256(sha256)
     if binary is None:

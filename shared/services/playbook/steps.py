@@ -47,7 +47,7 @@ STEP_SPECS: dict[str, StepSpec] = {
         kind="android_scan",
         required_keys=("sha256",),
         optional_keys=("runtime", "frida_scripts", "test_plan"),
-        defaults={"runtime": "stub", "frida_scripts": []},
+        defaults={"runtime": "redroid", "frida_scripts": []},
     ),
     "doctor": StepSpec(
         kind="doctor",

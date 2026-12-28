@@ -1,16 +1,16 @@
-"""Ticket 42 — Android runtime harness.
+"""Android dynamic-analysis runtime harness.
 
-Pluggable runtime slot: the `AndroidRuntimeAdapter` protocol lets
-the service pick 'stub' (default), 'redroid', or 'mobsf'. v1 ships
-the stub only — redroid + MobSF live under 42b/42c, same rhythm as
-Strix 40a → 40b.
+Only runtimes that run REAL analysis are exposed. `redroid` runs the
+real container + Frida scripts; `mobsf` is reserved for a future
+adapter. Nothing in this package emits synthetic findings — a worker
+without the runtime installed raises `NotImplementedError` at adapter
+build time so a half-built environment cannot pretend to scan.
 """
 
 from shared.services.android_runtime.adapter import (
     AndroidFinding,
-    AndroidRuntimeAdapter,
     AndroidRunResult,
-    StubRuntime,
+    AndroidRuntimeAdapter,
     build_adapter,
 )
 
@@ -19,6 +19,5 @@ __all__ = [
     "AndroidFinding",
     "AndroidRunResult",
     "AndroidRuntimeAdapter",
-    "StubRuntime",
     "build_adapter",
 ]

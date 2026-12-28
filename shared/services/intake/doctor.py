@@ -269,7 +269,9 @@ async def _check_strix_binary(ctx: dict) -> IntakeCheckResult:
 @register_check("redroid_image_present", triggers=frozenset({"binary.apk"}))
 async def _check_redroid(ctx: dict) -> IntakeCheckResult:
     """Is the redroid image available? Warn when not — APK ingest
-    still works, Android runtime scan just returns stub findings."""
+    still works, but Android dynamic-analysis runs will fail with
+    EX_CONFIG until an operator pulls the image and sets
+    REDROID_ENABLED=1 on the worker. There is no stub runtime."""
     import asyncio as _asyncio
 
     try:

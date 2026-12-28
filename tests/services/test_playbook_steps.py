@@ -37,12 +37,14 @@ class StepNormalization(unittest.TestCase):
         self.assertIn("source_repo_url", str(ctx.exception))
         self.assertIn("step 2", str(ctx.exception))
 
-    def test_android_scan_runtime_default_stub(self):
+    def test_android_scan_runtime_default_is_redroid(self):
         out = normalize_step(
             {"kind": "android_scan", "config": {"sha256": "aa" * 32}}, idx=0
         )
         self.assertEqual(out["config"]["sha256"], "a" * 64)
-        self.assertEqual(out["config"]["runtime"], "stub")
+        # No stub runtime exists; the default must be a runtime that
+        # performs real analysis.
+        self.assertEqual(out["config"]["runtime"], "redroid")
         self.assertEqual(out["config"]["frida_scripts"], [])
 
     def test_doctor_step_with_no_required_keys(self):

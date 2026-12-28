@@ -107,7 +107,20 @@ class RedroidRuntime:
         self._live_queue = options.get("live_queue")
         self._run_id = run_id
         if not _ENABLED:
-            return self._disabled_result(run_id, binary_id, apk_path)
+            # Hard fail. The runtime does not emit placeholder findings
+            # when it is turned off — a disabled worker that returned
+            # "success" would let fabricated rows reach the dashboard.
+            return AndroidRunResult(
+                run_id=run_id,
+                binary_id=binary_id,
+                runtime=self.name,
+                exit_code=78,  # EX_CONFIG
+                findings=[],
+                stderr=(
+                    "redroid runtime is gated behind REDROID_ENABLED=1. "
+                    "Set it on the worker and restart. No analysis ran."
+                ),
+            )
 
         if not apk_path.exists():
             return AndroidRunResult(
@@ -196,30 +209,6 @@ class RedroidRuntime:
             exit_code=exit_code,
             findings=findings,
             stderr=stderr,
-        )
-
-    def _disabled_result(
-        self, run_id: str, binary_id: str, apk_path: Path
-    ) -> AndroidRunResult:
-        return AndroidRunResult(
-            run_id=run_id,
-            binary_id=binary_id,
-            runtime=self.name,
-            exit_code=0,
-            findings=[
-                AndroidFinding(
-                    title="[REDROID DISABLED] set REDROID_ENABLED=1 to launch containers",
-                    severity="info",
-                    category="meta.redroid_disabled",
-                    description=(
-                        "The redroid runtime is installed but gated behind"
-                        " the REDROID_ENABLED env var so the worker won't"
-                        " pull the 2GB redroid image or require KVM until"
-                        " the operator sets it. See ticket 42b."
-                    ),
-                    evidence={"apk_path": str(apk_path)},
-                )
-            ],
         )
 
     # --- helpers -------------------------------------------------

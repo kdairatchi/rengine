@@ -4,6 +4,8 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 
 ## A
 
+- **AndroidRun** — one row per Android dynamic-analysis invocation. Lifecycle: `queued → running → succeeded | failed`. Carries binary_id, runtime slot, frida_scripts, optional project_id (required for live SSE broadcast), result_json with findings, exit_code, stderr tail, and timestamps. Rows with no project_id are orphans — they still run, but the worker stays silent on the bus.
+- **AndroidRuntime** — the pluggable backend that executes an `AndroidRun`: `redroid | mobsf`. `redroid` runs the real container + Frida scripts. `mobsf` is reserved — the enum value exists, the adapter does not. There is no stub runtime; a worker without the runtime installed raises `NotImplementedError` at adapter build time so a half-built environment cannot pretend to scan.
 - **Artifact** — a stored file that a scan analyzes end-to-end as one unit. A binary, an APK, a firmware image, an installer. Everything in `SurfaceDimension.ARTIFACTS` is an artifact. A URL fetched in passing is not an artifact.
 - **ArtifactKind** — the discriminator on an `Artifact`: `ELF | PE | MACHO | MACHO_UNIVERSAL | DYLD_CACHE | APK | NPM_PACKAGE | PYPI_PACKAGE | DOCKER_IMAGE | UNKNOWN`. Later tickets add `INSTALLER`, firmware variants, and the remaining package kinds. Set by the `SubtypeDetector` on ingest; updatable on re-detect; never user-editable.
 - **ArtifactProvider** — an adapter that `.supports(kind) -> bool` and `.run(blob, scan_ctx) -> Iterable[Finding]`. Keyed into ticket 11's capability catalog. Providers don't know about each other; the `artifact_analysis` stage dispatches to all providers that `.supports` the blob's kind.
@@ -21,11 +23,18 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 ## C
 
 - **Capability** — one wrapped tool command, keyed in the capability catalog (ticket 11). Each of the 388 generated rea/zword MCP wrappers is one Capability. An `ArtifactProvider` registers itself by Capability name.
+- **CapabilityReport** — the server's answer to `GET /artifacts/android/capabilities`. One row per probed piece of worker state (host binder device, docker CLI on PATH, frida client version, frida server binary resolvable, logcat available, modes available). Each row carries `{name, status, reason}` where `reason` is a human-readable string the UI shows next to the control. Cheap to call — file + env probes only; nothing starts redroid. See `shared/services/android_runtime/capabilities.py`.
 - **CapabilityRerun** — an `InvestigationPlan` of kind `CAPABILITY_RERUN` that re-invokes a named capability wrapper against the finding's `Binary` blob (or a comparison blob). Executes through `app.tasks.capability_rerun.run_plan`. Ladder outcome (MATCHES_ORIGINAL / CONTRADICTS_ORIGINAL / INCONCLUSIVE) is written to `plan.result`. Ticket 19 + 19b.
+
+## E
+
+- **EvidenceBundle** — one researcher upload of browser-capture artifacts for a target: a HAR, 0..N screenshots, and a short metadata envelope. The researcher's `account_label`, `run_id`, and `note` are UNVERIFIED — the server records the uploader identity, hashes the HAR, and never trusts the strings to describe the account they claim. Server-owned storage at `<MEDIA_ROOT>/evidence/<uuid>/`; the researcher's filename is discarded. Access is gated through project membership; a cross-project attach returns the same 404 as a missing target so there is no existence oracle. See `shared/services/evidence_bundle/service.py`.
 
 ## F
 
 - **Family** — one of the 28 top-level research categories in the fork's taxonomy (AUTH, AUTHZ, BINARY, MOBILE, CRYPTO, …). See `shared/definitions/taxonomy/families.yaml` for the canonical list. Each Family owns a set of Pillars, each Pillar owns a set of Requirements.
+- **FridaProvisioner** — picks the right `frida-server` binary for a redroid container: ABI (`arm64-v8a → arm64`, etc.) + version. Version is resolved through a ladder: `FRIDA_SERVER_VERSION` env → `frida --version` on PATH → `_FALLBACK_VERSION` constant. Binary source is `FRIDA_SERVER_DIR` on disk; download is OFF by default and only consulted when `FRIDA_SERVER_ALLOW_DOWNLOAD=1` is set. Server version MUST match the client version — a mismatch surfaces as cryptic protocol errors from Frida itself. See `shared/services/android_runtime/frida_server.py`.
+- **FridaStreamRunner** — runs one Frida script against the started redroid container. Carries a `StreamMode` (BATCH or LIVE) and optional `live_queue`, `project_id`, `run_id`. BATCH collects every `send()` for a budget and dumps a single JSON file at the end. LIVE appends each message to an in-container JSONL file, tails it with `docker exec tail -F`, pushes parsed events onto the queue, and optionally publishes to the stock SSE channel when both `project_id` and `run_id` are set.
 
 ## I
 
@@ -53,6 +62,7 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 
 ## S
 
+- **StreamMode** — a per-run mode on `FridaStreamRunner`: `BATCH` (default — collect for a budget, dump at end; lowest overhead) or `LIVE` (emit JSONL per message; a parallel `tail -F` subscriber pushes parsed events on a queue, and SSE broadcasts to the project channel when project_id + run_id are set). Passing a `project_id` without an explicit mode implicitly flips the default to LIVE — otherwise an SSE audience would receive nothing. Env default: `ANDROID_RUN_MODE`.
 - **SubtypeDetector** — the `.detect(blob) -> SubtypeResult(kind, arch, confidence, reasons)` protocol. Default adapter: `rea audit-release-exposure`. Fallback: `libmagic` + magic-byte table. `kind=UNKNOWN` is a valid result, not an error.
 - **SurfaceDimension** — the output dimension a scan produces. Adding `ARTIFACTS` in ticket 12 so a binary-target scan has somewhere to deposit the blob + its derived evidence bundles.
 

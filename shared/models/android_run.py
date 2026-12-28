@@ -2,9 +2,11 @@
 
 One row per Android dynamic-analysis invocation. Mirrors StrixRun's
 lifecycle (queued → running → succeeded|failed) so the UI reads both
-the same way. Runtime slot is pluggable: v1 = 'stub' (writes a canned
-result, proves the plumbing), v2 = 'redroid' (real redroid container
-+ Frida scripts), v3 = 'mobsf' (static+dynamic combined).
+the same way. Runtime slot is pluggable: `redroid` (real container +
+Frida scripts, implemented) or `mobsf` (reserved for a future
+adapter). A worker without the runtime installed raises
+NotImplementedError at adapter build time — the service never
+fabricates results.
 """
 
 from __future__ import annotations
@@ -29,7 +31,9 @@ class AndroidRunState(StrEnum):
 
 
 class AndroidRuntime(StrEnum):
-    STUB = "stub"
+    # Only runtimes that run real analysis are listed. Add a new value
+    # ONLY when the adapter under shared/services/android_runtime/ is
+    # implemented and returns observations from the actual device.
     REDROID = "redroid"
     MOBSF = "mobsf"
 
@@ -51,7 +55,7 @@ class AndroidRun(SQLModel, table=True):
         default=AndroidRunState.QUEUED.value, max_length=20
     )
     runtime: str = SQLField(
-        default=AndroidRuntime.STUB.value, max_length=20
+        default=AndroidRuntime.REDROID.value, max_length=20
     )
     project_id: uuid.UUID | None = SQLField(default=None, index=True)
     frida_scripts: list = json_list()

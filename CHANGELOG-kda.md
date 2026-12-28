@@ -87,16 +87,69 @@ be rebased independently.
   Operators either curate binaries in `/opt/frida-servers` or set
   `FRIDA_SERVER_ALLOW_DOWNLOAD=1`.
 
-## Deferred (known gaps, see `docs/kda-fork-survey.md`)
+### Live events on the stock SSE bus
+
+- **Live SSE publish** (`shared/services/event_publisher.py::publish_android_run_message_sync`).
+  New `SSEEventType.ANDROID_RUN_MESSAGE` on `project:<uuid>` carries
+  `{run_id, msg}`. `FridaStreamRunner` publishes per-message when
+  both `project_id` and `run_id` are set; passing `project_id`
+  without an explicit mode implicitly flips the default to LIVE
+  so SSE subscribers aren't left waiting forever. No new route
+  — subscribers use the existing `GET /events/stream`.
+
+### Model surface for the AI assistant
+
+- **MCP tools** (auto-discovered under `mcp/tools/`):
+  `list_binaries`, `list_android_runs`, `list_evidence_bundles`.
+  Each scope-gates via project membership and clamps `limit ≤ 100`.
+  `list_evidence_bundles` carries an explicit `warning` field
+  reminding the LLM that researcher-supplied strings
+  (`account_label`, `run_id`, `note`) are UNVERIFIED context, not
+  proven facts.
+
+### Frontend
+
+- **Android runs page** (`frontend/src/routes/(app)/mobile-apps/android-runs/`).
+  Three cards: capability panel (every row names WHY an unsupported
+  mode is unavailable), recent runs table (click-to-select writes
+  `?run=<id>` into the URL), live stream card (subscribes to
+  `project:<id>` SSE and filters to the selected run_id).
+- Sidebar nav entry + `ROUTES.androidRuns` + `routeLabels` entry.
+
+### CLI
+
+- **`scripts/android_follow.py`** — stdlib-only Python subscriber.
+  Reads the run row to resolve `project_id`, opens the SSE stream,
+  filters by run_id, prints one JSON line per message. Exits 0 when
+  the run reaches a terminal state, 2 on network error, 3 on auth
+  failure, 4 on unknown run or orphan. `--raw` keeps the full
+  envelope; `--until-finished` drains trailing messages.
+
+### Docs
+
+- **`docs/adr/0004-android-runtime-invariants.md`** — four
+  invariants the Android pipeline now relies on: no stub runtime
+  (StubRuntime removed; no path fabricates findings), Frida server
+  version ladder, live SSE scoping to project, 404 (not 403) for
+  cross-project resource references.
+- **StubRuntime removed.** `AndroidRuntime.STUB` dropped from the
+  enum. `build_adapter("stub")` raises. Redroid runtime no longer
+  emits `[REDROID DISABLED]` placeholder findings when
+  `REDROID_ENABLED` is unset — it exits `EX_CONFIG (78)` with a
+  stderr line naming the missing env var, and zero findings reach
+  the DB. Plumbing verification uses integration tests against a
+  real fixture APK on a redroid-capable worker. See ADR-0004.
+- **`docs/GLOSSARY.md`** — new entries for `AndroidRun`,
+  `AndroidRuntime`, `CapabilityReport`, `EvidenceBundle`,
+  `FridaProvisioner`, `FridaStreamRunner`, `StreamMode`.
+
+## Deferred (survives into later lanes)
 
 - `MobSF` runtime slot referenced in the enum but not implemented.
 - Jira issue-tracker adapter has two `NotImplementedError` entry
-  points.
-- The Ask subsystem (`AskSubject.ASSET | ESTATE`) does not yet have
-  Binary, AndroidRun or EvidenceBundle as subjects — AI cannot
-  answer questions scoped to those tables.
-- No frontend page consumes the Android run routes or the evidence
-  ingest route yet. Backend wires, UI doesn't.
-- No CLI `rengine android follow <run_id>` subscriber on top of
-  `mode.live`; the plumbing is in place, the HTTP wire (SSE route)
-  is deferred.
+  points — upstream gap, not ours.
+- No in-page "kick off a new run" action — POST route is in the
+  TS client; the button lives naturally on the binary page, not
+  the list page (its own ticket).
+- No test harness drives svelte-check in this container; Svelte
+  prop shapes verified by source inspection.
