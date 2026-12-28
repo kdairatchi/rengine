@@ -23,20 +23,35 @@ from shared.services.package_registry.purl import (
     PackageCoord,
     parse_purl,
 )
+from shared.services.package_registry.preview import (
+    AllowlistViolation,
+    KindMismatch,
+    PreviewService,
+    RegistryPreview,
+    SkopeoRequired,
+)
 from shared.services.package_registry.resolve import (
     DownloadPlan,
     PlanKind,
     UnsupportedCoordType,
     resolve_coord,
 )
+from shared.services.package_registry.scratch import ScratchStore, ScratchToken
 
 __all__ = [
+    "AllowlistViolation",
     "DEFAULT_ALLOWLIST",
     "DownloadPlan",
     "InvalidPurl",
+    "KindMismatch",
     "PackageCoord",
     "PackageMetadata",
     "PlanKind",
+    "PreviewService",
+    "RegistryPreview",
+    "ScratchStore",
+    "ScratchToken",
+    "SkopeoRequired",
     "UnsupportedCoordType",
     "allowlist_from_env",
     "extract_docker_metadata",

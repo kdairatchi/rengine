@@ -43,8 +43,32 @@ from shared.models.binary_source import (
     BinarySourceProvider,
 )
 from shared.services.artifact_ingest.base import IngestFailure
+from shared.services.package_registry import (
+    AllowlistViolation,
+    InvalidPurl,
+    KindMismatch,
+    PreviewService,
+    PypiIndexError,
+    RegistryPreview,
+    ScratchStore,
+    SkopeoRequired,
+    UnsupportedCoordType,
+    allowlist_from_env,
+)
+from shared.services.package_registry.http_fetch import FetchFailed, http_fetch
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
+
+
+_PREVIEW_SCRATCH_ROOT = MEDIA_ROOT / "registry_scratch"
+
+
+def get_preview_service() -> PreviewService:
+    return PreviewService(
+        store=ScratchStore(_PREVIEW_SCRATCH_ROOT),
+        fetcher=http_fetch,
+        allowlist=allowlist_from_env(),
+    )
 
 
 def get_service(
@@ -853,3 +877,130 @@ async def list_android_scans(
 ):
     runs = await android_service.list_recent(limit=limit)
     return [_android_out(r) for r in runs]
+
+
+# ---------- ticket 47-02: package registry preview-first ingest ----------
+
+
+class PreviewRequest(BaseModel):
+    coord: str = Field(min_length=1, max_length=2048)
+
+
+class PreviewResponse(BaseModel):
+    coord: str
+    resolved_url: str
+    sha256: str
+    size_bytes: int
+    kind: ArtifactKind
+    declared_version: str
+    license: str
+    dependencies: list[str]
+    extras: dict[str, str]
+    scratch_token: str
+
+    @classmethod
+    def from_preview(cls, preview: RegistryPreview) -> "PreviewResponse":
+        return cls(
+            coord=preview.coord,
+            resolved_url=preview.resolved_url,
+            sha256=preview.sha256,
+            size_bytes=preview.size_bytes,
+            kind=preview.kind,
+            declared_version=preview.declared_version,
+            license=preview.license,
+            dependencies=list(preview.dependencies),
+            extras=dict(preview.extras),
+            scratch_token=preview.scratch_token,
+        )
+
+
+class CommitRequest(BaseModel):
+    scratch_token: str = Field(min_length=1, max_length=256)
+    target_id: uuid.UUID
+
+
+@router.post(
+    "/preview",
+    response_model=PreviewResponse,
+)
+async def preview_coord(
+    _current_user: CurrentUser,
+    body: PreviewRequest,
+    preview_service: Annotated[PreviewService, Depends(get_preview_service)],
+):
+    """Resolve a PURL, fetch from an allowlisted registry, detect kind,
+    extract metadata. Nothing is persisted — operator confirms via commit."""
+    try:
+        preview = preview_service.preview(body.coord)
+    except InvalidPurl as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "invalid_purl", "detail": str(exc)},
+        ) from exc
+    except UnsupportedCoordType as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "unsupported_coord_type", "detail": str(exc)},
+        ) from exc
+    except AllowlistViolation as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": "registry_not_allowed", "detail": str(exc)},
+        ) from exc
+    except SkopeoRequired as exc:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail={"reason": "skopeo_required", "detail": str(exc)},
+        ) from exc
+    except KindMismatch as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"reason": "kind_mismatch", "detail": str(exc)},
+        ) from exc
+    except PypiIndexError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"reason": "pypi_index_error", "detail": str(exc)},
+        ) from exc
+    except FetchFailed as exc:
+        http_status = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if "exceeded" in str(exc) or "Content-Length" in str(exc)
+            else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={"reason": "fetch_failed", "detail": str(exc)},
+        ) from exc
+    return PreviewResponse.from_preview(preview)
+
+
+@router.post(
+    "/commit",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def commit_preview(
+    _current_user: CurrentUser,
+    body: CommitRequest,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    preview_service: Annotated[PreviewService, Depends(get_preview_service)],
+):
+    """Promote a scratched preview into a content-addressed Artifact row."""
+    token = preview_service._store.get(body.scratch_token)
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "reason": "scratch_expired_or_missing",
+                "detail": "preview token not found or past TTL",
+            },
+        )
+    try:
+        result = await service.ingest_local_path(token.path, body.target_id)
+    except IngestFailure as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"reason": exc.code.value, "detail": exc.detail},
+        ) from exc
+    return await _to_response(result, service)
