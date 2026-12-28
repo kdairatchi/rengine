@@ -56,6 +56,16 @@ from shared.services.package_registry import (
     allowlist_from_env,
 )
 from shared.services.package_registry.http_fetch import FetchFailed, http_fetch
+from shared.services.package_registry.purl import parse_purl
+from shared.services.package_registry.resolve import resolve_coord
+
+# 47-05: map PURL coord-type to the BinarySource provider we tag the
+# ingested blob with. Keep this in lockstep with BinarySourceProvider.
+_COORD_PROVIDER = {
+    "npm": BinarySourceProvider.NPMJS,
+    "pypi": BinarySourceProvider.PYPI,
+    "docker": BinarySourceProvider.DOCKERHUB,
+}
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
@@ -985,11 +995,16 @@ async def commit_preview(
     body: CommitRequest,
     service: Annotated[ArtifactService, Depends(get_service)],
     preview_service: Annotated[PreviewService, Depends(get_preview_service)],
+    source_service: Annotated[BinarySourceService, Depends(get_source_service)],
 ):
     """Promote a scratched preview into a content-addressed Artifact row.
 
     Spec: a sha256 collision on the same target returns 409 with the
     existing row in the body so the UI can de-dupe without a second call.
+
+    47-05: on genuine first-ingest, attaches a BinarySource(kind=REGISTRY)
+    row so the UI's binary-source-chips can link straight back to the
+    registry page the operator pulled this from.
     """
     token = preview_service.claim_scratch(body.scratch_token)
     if token is None:
@@ -1017,4 +1032,26 @@ async def commit_preview(
                 "existing": response.model_dump(mode="json"),
             },
         )
+    if result.was_new_blob:
+        try:
+            coord = parse_purl(token.coord)
+            plan = resolve_coord(coord)
+        except (InvalidPurl, UnsupportedCoordType):
+            # Preview must have resolved for the token to exist, so this
+            # is near-impossible — but if it ever happens, log nothing
+            # and skip the source row. The blob is already committed.
+            pass
+        else:
+            provider = _COORD_PROVIDER.get(
+                coord.type, BinarySourceProvider.UNKNOWN
+            )
+            await source_service.attach(
+                binary_id=result.binary.id,
+                kind=BinarySourceKind.REGISTRY,
+                provider=provider,
+                url=plan.url,
+                confidence=BinarySourceConfidence.OPERATOR_VERIFIED,
+                added_by=getattr(_current_user, "email", None),
+            )
+            await service.session.commit()
     return response

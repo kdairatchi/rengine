@@ -23,6 +23,10 @@ class BinarySourceKind(StrEnum):
     APK_STORE = "apk_store"
     MIRROR = "mirror"
     VENDOR_SITE = "vendor_site"
+    # Added 47-05: package registry entries (npm, pypi, docker, ghcr).
+    # Different from SOURCE_REPO: a registry hosts the built artifact, not
+    # the source tree. A package can have both (npm tarball + GitHub repo).
+    REGISTRY = "registry"
 
 
 class BinarySourceProvider(StrEnum):
@@ -32,6 +36,10 @@ class BinarySourceProvider(StrEnum):
     APKMIRROR = "apkmirror"
     APKPURE = "apkpure"
     CRATES_IO = "crates_io"
+    NPMJS = "npmjs"
+    PYPI = "pypi"
+    DOCKERHUB = "dockerhub"
+    GHCR = "ghcr"
     VENDOR = "vendor"
     UNKNOWN = "unknown"
 
@@ -46,6 +54,7 @@ class BinarySourceConfidence(StrEnum):
 UI_CHIP_KINDS: tuple[BinarySourceKind, ...] = (
     BinarySourceKind.SOURCE_REPO,
     BinarySourceKind.RELEASE_BINARY,
+    BinarySourceKind.REGISTRY,
     BinarySourceKind.INSTALLER,
     BinarySourceKind.APK_STORE,
     BinarySourceKind.VENDOR_SITE,
