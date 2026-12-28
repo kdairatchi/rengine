@@ -57,3 +57,8 @@ Terms used across the fork. Kept to canonical vocabulary — no synonyms, no imp
 
 - **TargetType** — the kind of thing a target *is*: `DOMAIN | IP | IP_RANGE | ASN | URL | BINARY | APK`. Enum members, not strings. The first five are network-reachable; the last two are artifact-centric. See the `applies_to` note in `stages/base.py` for how stages opt in to each category.
 - **TaxonomyRegistry** — the in-memory indexed view of the 28 Family YAMLs. One singleton loaded from `shared/services/taxonomy/loader.py:registry()`. Exposes lookups by Requirement ID, Family, Pillar, CWE, and MASVS ref.
+
+## S
+
+- **StrixConnection** — the slice of `AiConnection` fields the Strix integration reads at runtime (provider, model, api_key, base_url). Decoupled from the full row model so the mapping module (`shared/services/strix/config.py`) stays pure and testable. The rule is one-connection: whatever reNgine's AI features use, Strix uses — change the key once, Strix follows.
+- **StrixService** — foundation-layer subprocess wrapper around the Strix CLI. Writes the JSON config, launches `strix -t … -n --config … --max-budget … -r <run_id>`, parses a newline-delimited findings file at `STRIX_FINDINGS_PATH`. Does not resolve scope, queue, or write to the DB — the stage layer (ticket 40b) does those.
