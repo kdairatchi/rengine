@@ -361,13 +361,112 @@ anything heavy.
 
 ---
 
-## 12. Open questions for operator
+## 12. Operator decisions — 2026-12-28
 
-1. Confirm the three Strix-fork PRs (#1 critical, #2/#3 important) are
-   in scope for this agency, or do they belong to a separate workstream
-   in `kdairatchi/strix`?
-2. For Decision D's "atomic local model" default — which Ollama model
-   is already pulled locally? That becomes the seeded default.
-3. Container-network firewall for the Strix sandbox (Phase 6
-   fallback): is nftables/iptables acceptable, or should it use a
-   Docker user-defined network with egress rules only?
+### Q1: Strix-fork PRs #1/#2/#3 in scope → **YES** (confirmed).
+
+Order: #1 scope-allowlist first (unblocks Phase 6 runtime layer),
+then #3 tracer-sink (unblocks Phase 4 live view quality), then
+#2 read-only toggle. Lands against `kdairatchi/strix`, separate
+branches from this fork's work.
+
+### Q2: Local atomic model → **AtomicChat v3.0.0 + llama.cpp**, not Ollama.
+
+Operator-attached screenshot confirms the local AI stack is
+AtomicChat — a desktop runner that wraps llama.cpp with the
+Atomic Engine (`atomic-v0.1.66-r10, windows-x86_64-cuda13`).
+Four models pulled locally:
+
+| Model | Size | Agent-tagged |
+|---|---|---|
+| `Huihui ai.GLM 4 9B 0414 abliterated.Q8.0` | 9.3 GB | ✓ Use in Agent |
+| `Qwen3.5 9B Uncensored HauhauCS Aggressive Q8_0` | 9.7 GB | ✓ Use in Agent |
+| `Qwen3.8 27B OBLITERATED Q3_K_M` | 13.4 GB | — |
+| `Qwen4 35B A3B Uncensored AD IQ2_XS` | 23.4 GB | AtomicChat |
+
+**Default AiConnection seed (Decision D, concrete form):**
+
+- `provider = "openai_compatible"`
+  (llama.cpp-backed engines expose the OpenAI REST schema;
+  the fork's existing OPENAI_COMPATIBLE provider slug handles this)
+- `base_url = "http://host.docker.internal:1337/v1"` from inside
+  containers, `http://127.0.0.1:1337/v1` from the worker.
+  Port confirmed by the operator; no runtime lookup needed. Phase 1
+  stores this as the fork-shipped default; an operator with a
+  different setup overrides it on the AiConnection row.
+- `model = "Huihui ai.GLM 4 9B 0414 abliterated.Q8.0"`
+  (the smaller of the two "Use in Agent" models; swappable in UI).
+- `input_cost_per_mtok = 0`, `output_cost_per_mtok = 0`
+  (local inference is free; the ledger still records tokens for
+  cross-provider fairness in benchmarks).
+- `api_key = "atomic-local"` (placeholder; llama.cpp ignores it
+  but rengine's AiConnection schema requires a non-empty key).
+
+### Q3: AtomicChat install location → **outside this dir** (confirmed).
+
+Operator instruction: "install outside this dir or in vendors."
+
+- **Primary path:** keep the Windows AtomicChat app where it already
+  is on the operator's machine. Rengine connects to its HTTP server
+  over localhost from the worker, or `host.docker.internal` from a
+  container. Zero files land in `vendor/rengine-fork/`.
+- **If a Linux worker needs its own copy** (CI, VPS, worker-side only):
+  install at `~/tools/atomic-chat/` (project convention for cloned
+  tools) or `~/.atomic-chat/` (follow upstream's own data dir). NOT
+  under `vendor/` of this fork.
+- **Rengine side:** one small sidecar helper
+  `shared/services/ai/atomic_probe.py` that pings the configured
+  `base_url` + lists available models. No AtomicChat binary, no
+  model weights, no shell-outs to the AtomicChat UI — just an HTTP
+  client. This stays well under 200 lines and extends the existing
+  AiConnection model.
+
+### Q4: Firewall shape for Strix sandbox — **answered**
+
+**v1 (Phase 6 fallback):** dedicated Docker user-defined bridge
+network per Strix run, with egress filtered in Docker's
+`DOCKER-USER` iptables chain. Allow only resolved in-scope host IPs;
+drop + log everything else.
+
+**Why DOCKER-USER, not nftables-first:**
+- Docker's interaction with nftables on Ubuntu 22/24 and Debian is
+  still inconsistent; `DOCKER-USER` is the officially supported hook
+  and behaves identically across distros.
+- Testing is trivial: a golden test asserts
+  `iptables -I DOCKER-USER -s <container-ip> -d <oos-ip> -j DROP`
+  drops the OOS destination.
+- This is defense-in-depth once Strix PR #1 lands — not the long-term
+  primary guard.
+
+**Phase 7 hardening:** migrate to nftables with cgroup-matched rules
+for per-container policy without IP pinning. Do not make v1 depend
+on it.
+
+**Two non-defaults the firewall MUST do (Docker won't do them for us):**
+
+1. **Block DNS for anything not in scope.** A container can resolve
+   arbitrary hosts unless we restrict DNS to a resolver that only
+   returns in-scope answers. Options:
+   - Pin `/etc/hosts` from the scope snapshot at container create
+     time, drop egress to 53/udp+tcp to anything else.
+   - Or route DNS through a filtered resolver (dnsmasq with an
+     allowlist) listening inside the bridge network.
+   Without this, an OOS target is a single DNS lookup away from
+   being hit.
+2. **Log drops to the audit log with the attempted destination.**
+   `iptables -j LOG --log-prefix "strix-drop: "` → tailed by rengine
+   and written into the hash-chained audit log with
+   `(run_id, src=container-ip, dst=oos-ip:port, timestamp)`. This is
+   the evidence the guard is alive AND the assertion target for
+   Phase 6's "instruction-injected OOS → run fails" test.
+
+**Phase 6 ticket (new) — 6-07: `shared/services/strix/firewall.py`:**
+- On run start: create `strix-run-<id>` bridge network; resolve scope
+  → IP set; write `/etc/hosts` from the snapshot; insert allow-rules
+  for each scope IP; insert catch-all DROP + LOG at the end of
+  `DOCKER-USER` scoped to the container's IP.
+- On run end: remove rules, remove network. Pure teardown — if it
+  fails, next-run startup repairs.
+- Golden tests: scope=empty → container has zero egress; scope=[A]
+  → A reachable, B drops + logs; DNS to anywhere not in `/etc/hosts`
+  drops.
