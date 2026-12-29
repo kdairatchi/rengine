@@ -158,18 +158,69 @@ All 105 tests pass; 93 run under Py3.14 (plus Py3.12 venv has all 105 green with
 
 ## 2. Smoke run (acceptance: strix v1.x invoked, exit codes recorded, strix_runs/ layout captured, streaming protocol + view-attach behavior confirmed)
 
-### 2.1 Strix CLI version on MAXTER — **1.7.1 (NOT 1.8)**
+### 2.1 Strix CLI version on MAXTER — **v1.7.1**, surface matches Phase 3 needs ✅
 
 ```
-strix --version   # → strix 1.7.1
-~/.strix/update-check.json   # → {"latest_version": "1.7.1", "checked_at": 1795476690.3395185}
+$ strix --version
+strix 1.7.1
+
+$ cat ~/.strix/update-check.json
+{"latest_version": "1.7.1", "checked_at": 1795476690.3395185}
 ```
 
-`docs/strix-cli-v1.8.md` §13 was authored against the operator's own 1.8 `--help` dump. MAXTER is one minor behind. Impact:
+Full `--help` captured to `/tmp/strix-help.txt` (153 lines). Diff against `docs/strix-cli-v1.8.md` §13 flag inventory:
 
-- All v1.8 `--help` flags listed in §13 are present in 1.7.1 (checked `strix --help` manually: `-t/-m/-n/--fail-on/--max-budget/--max-turns/--scope-mode/--diff-base/--config/--mcp-*/-r`). Provider manifest + cli_map don't need to change.
-- `strix view` subcommand existence in 1.7.1 not yet probed on MAXTER (deferred to the live smoke).
-- `strix --update` behavior per `--help`: "Self-updates the standalone binary install; for pip/pipx/uv installs, prints the matching upgrade command instead." The rengine denylist on `--update` (Phase 1 manifest) still holds.
+| Phase 3 flag | v1.7.1 status |
+|---|---|
+| `--max-budget` | ✅ present |
+| `--max-budget-usd` | ✅ present (alias) |
+| `--max-turns N` | ✅ present (default 500 per-agent) |
+| `--mcp-config PATH` | ✅ present |
+| `--mcp-server NAME` | ✅ present |
+| `--mcp-exclude NAME` | ✅ present |
+| `--instruction-file` | ✅ present |
+| `--workspace-file PATH[:DEST]` | ✅ present |
+| `-m/--scan-mode {quick,standard,deep}` | ✅ present (default `deep`) |
+| `--scope-mode {auto,diff,full}` | ✅ present |
+| `--diff-base` | ✅ present |
+| `--config CONFIG` | ✅ present |
+| `-r/--resume [RUN]` | ✅ present |
+| `--fail-on SEVERITY` | ✅ present (headless-mode only) |
+| `-n/--non-interactive` | ✅ present (long form of `-n`) |
+| `--no-open` | ✅ present **on `strix view` subcommand** (not on main) |
+| `--update` | ✅ present (denylisted in manifest) |
+
+Additional v1.7.1 flags not previously documented:
+
+- `--source`, `--wait`, `--yes` → **belong to `strix cloud scans start` subcommand**, not main. `strix cloud` is denylisted in the Phase 1 manifest.
+- `strix` has subcommands: `cloud`, `auth`, `view`, `completions`. All except `view` are denylisted.
+
+### 2.1.1 `strix view --help` surface (Phase 4-08 reuse basis) ✅
+
+```
+$ strix view --help
+usage: strix view [-h] [--port PORT] [--host HOST] [--no-open] [run]
+
+Open a local web view of a Strix run (live or finished).
+
+positional arguments:
+  run          Run name under ./strix_runs (defaults to the most recent run).
+
+options:
+  --port PORT  Port to serve on (default: an available ephemeral port).
+  --host HOST  Host to bind to (default: 127.0.0.1; use 0.0.0.0 for all IPv4
+               interfaces).
+  --no-open    Do not open the browser automatically.
+```
+
+Two answers that were blocking Phase 4-08:
+
+1. **Live-attach behavior** — the help string literally says "live or finished." Phase 4-09 proxy can attach to in-progress runs; no need to wait for finish.
+2. **Sidecar spawn shape** — `--host 127.0.0.1 --port <phase-2-view_port-column> --no-open` is the exact invocation. All three flags are present.
+
+Protocol (SSE / WS / polling) still needs network-trace confirmation in the live smoke — deferred to item 2.2.
+
+**Manifest decision**: pin to `v1.7.1` for now. No Phase 3 flag is v1.8-only. If a future rengine release of this provider must support v1.8 surface we don't rely on, bump the manifest version then — not a blocker now.
 
 ### 2.2 Live smoke run (`strix -n -t juice-shop -m quick --max-budget 1`) — **DEFERRED**
 
@@ -247,7 +298,7 @@ Acceptance test (Phase 3): config with `strix_targets=["10.0.0.0/30"]` + allowli
 | 1.2 — `alembic heads` returns one line | ❌ cycle | fix(alembic) ticket (separate branch) |
 | 1.3 — Round-trip 3× green | ⏳ blocked on 1.2 | — |
 | 1.4 — Scope allowlist-of-kinds + matrix (incl. bare IPv4/IPv6 target, CIDR-reject, higher-layer notes) | ✅ 11 new kind-level tests, full matrix | — |
-| 2.1 — Strix CLI version on MAXTER | ✅ 1.7.1 (1-minor behind operator's 1.8 but surface matches) | — |
+| 2.1 — Strix CLI version on MAXTER + full flag diff + `strix view` surface | ✅ v1.7.1 — every Phase 3 flag present; `strix view` confirmed live-or-finished with `--host/--port/--no-open` | — |
 | 2.2 — Smoke run + exit codes + strix_runs/ + view protocol | ⏳ supervised window | — |
 | 3   — cli-config.json schema + env-vs-config precedence | ⏳ no config yet, decision deferred to live run | — |
 

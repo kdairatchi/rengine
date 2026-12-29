@@ -47,6 +47,12 @@ except ImportError:
 _FORK_ROOT = Path(__file__).resolve().parents[2]
 
 
+class UnknownBranchState(AssertionError):
+    """Raised when the branch doesn't match any known migration
+    state. Fail-closed is deliberate — a silent fallback would let
+    a future regression to two heads on strix-phase-2 pass green."""
+
+
 def _detect_expected_heads() -> frozenset[str]:
     """Return the set of revision ids this BRANCH expects as heads.
 
@@ -62,10 +68,11 @@ def _detect_expected_heads() -> frozenset[str]:
         migration is on top of Phase 1's chain): one head
         ({2eebd071892a}).
 
-    A fourth branch state — a fresh migration landing ahead of
-    Phase 2's view_port — will fail this test deliberately; the
-    detection function is the ONE place to update when that
-    happens.
+    Fail-closed semantics (per operator Phase 2.4 review):
+    if the branch state matches none of the known patterns, raise
+    UnknownBranchState so a future regression surfaces as a red
+    test, not a silent default. When a future migration lands,
+    this is the ONE place to update.
     """
     versions_dir = _FORK_ROOT / "alembic" / "versions"
     view_port_file = (
@@ -74,11 +81,34 @@ def _detect_expected_heads() -> frozenset[str]:
     merge_file = (
         versions_dir / "2026_12_29_e0f1a2b3c4d5_strix_phase_1_schema.py"
     )
-    if view_port_file.exists():
+    # Three other post-fix migrations that would indicate a branch
+    # state ahead of the known ones.
+    ledger_file = (
+        versions_dir / "2026_12_29_f1a2b3c4d5e6_ai_ledger_guardrails.py"
+    )
+
+    # Determine the furthest Phase-2 head file that's present.
+    has_view_port = view_port_file.exists()
+    has_ledger = ledger_file.exists()
+    has_merge = merge_file.exists()
+
+    if has_view_port and has_ledger and has_merge:
         return frozenset({"2eebd071892a"})
-    if merge_file.exists():
+    if has_merge and has_ledger and not has_view_port:
+        return frozenset({"f1a2b3c4d5e6"})
+    if has_merge and not has_ledger:
         return frozenset({"e0f1a2b3c4d5"})
-    return frozenset({"f2a3b4c5d6e7", "fcdba09f7d40"})
+    if not has_merge and not has_ledger and not has_view_port:
+        return frozenset({"f2a3b4c5d6e7", "fcdba09f7d40"})
+
+    raise UnknownBranchState(
+        "alembic revision graph: branch state does not match any "
+        "known pattern (merge={}, ledger={}, view_port={}). If a "
+        "new migration landed, add its expected head to "
+        "_detect_expected_heads() in this file.".format(
+            has_merge, has_ledger, has_view_port
+        )
+    )
 
 
 EXPECTED_HEADS = _detect_expected_heads()
