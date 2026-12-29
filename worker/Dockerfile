@@ -184,9 +184,11 @@ RUN set -eux; \
 
 FROM base AS development
 
-# chromium screenshots, naabu's SYN scan dlopens libpcap, WeasyPrint text layout
+# chromium screenshots, naabu's SYN scan dlopens libpcap, WeasyPrint text layout,
+# git for uv to clone VCS-sourced packages (krait) during install
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
+    git \
     libpcap0.8t64 \
     libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fontconfig \
     && rm -rf /var/lib/apt/lists/* \

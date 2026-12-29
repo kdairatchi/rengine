@@ -9,6 +9,12 @@ WORKDIR /app
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /usr/local/bin/uv
 
+# git is needed by uv to install VCS-sourced packages (krait) in the
+# production stage below.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 
 ##################################################################
 # Development
