@@ -170,6 +170,7 @@ export const ROUTES = {
 	engines: '/automation/engines',
 	engine: (id: string) => `/automation/engines/${id}`,
 	newEngine: () => `/automation/engines?${NEW_PARAM}=1`,
+	scanners: '/automation/scanners',
 	contexts: '/automation/contexts',
 	context: (id: string) => `/automation/contexts/${id}`,
 	newContext: (template?: string) =>

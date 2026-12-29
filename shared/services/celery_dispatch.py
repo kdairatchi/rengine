@@ -527,6 +527,15 @@ def dispatch_strix_run(run_id: str) -> None:
     )
 
 
+def dispatch_noir_run(run_id: str) -> None:
+    """T-100 — kick off a queued noir source-audit run."""
+    get_celery_client().send_task(
+        "app.tasks.noir.run",
+        args=[str(run_id)],
+        queue="investigate",
+    )
+
+
 def dispatch_android_run(run_id: str) -> None:
     """Ticket 42 — kick off a queued AndroidRun."""
     get_celery_client().send_task(

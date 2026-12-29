@@ -148,6 +148,9 @@ celery_app.autodiscover_tasks(
         "app.tasks.tripwires",
         "app.tasks.investigate",
         "app.tasks.artifact",
+        "app.tasks.strix",
+        "app.tasks.android",
+        "app.tasks.noir",
     ]
 )
 

@@ -46,6 +46,42 @@ async def engine_catalog(
     return build_catalog({FieldNeeds.OAST.value: reason} if reason else None)
 
 
+@router.get("/available-scanners")
+async def available_scanners(
+    _current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    """T-101 — every toggleable scanner, grouped by stage.
+
+    Drives the scan-engine edit UI: operators tick the ones they want
+    on; the toggles land in ScanContext.scanner_toggles verbatim
+    (key = capability_name). Includes:
+
+    - Enum-defined live-host scanners (nuclei, dalfox, krait, …)
+    - Hardcoded Python artifact providers (fork.*, zword.*, rea.*)
+    - Template-JSON artifact providers (operator-authored)
+    - Marketplace DOCKER_IMAGE containers (per-install)
+    - AI-backed marketplace providers (per-install)
+    - Source-audit backends (strix, noir)
+
+    Response shape:
+        {
+          "scanners": [AvailableScanner...],
+          "grouped": { stage: [AvailableScanner...] }
+        }
+    """
+    from app.services.scan_engine_scanners import build_available_scanners
+
+    rows = await build_available_scanners(session)
+    by_stage: dict[str, list[dict]] = {}
+    for r in rows:
+        by_stage.setdefault(r.stage, []).append(r.to_dict())
+    return {
+        "scanners": [r.to_dict() for r in rows],
+        "grouped": by_stage,
+    }
+
+
 @router.post("/preview", response_model=EnginePreviewResult)
 async def preview_engine_stages(
     data: EnginePreviewRequest,

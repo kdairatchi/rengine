@@ -56,5 +56,25 @@ export const scanEnginesApi = {
 
 	async importYaml(projectId: string, yaml: string): Promise<ScanEngine> {
 		return api.post<ScanEngine>(`/engines/import?project_id=${projectId}`, { yaml });
+	},
+
+	async availableScanners(): Promise<AvailableScannersResponse> {
+		return api.get<AvailableScannersResponse>('/engines/available-scanners');
 	}
 };
+
+export interface AvailableScanner {
+	capability_name: string;
+	label: string;
+	stage: string;
+	source: 'hardcoded' | 'template' | 'container' | 'ai' | 'source_audit' | 'enum';
+	default_on: boolean;
+	description: string;
+	supports_kinds: string[];
+	severity_ceiling: string | null;
+}
+
+export interface AvailableScannersResponse {
+	scanners: AvailableScanner[];
+	grouped: Record<string, AvailableScanner[]>;
+}

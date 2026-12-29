@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.github_token",
+  "info": {
+    "name": "GitHub / GitLab personal access token in strings",
+    "severity_ceiling": "CRITICAL",
+    "evidence_grade": "E3",
+    "description": "String matches GitHub/GitLab PAT prefix (ghp_, gho_, ghu_, ghs_, ghr_, glpat-). Live PATs expose private repos, pipelines, and sometimes org secrets.",
+    "bin_family": "BIN-SECRET-005",
+    "chainmap_family": "BINARY.HARDCODED_VCS_TOKEN",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could read private repositories / write to pipelines in {target_org} by using the PAT leaked at {string_offset}, demonstrated by [authenticated API response]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:gh[oprsu]_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,})\\b",
+      "reason": "GitHub/GitLab PAT prefix in binary strings"
+    }
+  ]
+}
