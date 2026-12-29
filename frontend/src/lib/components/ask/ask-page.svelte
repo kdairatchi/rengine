@@ -63,6 +63,7 @@
 	let threadsLoading = $state(false);
 	let scope = $state<TargetScope>({});
 	let intelligent = $state(readStored(STORAGE_KEYS.askIntelligent) === '1');
+	let allowWrites = $state(false);
 
 	let thread = $state<EstateThread | null>(null);
 	let messages = $state<AskMessage[]>([]);
@@ -398,7 +399,7 @@
 			timer = setTimeout(() => own.abort(), LONG_REQUEST_TIMEOUT_MS);
 			await estateApi.ask(
 				id,
-				{ text, about: asked?.id ?? null, intelligent, pinned },
+				{ text, about: asked?.id ?? null, intelligent, pinned, allow_writes: allowWrites },
 				(frame) => {
 					if (mine !== generation) return;
 					if (frame.event === StreamEvent.DONE || frame.event === StreamEvent.ERROR) settled = true;
@@ -739,12 +740,14 @@
 									bind:this={composer}
 									{about}
 									{intelligent}
+									{allowWrites}
 									busy={!!draft}
 									disabled={!status || loadingThread}
 									placeholder={placeholder(about)}
 									leading={filtered ? scopeChip : undefined}
 									onClearAbout={() => (about = null)}
 									onIntelligent={setIntelligent}
+									onAllowWrites={(on) => (allowWrites = on)}
 									onSend={(text) => void send(text)}
 									onStop={stop}
 								/>

@@ -56,18 +56,44 @@ def identity_for(
     )
 
 
-def offered(features: frozenset[str] | None = None) -> list[registry.ToolSpec]:
+def offered(
+    features: frozenset[str] | None = None,
+    *,
+    allow_writes: bool = False,
+) -> list[registry.ToolSpec]:
+    """Tools the chat agent may call.
+
+    `allow_writes` opens the gate to non-READ capability tools so the
+    chat can act on scan results — add_target (WRITE), plan_scan
+    (PLAN), start_scan / focused_rescan (LAUNCH). This is a per-turn
+    opt-in the operator sets on the chat composer (T-104). The
+    per-token `features` set still narrows further (toolbox/rea
+    wrappers stay hidden unless the operator's token carries the
+    feature). Destructive tools (delete_target) are always stripped,
+    even with writes on — reversible writes only; deletes stay in the
+    dedicated UI.
+    """
+    caps: set[str] = {Capability.READ.value}
+    if allow_writes:
+        caps.add(Capability.WRITE.value)
+        caps.add(Capability.PLAN.value)
+        caps.add(Capability.LAUNCH.value)
+    specs = registry.specs_for(frozenset(caps), features)
     return [
         spec
-        for spec in registry.specs_for({Capability.READ.value}, features)
-        if spec.name not in EXCLUDED
+        for spec in specs
+        if spec.name not in EXCLUDED and not spec.destructive
     ]
 
 
-def agent_tools(features: frozenset[str] | None = None) -> list[AgentTool]:
+def agent_tools(
+    features: frozenset[str] | None = None,
+    *,
+    allow_writes: bool = False,
+) -> list[AgentTool]:
     return [
         AgentTool(spec.name, spec.description, spec.schema)
-        for spec in offered(features)
+        for spec in offered(features, allow_writes=allow_writes)
     ]
 
 

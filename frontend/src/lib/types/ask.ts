@@ -375,6 +375,7 @@ export interface EstateQuestion {
 	about: string | null;
 	intelligent: boolean;
 	pinned?: PinnedQuery | null;
+	allow_writes?: boolean;
 }
 
 export type EstateStreamFrame =

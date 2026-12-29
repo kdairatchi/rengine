@@ -481,6 +481,8 @@ class _Turn:
     asked: AskMessage
     pinned: PinnedQuery | None = None
     mode: str | None = None
+    # T-104 — per-turn write opt-in, honored when building agent_tools.
+    allow_writes: bool = False
     steps: list[TraceStep] = field(default_factory=list)
     parts: list[str] = field(default_factory=list)
     said: list[str] = field(default_factory=list)
@@ -538,6 +540,7 @@ async def _open(
         asked=asked,
         pinned=question.pinned,
         mode=mode,
+        allow_writes=question.allow_writes,
     )
 
 
@@ -713,7 +716,11 @@ async def _run(session: AsyncSession, user: User, turn: _Turn) -> AsyncIterator[
         turn.cfg,
         system=prompt.system(),
         messages=[*turn.earlier, {"role": MessageRole.USER.value, "content": message}],
-        tools=agent_tools(one_scan=one_scan, features=tctx.token.features),
+        tools=agent_tools(
+            one_scan=one_scan,
+            features=tctx.token.features,
+            allow_writes=turn.allow_writes,
+        ),
         call_tool=call_tool,
         task=AITask.ASK_DEEP.value if turn.intelligent else AITask.ASK.value,
         max_rounds=INTELLIGENT_TOOL_ROUNDS if turn.intelligent else ESTATE_TOOL_ROUNDS,
@@ -775,10 +782,13 @@ def _withheld(name: str, *, one_scan: bool) -> str | None:
 
 
 def agent_tools(
-    *, one_scan: bool = False, features: frozenset[str] | None = None
+    *,
+    one_scan: bool = False,
+    features: frozenset[str] | None = None,
+    allow_writes: bool = False,
 ) -> list:
     held = show.REPLACED | (ACROSS_RUNS if one_scan else frozenset())
-    offered = tools.agent_tools(features)
+    offered = tools.agent_tools(features, allow_writes=allow_writes)
     return [*show.AGENT_TOOLS, *(t for t in offered if t.name not in held)]
 
 

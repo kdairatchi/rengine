@@ -315,6 +315,12 @@ class EstateQuestion(BaseModel):
     about: str | None = PField(default=None, max_length=MAX_ASSET_KEY)
     intelligent: bool = False
     pinned: PinnedQuery | None = None
+    # T-104 — per-turn opt-in to let the agent run write-capable tools
+    # (add_target, plan_scan, queue_scan, etc.). Default off preserves
+    # the historical read-only chat trust boundary. The operator sets
+    # this true on the chat composer when they want AI to actually
+    # create targets / queue scans from scan data.
+    allow_writes: bool = False
 
     @field_validator("text")
     @classmethod

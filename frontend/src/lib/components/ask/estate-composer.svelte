@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import Brain from '@lucide/svelte/icons/brain';
+	import Pencil from '@lucide/svelte/icons/pencil';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Square from '@lucide/svelte/icons/square';
 	import X from '@lucide/svelte/icons/x';
@@ -22,6 +23,7 @@
 	interface Props {
 		about?: About | null;
 		intelligent: boolean;
+		allowWrites?: boolean;
 		disabled?: boolean;
 		busy?: boolean;
 		hero?: boolean;
@@ -30,6 +32,7 @@
 		sendable?: boolean;
 		onClearAbout?: () => void;
 		onIntelligent: (on: boolean) => void;
+		onAllowWrites?: (on: boolean) => void;
 		onSend: (text: string) => void;
 		onStop?: () => void;
 	}
@@ -37,6 +40,7 @@
 	let {
 		about = null,
 		intelligent,
+		allowWrites = false,
 		disabled = false,
 		busy = false,
 		hero = false,
@@ -45,6 +49,7 @@
 		sendable = true,
 		onClearAbout,
 		onIntelligent,
+		onAllowWrites,
 		onSend,
 		onStop
 	}: Props = $props();
@@ -146,6 +151,25 @@
 				</Toggle>
 			{/snippet}
 		</Hint>
+		{#if onAllowWrites}
+			<Hint
+				text="Lets the agent add targets and queue scans from chat. Off by default; resets on reload — session-only."
+			>
+				{#snippet child(props)}
+					<Toggle
+						{...props}
+						size="sm"
+						pressed={allowWrites}
+						onPressedChange={onAllowWrites}
+						{disabled}
+						class="gap-1.5 border border-transparent px-2 text-muted-foreground aria-pressed:bg-warning/10 data-[state=on]:border-warning/30 data-[state=on]:bg-warning/10 data-[state=on]:text-warning"
+					>
+						<Pencil class="size-3.5" />
+						Write
+					</Toggle>
+				{/snippet}
+			</Hint>
+		{/if}
 		<span class="ml-auto"></span>
 		{#if busy}
 			<Hint text="Discards the answer">
