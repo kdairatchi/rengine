@@ -39,7 +39,7 @@ class Input(ToolInput):
 
 class ListAndroidRuns(Tool):
     name = "list_android_runs"
-    command = "android_runs"
+    command = "androidruns"
     title = "List Android dynamic-analysis runs"
     group = ToolGroup.ORIENT.value
     description = (

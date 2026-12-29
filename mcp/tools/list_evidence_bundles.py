@@ -40,7 +40,7 @@ class Input(ToolInput):
 
 class ListEvidenceBundles(Tool):
     name = "list_evidence_bundles"
-    command = "evidence_bundles"
+    command = "evidencebundles"
     title = "List evidence bundles"
     group = ToolGroup.ORIENT.value
     description = (
