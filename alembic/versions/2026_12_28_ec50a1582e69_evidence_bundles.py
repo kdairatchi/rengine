@@ -1,6 +1,6 @@
 """evidence_bundles table (ticket 6).
 
-Revision ID: d2e3f4a5b6c7
+Revision ID: ec50a1582e69
 Revises: d1e2f3c4d5e6
 Create Date: 2026-12-28
 
@@ -19,7 +19,13 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
-revision = "d2e3f4a5b6c7"
+revision = "ec50a1582e69"
+# Phase 2.3 fix(alembic): old revision_id was d2e3f4a5b6c7 (collided
+# with binaries_sources_rerun from 2026-12-27). binaries_sources_rerun
+# is a day older and is cited by binaries_column_fixes (same
+# subsystem), so it kept the original id; this file (Dec 28) was
+# reassigned the SHA-derived id. down_revision pointer unchanged:
+# evidence_bundles still chains after d1e2f3c4d5e6.
 down_revision = "d1e2f3c4d5e6"
 branch_labels = None
 depends_on = None

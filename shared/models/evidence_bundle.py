@@ -56,8 +56,8 @@ class EvidenceBundle(SQLModel, table=True):
     target_id: uuid.UUID = SQLField(
         foreign_key="targets.id", index=True, ondelete="CASCADE"
     )
-    uploader_id: uuid.UUID = SQLField(
-        foreign_key="users.id", ondelete="SET NULL"
+    uploader_id: uuid.UUID | None = SQLField(
+        default=None, foreign_key="users.id", ondelete="SET NULL"
     )
     # Researcher-supplied: an opaque label like "accountA" / "staff-user".
     # We DO NOT verify this matches the HAR cookies or any real principal.

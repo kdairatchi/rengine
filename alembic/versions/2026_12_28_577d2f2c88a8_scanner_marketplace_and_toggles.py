@@ -10,7 +10,7 @@ control plane and belong on the same commit boundary:
   3. New table artifact_provider_runs — one row per provider
      invocation — backing data for the space-logs view.
 
-Revision ID: c7d8e9f0a1b2
+Revision ID: 577d2f2c88a8
 Revises: a6b7c8d9e0f1
 Create Date: 2026-12-28
 """
@@ -22,7 +22,14 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
-revision = "c7d8e9f0a1b2"
+revision = "577d2f2c88a8"
+# Phase 2.3 fix(alembic): old revision_id was c7d8e9f0a1b2 (collided
+# with drop_per_row_cascades from 2026-11-08). drop_per_row_cascades
+# is older by ~7 weeks and chains to the stable DAG, so it kept the
+# original id; this file (Dec 28, marketplace-infra follow-up) was
+# reassigned the SHA-derived id. down_revision pointer unchanged:
+# scanner_marketplace_and_toggles correctly chains after
+# marketplace_packs (which retained a6b7c8d9e0f1).
 down_revision = "a6b7c8d9e0f1"
 branch_labels = None
 depends_on = None
