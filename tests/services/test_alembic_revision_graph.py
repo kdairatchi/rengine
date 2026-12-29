@@ -75,6 +75,9 @@ def _detect_expected_heads() -> frozenset[str]:
     this is the ONE place to update.
     """
     versions_dir = _FORK_ROOT / "alembic" / "versions"
+    provider_findings_file = (
+        versions_dir / "2026_12_29_c1673f5d0f83_provider_findings_table.py"
+    )
     view_port_file = (
         versions_dir / "2026_12_29_2eebd071892a_strix_run_view_port.py"
     )
@@ -87,12 +90,15 @@ def _detect_expected_heads() -> frozenset[str]:
         versions_dir / "2026_12_29_f1a2b3c4d5e6_ai_ledger_guardrails.py"
     )
 
-    # Determine the furthest Phase-2 head file that's present.
+    # Determine the furthest head file that's present.
+    has_provider_findings = provider_findings_file.exists()
     has_view_port = view_port_file.exists()
     has_ledger = ledger_file.exists()
     has_merge = merge_file.exists()
 
-    if has_view_port and has_ledger and has_merge:
+    if has_provider_findings and has_view_port and has_ledger and has_merge:
+        return frozenset({"c1673f5d0f83"})
+    if has_view_port and has_ledger and has_merge and not has_provider_findings:
         return frozenset({"2eebd071892a"})
     if has_merge and has_ledger and not has_view_port:
         return frozenset({"f1a2b3c4d5e6"})
@@ -103,10 +109,10 @@ def _detect_expected_heads() -> frozenset[str]:
 
     raise UnknownBranchState(
         "alembic revision graph: branch state does not match any "
-        "known pattern (merge={}, ledger={}, view_port={}). If a "
-        "new migration landed, add its expected head to "
-        "_detect_expected_heads() in this file.".format(
-            has_merge, has_ledger, has_view_port
+        "known pattern (merge={}, ledger={}, view_port={}, "
+        "provider_findings={}). If a new migration landed, add its "
+        "expected head to _detect_expected_heads() in this file.".format(
+            has_merge, has_ledger, has_view_port, has_provider_findings
         )
     )
 

@@ -46,6 +46,7 @@ from shared.models.organization import Organization, OrganizationSummary
 from shared.models.port import Port
 from shared.models.project import Project
 from shared.models.project_member import ProjectMember
+from shared.models.provider_finding import ProviderFinding
 from shared.models.proxy import Proxy
 from shared.models.release import Release
 from shared.models.report import Report, ReportFont, ReportTemplate, ReportTheme
@@ -171,6 +172,7 @@ __all__ = [
     "ProgramWatch",
     "Project",
     "ProjectMember",
+    "ProviderFinding",
     "Proxy",
     "RIPEStatASNNeighbour",
     "RIPEStatASOverview",
