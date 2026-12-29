@@ -2,6 +2,24 @@
 
 Covers Decision A/B structural plumbing, no live Strix container.
 The runner, scope guard, and frontend land in later phases.
+
+CI REQUIREMENT (operator gate — do NOT let the HAS_SQLMODEL skip
+pattern carry these into Phase 3's CI without deps installed):
+
+The following tests MUST run as REQUIRED in CI with sqlmodel + httpx
+installed so migrations + manifest can't quietly drift:
+
+  - AlembicSingleHead.test_single_head_after_phase_1      (no deps)
+  - MarketplaceProviderTypeEnum.test_enum_members         (sqlmodel)
+  - MarketplaceProviderTypeEnum.test_marketplace_pack_has_provider_type_default
+  - StrixRunPhase1Columns.test_new_columns_present_with_defaults (sqlmodel)
+  - StrixManifestShape.test_manifest_shape                (no deps)
+  - StrixManifestShape.test_manifest_documents_v1_8_gaps  (no deps)
+  - AiLedgerGuardrails.*                                  (sqlmodel)
+
+Skipping these in CI = shipping migrations nobody has executed.
+Phase 7-04 (CI pipeline) wires `pip install sqlmodel httpx validators`
+into the test job and asserts 0 skipped for the names above.
 """
 
 from __future__ import annotations
@@ -282,6 +300,15 @@ class StrixManifestShape(unittest.TestCase):
         # Phase 0.5 pending marker — scope + exploit safety claims
         # are only fully backed once the three Strix PRs merge.
         self.assertTrue(md["ui"]["safety_pending_phase_0_5"])
+        # Safety block is a STRUCTURED object, not a flat list — so
+        # the UI can render per-claim status pills instead of a vague
+        # bullet list that reads as "all guaranteed today".
+        self.assertIsInstance(md["ui"]["safety"], dict)
+        self.assertEqual(
+            md["ui"]["safety"]["scope_enforcement"], "pending_0_5"
+        )
+        self.assertEqual(md["ui"]["safety"]["exploits"], "pending_0_5")
+        self.assertEqual(md["ui"]["safety"]["audit_log"], "hard")
 
     def test_manifest_documents_v1_8_gaps(self):
         import json
@@ -303,6 +330,101 @@ class StrixManifestShape(unittest.TestCase):
         self.assertIn("fail_on_is_exit_code_only", notes)
         self.assertIn("strix_runs_dir_is_the_sink", notes)
         self.assertIn("self_update_commands_are_denylisted", notes)
+
+
+class AlembicSingleHead(unittest.TestCase):
+    """`alembic heads` must print exactly one line after Phase 1.
+
+    We parse the migration files directly instead of invoking alembic
+    so this test passes in environments without the alembic+sqlmodel
+    dependency chain (same env-skip pattern as the SQLModel tests).
+    """
+
+    def test_single_head_after_phase_1(self):
+        import re
+
+        versions_dir = ROOT / "alembic" / "versions"
+        revs = {}
+        for f in sorted(versions_dir.iterdir()):
+            if not f.name.endswith(".py"):
+                continue
+            txt = f.read_text()
+            rev_m = re.search(
+                r'^revision\s*(?::\s*str)?\s*=\s*["\']([a-f0-9]+)["\']',
+                txt,
+                re.M,
+            )
+            if not rev_m:
+                continue
+            down_block = re.search(
+                r"^down_revision[^=]*=\s*(.+?)"
+                r"(?=\nbranch_labels|\ndepends_on|\nrevision\s*(?::\s*str)?\s*=)",
+                txt,
+                re.M | re.S,
+            )
+            downs = []
+            if down_block:
+                downs = re.findall(
+                    r'["\']([a-f0-9]+)["\']', down_block.group(1)
+                )
+            revs[rev_m.group(1)] = (downs, f.name)
+
+        all_downs: set[str] = set()
+        for downs, _ in revs.values():
+            all_downs.update(downs)
+        heads = sorted(r for r in revs if r not in all_downs)
+
+        # Phase 1 merge revision e0f1a2b3c4d5 merges all 4 pre-Phase-1
+        # heads; f1a2b3c4d5e6 ledger guardrails stacks on top.
+        self.assertEqual(
+            len(heads),
+            1,
+            f"Expected exactly one head after Phase 1, got {heads}",
+        )
+        self.assertEqual(heads[0], "f1a2b3c4d5e6")
+
+
+@unittest.skipUnless(HAS_SQLMODEL, "sqlmodel not installed")
+class AiLedgerGuardrails(unittest.TestCase):
+    """Decision D ledger guardrails — the four columns the cost
+    dashboard depends on. Added by f1a2b3c4d5e6 migration."""
+
+    def test_ai_connection_has_is_local(self):
+        from shared.models.ai import AiConnection
+
+        fields = AiConnection.model_fields
+        self.assertIn("is_local", fields)
+        self.assertEqual(fields["is_local"].default, False)
+
+    def test_ai_connection_has_price_provenance(self):
+        from shared.models.ai import AiConnection
+
+        fields = AiConnection.model_fields
+        self.assertIn("price_source", fields)
+        self.assertIn("price_effective_at", fields)
+        # Nullable — pre-Phase-1 rows read as NULL == "unknown source".
+        self.assertIsNone(fields["price_source"].default)
+        self.assertIsNone(fields["price_effective_at"].default)
+
+    def test_ai_price_has_effective_at_and_source(self):
+        from shared.models.ai import AiPrice
+
+        fields = AiPrice.model_fields
+        self.assertIn("effective_at", fields)
+        self.assertIn("source", fields)
+
+    def test_ai_call_price_fields_nullable(self):
+        """Guardrail 1: nullable prices — NULL != 0 so sums can tell
+        'unknown' apart from 'zero'. Confirmed by schema inspection
+        in the audit, asserted here so a future refactor can't
+        silently flip to NOT NULL."""
+        from shared.models.ai import AiCall
+
+        fields = AiCall.model_fields
+        # None default + Optional type = nullable column.
+        self.assertIsNone(fields["cost_usd"].default)
+        self.assertIsNone(fields["input_per_mtok"].default)
+        self.assertIsNone(fields["output_per_mtok"].default)
 
 
 @unittest.skipUnless(

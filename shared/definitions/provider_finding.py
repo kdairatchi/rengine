@@ -7,9 +7,20 @@ correlation can join across providers (Strix / future Vulnhuntr DAST
 extension / Nuclei / etc.) on the same endpoint without special-casing
 each provider.
 
-This file deliberately holds only the SHAPE. The SQLModel + table +
-service land with Phase 2/3 — not every finding is persisted (there
-are in-flight normalization stages where it's a transient dataclass).
+Ownership of the persistence layer (DO NOT GROW THIS IN LATER PHASES):
+
+- Phase 1 (this file): dataclass only, defines the SHAPE. No table.
+- Phase 3 (shared/models/provider_finding.py): the SQLModel + table
+  `provider_findings` + write-service. Phase 3's ticket list owns it;
+  do not quietly move it to Phase 2.
+- Phase 5-02 (shared/models/provider_finding_correlation.py): the
+  separate `provider_finding_correlation` table joining two findings
+  by their fingerprints. Phase 5's ticket list owns it.
+
+This file deliberately holds only the SHAPE so Phase 2 config/scope
+work can import from it without pulling in sqlmodel + the DB session
+factory. Dataclass-only means it stays importable in the tests
+that run without sqlmodel installed (Phase 1 test env).
 """
 
 from __future__ import annotations

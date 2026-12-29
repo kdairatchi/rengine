@@ -45,11 +45,12 @@
         "docker",
         "llm_connection"
       ],
-      "safety": [
-        "scope_enforced",
-        "poc_opt_in",
-        "audit_log"
-      ],
+      "safety": {
+        "scope_enforcement": "pending_0_5",
+        "exploits": "pending_0_5",
+        "audit_log": "hard",
+        "notes": "scope_enforcement + exploits only become `hard` once kdairatchi/strix PR #1 (--scope-allowlist) and PR #2 (--no-exploit-poc) merge. Until then: scope is best-effort via instruction + DOCKER-USER firewall (Phase 6-07); exploits are instruction-only (no CLI toggle in v1.8). Audit log is hard today — Phase 3 writes a hash-chained JSONL per run."
+      },
       "safety_pending_phase_0_5": true,
       "card_cta_label": "Open runs"
     },

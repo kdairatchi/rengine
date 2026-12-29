@@ -91,6 +91,21 @@ class AiConnection(SQLModel, table=True):
     last_test_at: datetime | None = Field(default=None)
     last_test_ok: bool | None = Field(default=None)
     last_test_message: str | None = Field(default=None, max_length=MAX_TEST_MESSAGE)
+    # Phase 1 Strix integration — Decision D guardrails.
+    # `is_local=True` means this connection is a local model
+    # (AtomicChat/Ollama/LM Studio): cost=0 on an AiCall is INTENTIONAL
+    # (the operator pays electricity, not tokens), not "unknown". For a
+    # paid connection, cost_usd=0.0 would mean "unknown" — but we store
+    # NULL for that, not 0, because a NULL propagates through sums as
+    # "ignore this row" and a 0 would silently flatten the dashboard.
+    is_local: bool = Field(default=False)
+    # Where the per-mtok prices on this row came from. Possible values:
+    #   "catalog"  — fetched from the public price list (AiPrice table)
+    #   "manual"   — operator typed an override in the UI
+    #   "local"    — this is a local model, prices are 0 by design
+    # NULL means legacy (pre-Phase-1) — treat as "catalog" for display.
+    price_source: str | None = Field(default=None, max_length=16)
+    price_effective_at: datetime | None = Field(default=None)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -105,6 +120,14 @@ class AiPrice(SQLModel, table=True):
     output_per_mtok: float
     cache_read_per_mtok: float | None = Field(default=None)
     cache_write_per_mtok: float | None = Field(default=None)
+    # Phase 1 Strix integration — Decision D guardrails.
+    # When this catalog row was last refreshed. Older than N days
+    # triggers the "stale prices" UI pill so the operator knows the
+    # cost dashboard numbers are approximations.
+    effective_at: datetime | None = Field(default=None)
+    # Where this catalog row came from (upstream price list name, e.g.
+    # "openrouter", "litellm", "manual"). NULL = legacy pre-Phase-1.
+    source: str | None = Field(default=None, max_length=16)
 
 
 class AiConnectionRead(BaseModel):

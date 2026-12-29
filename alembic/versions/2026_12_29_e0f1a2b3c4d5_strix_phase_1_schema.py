@@ -1,13 +1,37 @@
 """Strix Phase 1 schema — provider_type on packs, 9 Decision-A cols on strix_runs.
 
-Merge revision across the two Dec 28 heads (f2a3b4c5d6e7 marketplace
-AI_PROVIDER + f5b6c7d8e9f0 strix_run.binary_id). No AiConnection seed
-written here — a schema migration doesn't write business data. The
-default AtomicChat connection is seeded by a separate idempotent
-service call (see Phase 1 tests) once per fresh install.
+Merge revision across the FOUR pre-Phase-1 heads so `alembic heads`
+prints exactly one line after this applies:
 
-Revision ID: a1b2c3d4e5f6
-Revises: f2a3b4c5d6e7, f5b6c7d8e9f0
+  b6c7d8e9f0a1  scope_indexes_and_storage       (Nov 8)
+  c1d2e3f4a5b6  mobile_apps                     (Dec 24)
+  f2a3b4c5d6e7  ai_provider_kind_credential_ref (Dec 28)
+  f5b6c7d8e9f0  strix_run_binary_id             (Dec 28)
+
+Only two of them (f2a3b4c5d6e7 marketplace AI + f5b6c7d8e9f0 strix_run)
+carry changes this feature depends on, but the others would otherwise
+stay dangling and `alembic heads` would still print several lines —
+an operator's `alembic upgrade head` is then ambiguous. Merging
+all four is the one-line fix.
+
+PRE-EXISTING COLLISIONS NOT TOUCHED HERE (separate ticket; moving
+them belongs in a `fix(alembic): resolve duplicate revision ids` PR):
+
+  a6b7c8d9e0f1  marketplace_packs  vs  scan_context_per_tool_command_overrides
+  c7d8e9f0a1b2  drop_per_row_cascades  vs  scanner_marketplace_and_toggles
+  d2e3f4a5b6c7  binaries_sources_rerun  vs  evidence_bundles
+
+Original revision id (a1b2c3d4e5f6) was also a collision with
+2026_11_20_a1b2c3d4e5f6_notification_uid.py — renamed to e0f1a2b3c4d5
+before commit landed.
+
+No AiConnection seed written here — a schema migration doesn't write
+business data. The default AtomicChat connection is seeded by a
+separate idempotent service call (see Phase 1 tests) once per fresh
+install.
+
+Revision ID: e0f1a2b3c4d5
+Revises: b6c7d8e9f0a1, c1d2e3f4a5b6, f2a3b4c5d6e7, f5b6c7d8e9f0
 Create Date: 2026-12-29
 """
 
@@ -18,11 +42,17 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 
-revision = "a1b2c3d4e5f6"
-# Merge both pre-Phase-1 heads so Phase 1 is a single forward move
-# for anyone upgrading from either lineage. If more heads appear
-# before this ships, extend the tuple.
-down_revision = ("f2a3b4c5d6e7", "f5b6c7d8e9f0")
+revision = "e0f1a2b3c4d5"
+# Merge ALL four pre-Phase-1 heads so `alembic heads` prints exactly
+# one line after this applies. Only f2a3b4c5d6e7 + f5b6c7d8e9f0
+# carry schema this feature depends on; the other two are included
+# so the upgrade graph has a single terminal node.
+down_revision = (
+    "f2a3b4c5d6e7",   # ai_provider_kind_credential_ref
+    "f5b6c7d8e9f0",   # strix_run_binary_id
+    "b6c7d8e9f0a1",   # scope_indexes_and_storage
+    "c1d2e3f4a5b6",   # mobile_apps
+)
 branch_labels = None
 depends_on = None
 
