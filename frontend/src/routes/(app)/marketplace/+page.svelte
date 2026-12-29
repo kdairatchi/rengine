@@ -379,6 +379,16 @@
 									<div class="flex items-center gap-2 min-w-0">
 										<Package class="h-4 w-4 flex-shrink-0 text-muted-foreground" />
 										<h3 class="truncate font-mono text-sm font-medium">{pack.name}</h3>
+										{#if pack.state === 'installed' && pack.health_status && pack.health_status !== 'unknown'}
+											{@const h = pack.health_status}
+											<span
+												class="inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full {h === 'healthy' ? 'bg-emerald-400' : h === 'degraded' ? 'bg-warning' : 'bg-destructive'}"
+												title={pack.health_message
+													? `${h}: ${pack.health_message}${pack.last_health_check_at ? ` (checked ${new Date(pack.last_health_check_at).toLocaleString()})` : ''}`
+													: h}
+												aria-label="Health {h}"
+											></span>
+										{/if}
 									</div>
 									<span
 										class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-mono uppercase tracking-wider {stateClass(

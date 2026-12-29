@@ -42,6 +42,24 @@ class MarketplacePackKind(StrEnum):
     # The distinguishing property is credential_ref: the pack needs one of
     # the operator's AiConnection rows to resolve an API key at run time.
     AI_PROVIDER = "ai_provider"
+    # T-105 — hunting carepackage: a meta-pack that bundles everything
+    # needed for a specific hunting workflow into one install. Common
+    # shape: a redroid emulator image + Frida gadgets + Frida scripts +
+    # an android_profile manifest the mobile + APK runtime stages pick
+    # up. Lifecycle is the existing recipe path (bash -c
+    # <install_recipe>); the recipe typically pulls a docker image,
+    # drops files under $MEDIA_ROOT/carepackages/<slug>/, and writes a
+    # manifest.json the android + mobile_apps stages can discover.
+    #
+    # metadata_json shape:
+    #   {
+    #     "redroid_image": "redroid/redroid:13.0.0_64only-latest",
+    #     "frida_gadget_url": "https://.../frida-gadget-...-android-arm64.so.xz",
+    #     "frida_scripts": ["pin-bypass.js", "root-detection-bypass.js"],
+    #     "android_profile": "default",
+    #     "manifest_path": "manifest.json"
+    #   }
+    CAREPACKAGE = "carepackage"
 
 
 class MarketplaceProviderType(StrEnum):

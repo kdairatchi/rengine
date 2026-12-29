@@ -40,6 +40,14 @@ class PackOut(BaseModel):
     last_refreshed_at: str | None
     last_error: str | None
     credential_ref: uuid.UUID | None = None
+    # L2 (this session) — health probe output is already computed in
+    # app/services/marketplace.py from each pack's `doctor_*` service
+    # (carepackage/docker/ai_provider). The TS Pack interface already
+    # expects these; we were just not emitting them. Exposing them so
+    # the marketplace page can render a health dot per card.
+    health_status: str | None = None
+    health_message: str | None = None
+    last_health_check_at: str | None = None
 
 
 class PackDetailOut(PackOut):
@@ -73,6 +81,13 @@ def _pack_out(row) -> PackOut:
         ),
         last_error=row.last_error,
         credential_ref=getattr(row, "credential_ref", None),
+        health_status=getattr(row, "health_status", None),
+        health_message=getattr(row, "health_message", None),
+        last_health_check_at=(
+            row.last_health_check_at.isoformat()
+            if getattr(row, "last_health_check_at", None)
+            else None
+        ),
     )
 
 
