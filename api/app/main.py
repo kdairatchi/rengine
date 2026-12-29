@@ -81,11 +81,15 @@ async def lifespan(_app: FastAPI):
             from app.services.marketplace import MarketplaceService
             from shared.definitions.vulnerabilities import SCANNER_LABELS
             from shared.models.marketplace import MarketplacePackHealth
+            from stages.dast_scan.scanners import scanners as _dast_scanners
             from stages.vulnerability_scan.scanners import scanners as _scanners
 
+            # Union both registries. DAST scanners share the VulnScanner base,
+            # so they surface the same way; vuln_scan wins on slug collision.
+            registry: dict[str, type] = {**_dast_scanners(), **_scanners()}
             scanner_seed: list[tuple[str, str, str, str | None]] = []
             availability: dict[str, tuple[bool, str | None]] = {}
-            for slug, cls in _scanners().items():
+            for slug, cls in registry.items():
                 label = SCANNER_LABELS.get(slug, cls.label)
                 desc = (getattr(cls, "__doc__", "") or "").strip().splitlines()
                 desc_str = desc[0] if desc else "Vulnerability scanner."
