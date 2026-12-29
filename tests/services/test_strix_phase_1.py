@@ -333,7 +333,14 @@ class StrixManifestShape(unittest.TestCase):
 
 
 class AlembicSingleHead(unittest.TestCase):
-    """`alembic heads` must print exactly one line after Phase 1.
+    """`alembic heads` must print exactly one line after Phase 1
+    and remain exactly one line as later phases add migrations.
+
+    Collision-safe head tracing: when two files share a revision id
+    (pre-existing on main — see Phase 1 migration docstring), treat
+    them as one node and UNION their down_revisions. Mirrors what
+    alembic does, and lets this test survive the main-branch
+    collision backlog until the fix(alembic) ticket cleans them up.
 
     We parse the migration files directly instead of invoking alembic
     so this test passes in environments without the alembic+sqlmodel
@@ -344,7 +351,8 @@ class AlembicSingleHead(unittest.TestCase):
         import re
 
         versions_dir = ROOT / "alembic" / "versions"
-        revs = {}
+        # dict[rev_id] = list of down lists, one per file sharing the id
+        revs: dict[str, list[list[str]]] = {}
         for f in sorted(versions_dir.iterdir()):
             if not f.name.endswith(".py"):
                 continue
@@ -362,26 +370,29 @@ class AlembicSingleHead(unittest.TestCase):
                 txt,
                 re.M | re.S,
             )
-            downs = []
-            if down_block:
-                downs = re.findall(
-                    r'["\']([a-f0-9]+)["\']', down_block.group(1)
-                )
-            revs[rev_m.group(1)] = (downs, f.name)
+            downs = (
+                re.findall(r'["\']([a-f0-9]+)["\']', down_block.group(1))
+                if down_block
+                else []
+            )
+            revs.setdefault(rev_m.group(1), []).append(downs)
 
         all_downs: set[str] = set()
-        for downs, _ in revs.values():
-            all_downs.update(downs)
+        for downs_list in revs.values():
+            for downs in downs_list:
+                all_downs.update(downs)
         heads = sorted(r for r in revs if r not in all_downs)
 
         # Phase 1 merge revision e0f1a2b3c4d5 merges all 4 pre-Phase-1
-        # heads; f1a2b3c4d5e6 ledger guardrails stacks on top.
+        # heads; f1a2b3c4d5e6 ledger guardrails stacks on top. Later
+        # phases extend the chain — this test asserts the terminal
+        # count is 1, NOT a specific id, so Phase 2's view_port
+        # migration doesn't regress it.
         self.assertEqual(
             len(heads),
             1,
-            f"Expected exactly one head after Phase 1, got {heads}",
+            f"Expected exactly one head, got {heads}",
         )
-        self.assertEqual(heads[0], "f1a2b3c4d5e6")
 
 
 @unittest.skipUnless(HAS_SQLMODEL, "sqlmodel not installed")

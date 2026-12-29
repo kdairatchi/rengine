@@ -106,3 +106,9 @@ class StrixRun(SQLModel, table=True):
     # to ProviderFinding for this run. Kept in sync by the runner so
     # the dashboard doesn't COUNT(*) every render.
     findings_count: int = SQLField(default=0)
+    # Phase 4 reuse of Strix's own `strix view` web UI — port the
+    # viewer sidecar binds inside its container, allocated from a
+    # pool per run and proxied by rengine's FastAPI with auth. NULL
+    # until Phase 4-08 spawns the sidecar. Landed in Phase 2's
+    # migration so Phase 3's schema work stays focused on findings.
+    view_port: int | None = SQLField(default=None)
