@@ -27,11 +27,18 @@ from tools.runner.models import (
 logger = get_logger(__name__)
 
 _TOOL_BIN = "/usr/local/bin"
+_VENV_BIN = "/app/.venv/bin"
 
 
 def tool_path() -> str:
-    """PATH the worker's tool binaries are looked up on."""
-    return f"{_TOOL_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
+    """PATH the worker's tool binaries are looked up on.
+
+    Includes /app/.venv/bin so Python-packaged tools installed into the
+    container's venv (krait, ...) are visible to VulnScanner.availability()
+    alongside the system-wide /usr/local/bin binaries (keyhound, jwt-hack,
+    the Go binaries).
+    """
+    return f"{_TOOL_BIN}{os.pathsep}{_VENV_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
 
 
 _STOP_POLL_SECONDS = 2.0
