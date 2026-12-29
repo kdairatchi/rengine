@@ -180,5 +180,39 @@ export const vulnTemplatesApi = {
 
 	async remove(id: string): Promise<void> {
 		return api.delete<void>(`/vuln-templates/${encodeURIComponent(id)}`);
+	},
+
+	// T-106: evidence bundles attached to a specific finding
+	async evidence(vulnId: string): Promise<VulnEvidence[]> {
+		return api.get<VulnEvidence[]>(
+			`/vulnerabilities/${encodeURIComponent(vulnId)}/evidence`
+		);
+	},
+
+	async attachEvidence(vulnId: string, bundleId: string): Promise<VulnEvidence> {
+		return api.post<VulnEvidence>(
+			`/vulnerabilities/${encodeURIComponent(vulnId)}/evidence/${encodeURIComponent(bundleId)}`,
+			{}
+		);
+	},
+
+	async detachEvidence(vulnId: string, bundleId: string): Promise<void> {
+		return api.delete<void>(
+			`/vulnerabilities/${encodeURIComponent(vulnId)}/evidence/${encodeURIComponent(bundleId)}`
+		);
 	}
 };
+
+export interface VulnEvidence {
+	id: string;
+	target_id: string;
+	uploader_id: string | null;
+	account_label: string;
+	run_id: string | null;
+	note: string | null;
+	har_sha256: string;
+	har_bytes: number;
+	screenshot_count: number;
+	screenshot_total_bytes: number;
+	created_at: string;
+}

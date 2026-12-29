@@ -49,6 +49,7 @@
 	import { subdomainsApi } from '$lib/api/subdomains';
 	import WebAssetDetailSheet from '$lib/components/scans/results/web-asset-detail-sheet.svelte';
 	import VulnerabilityDetailSheet from '$lib/components/scans/results/vulnerability-detail-sheet.svelte';
+	import FileIssuesDialog from '$lib/components/issue-trackers/file-issues-dialog.svelte';
 	import type { VulnerabilityRead } from '$lib/utilities/vulns';
 	import { compileQuery, emptyQuery, exactToken } from '$lib/utilities/scan-insights';
 	import { SURFACE, SurfaceDimension } from '$lib/config/surface';
@@ -162,6 +163,19 @@
 	let sheetSub = $state<SubdomainRead | null>(null);
 	let sheetVuln = $state<VulnerabilityRead | null>(null);
 	let sheetScan = $state('');
+	// T-107 — "File issue" wiring: the sheet already has onFileIssue + the
+	// detail-sheet already renders ticket chips. The gap was that whats-new
+	// never passed onFileIssue, so the action didn't render. These states
+	// hold the one-shot filing selection; identical shape to
+	// vulnerabilities-table.svelte::fileFor.
+	let fileFor = $state<{ fingerprints: string[]; templateIds: string[] } | null>(null);
+	let fileOpen = $state(false);
+
+	function fileOne(v: VulnerabilityRead) {
+		if (!sheetScan) return;
+		fileFor = { fingerprints: [v.fingerprint], templateIds: [] };
+		fileOpen = true;
+	}
 	let sheetOpen = $state(false);
 	let opening = $state<string | null>(null);
 	let catchingUp = $state(false);
@@ -1299,6 +1313,20 @@
 		onOpenChange={closeSheet}
 		onFilter={(dsl) => scanTab(SurfaceDimension.VULNERABILITIES, dsl)}
 		onHost={(dsl) => scanTab(SurfaceDimension.WEB_ASSETS, dsl)}
+		onFileIssue={fileOne}
+	/>
+{/if}
+
+{#if fileFor && projectId && sheetScan}
+	<FileIssuesDialog
+		bind:open={fileOpen}
+		{projectId}
+		scanId={sheetScan}
+		fingerprints={fileFor.fingerprints}
+		templateIds={fileFor.templateIds}
+		onFiled={() => {
+			fileFor = null;
+		}}
 	/>
 {/if}
 

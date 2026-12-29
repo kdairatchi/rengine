@@ -50,6 +50,7 @@ class EvidenceBundle(SQLModel, table=True):
         Index("ix_evidence_bundles_target", "target_id"),
         Index("ix_evidence_bundles_uploader", "uploader_id"),
         Index("ix_evidence_bundles_har_sha256", "har_sha256"),
+        Index("ix_evidence_bundles_vulnerability_id", "vulnerability_id"),
     )
 
     id: uuid.UUID = SQLField(default_factory=uuid.uuid4, primary_key=True)
@@ -58,6 +59,15 @@ class EvidenceBundle(SQLModel, table=True):
     )
     uploader_id: uuid.UUID | None = SQLField(
         default=None, foreign_key="users.id", ondelete="SET NULL"
+    )
+    # T-106 — optional per-finding attachment. A bundle keeps living on
+    # target + run even if the vuln it was attached to is deleted
+    # (SET NULL), because researcher-uploaded evidence is tied to the
+    # test session, not to any single vuln the scanner emitted.
+    vulnerability_id: uuid.UUID | None = SQLField(
+        default=None,
+        foreign_key="vulnerabilities.id",
+        ondelete="SET NULL",
     )
     # Researcher-supplied: an opaque label like "accountA" / "staff-user".
     # We DO NOT verify this matches the HAR cookies or any real principal.

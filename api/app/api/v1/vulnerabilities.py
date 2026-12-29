@@ -284,3 +284,147 @@ async def triage_vulnerability(
             status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found."
         )
     return result
+
+
+# ---------- T-106: evidence bundles attached to a specific finding ----------
+
+
+from pydantic import BaseModel, ConfigDict  # noqa: E402
+from sqlmodel import select  # noqa: E402
+
+from shared.models.evidence_bundle import EvidenceBundle  # noqa: E402
+from shared.models.vulnerability import Vulnerability  # noqa: E402
+from shared.services.project_access import member_projects  # noqa: E402
+
+
+class VulnEvidenceOut(BaseModel):
+    """Minimal metadata about a bundle attached to a finding.
+
+    Mirrors the subset of EvidenceBundle fields the vuln detail sheet
+    renders (no storage_dir — a HAR download route is a separate ticket).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    target_id: UUID
+    uploader_id: UUID | None
+    account_label: str
+    run_id: str | None
+    note: str | None
+    har_sha256: str
+    har_bytes: int
+    screenshot_count: int
+    screenshot_total_bytes: int
+    created_at: str
+
+    @classmethod
+    def from_row(cls, row: EvidenceBundle) -> "VulnEvidenceOut":
+        return cls(
+            id=row.id,
+            target_id=row.target_id,
+            uploader_id=row.uploader_id,
+            account_label=row.account_label,
+            run_id=row.run_id,
+            note=row.note,
+            har_sha256=row.har_sha256,
+            har_bytes=row.har_bytes,
+            screenshot_count=row.screenshot_count,
+            screenshot_total_bytes=row.screenshot_total_bytes,
+            created_at=row.created_at.isoformat(),
+        )
+
+
+async def _vuln_in_scope(
+    session: AsyncSession, current_user, vuln_id: UUID
+) -> Vulnerability:
+    vuln = await session.get(Vulnerability, vuln_id)
+    access = await member_projects(session, current_user)
+    if vuln is None or (access is not None and vuln.project_id not in access):
+        # One 404 shape — no existence oracle for cross-project lookups.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "vulnerability.not_found"},
+        )
+    return vuln
+
+
+async def _bundle_same_target(
+    session: AsyncSession, bundle_id: UUID, target_id: UUID
+) -> EvidenceBundle:
+    bundle = await session.get(EvidenceBundle, bundle_id)
+    if bundle is None or bundle.target_id != target_id:
+        # Same shape as "not found" — bundle may exist on another target
+        # the caller can't see; cross-target attach is refused.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"reason": "evidence_bundle.not_found"},
+        )
+    return bundle
+
+
+@router.get(
+    "/{vuln_id}/evidence",
+    summary="List evidence bundles attached to this finding",
+    response_model=list[VulnEvidenceOut],
+)
+async def list_vuln_evidence(
+    current_user: CurrentUser,
+    vuln_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    vuln = await _vuln_in_scope(session, current_user, vuln_id)
+    rows = (
+        (
+            await session.execute(
+                select(EvidenceBundle)
+                .where(EvidenceBundle.vulnerability_id == vuln.id)
+                .order_by(EvidenceBundle.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [VulnEvidenceOut.from_row(r) for r in rows]
+
+
+@router.post(
+    "/{vuln_id}/evidence/{bundle_id}",
+    summary="Attach an evidence bundle to a finding",
+    response_model=VulnEvidenceOut,
+    status_code=status.HTTP_200_OK,
+)
+async def attach_vuln_evidence(
+    current_user: CurrentUser,
+    vuln_id: UUID,
+    bundle_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    vuln = await _vuln_in_scope(session, current_user, vuln_id)
+    bundle = await _bundle_same_target(session, bundle_id, vuln.target_id)
+    bundle.vulnerability_id = vuln.id
+    session.add(bundle)
+    await session.commit()
+    await session.refresh(bundle)
+    return VulnEvidenceOut.from_row(bundle)
+
+
+@router.delete(
+    "/{vuln_id}/evidence/{bundle_id}",
+    summary="Detach an evidence bundle from a finding",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def detach_vuln_evidence(
+    current_user: CurrentUser,
+    vuln_id: UUID,
+    bundle_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    vuln = await _vuln_in_scope(session, current_user, vuln_id)
+    bundle = await _bundle_same_target(session, bundle_id, vuln.target_id)
+    if bundle.vulnerability_id == vuln.id:
+        bundle.vulnerability_id = None
+        session.add(bundle)
+        await session.commit()
+    # idempotent: no error if not attached — caller just wanted it gone
+    return None
