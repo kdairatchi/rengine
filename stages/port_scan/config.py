@@ -91,6 +91,16 @@ class PortScanConfig(StageConfig):
         title="Address budget",
         description="Stop after this many addresses.",
     )
+    rustscan_sweep: bool = advanced(
+        False,
+        title="Rustscan pre-sweep",
+        description=(
+            "Run rustscan first to find open ports fast, then hand only the "
+            "live addresses + ports to naabu for banners and protocol detail. "
+            "Trades a small initial pass for a much smaller naabu workload "
+            "when scanning wide netblocks. Requires rustscan on the worker."
+        ),
+    )
 
     @field_validator("ports", "exclude_ports")
     @classmethod

@@ -30,6 +30,7 @@ from shared.utils.validation import scannable_address
 from stages.base import ALL_TARGETS, Stage, StageResult
 from stages.port_scan.config import PORT_THRESHOLD, PortScanConfig
 from tools.naabu.client import NaabuClient, NaabuError, NaabuOptions, port_args
+from tools.rustscan.client import RustscanClient, RustscanError, RustscanOptions
 from tools.runner.executor import failure_excerpt
 
 logger = get_logger(__name__)
@@ -57,7 +58,7 @@ class PortScanStage(Stage):
     consumes = frozenset({AssetKind.ADDRESSES.value})
     produces = frozenset({AssetKind.PORTS.value})
     applies_to = ALL_TARGETS
-    tools = ("naabu",)
+    tools = ("naabu", "rustscan")
     transport_tool = TransportTool.NAABU.value
     config_model = PortScanConfig
 
@@ -144,10 +145,23 @@ class PortScanStage(Stage):
             SurfaceDimension.SERVICES.value, _write, rows=_WRITE_BATCH
         )
         if full:
-            self.emit_progress(f"scanning {len(full)} addresses on {self._label(cfg)}")
-            self._batch(
-                client, full, port_args(cfg.profile, cfg.ports), sink, found, failures
-            )
+            full_flags = port_args(cfg.profile, cfg.ports)
+            if cfg.rustscan_sweep:
+                live = self._rustscan_prefilter(full, full_flags)
+                if live:
+                    full = live
+                else:
+                    self.emit_progress(
+                        f"rustscan found no open ports on {len(full)} addresses"
+                    )
+                    full = []
+            if full:
+                self.emit_progress(
+                    f"scanning {len(full)} addresses on {self._label(cfg)}"
+                )
+                self._batch(
+                    client, full, full_flags, sink, found, failures
+                )
             self._check_abort()
         if edge:
             self.emit_progress(
@@ -211,6 +225,34 @@ class PortScanStage(Stage):
                 )
         except NaabuError as exc:
             failures.append(str(exc))
+
+    def _rustscan_prefilter(self, ips: list[str], flags: list[str]) -> list[str]:
+        """Fast open-port sweep. Returns the subset of IPs with at least one hit.
+
+        Rustscan lacks naabu's protocol/TLS detection, so we only use it to
+        narrow the input set before handing the live IPs back to naabu for
+        the detailed probe. If rustscan is not installed, we emit a warning
+        and fall back to the full list rather than failing the stage.
+        """
+        try:
+            rs = RustscanClient(
+                options=RustscanOptions(
+                    proxy_url=self.net_options().proxy_url,
+                    extra_args=self.ctx.resolved.tool_args("rustscan"),
+                ),
+                recorder=self.ctx.recorder,
+            )
+        except RustscanError as exc:
+            self.emit_progress(f"rustscan sweep skipped: {exc}")
+            return ips
+        hits = rs.scan(ips, flags)
+        alive = sorted({rec["ip"] for rec in hits if rec.get("ip")})
+        if not alive:
+            return []
+        self.emit_progress(
+            f"rustscan found open ports on {len(alive)} of {len(ips)} addresses"
+        )
+        return alive
 
     def _mark_unreachable(self) -> int:
         """Record every address host discovery found dead as skipped."""
