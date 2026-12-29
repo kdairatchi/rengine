@@ -470,3 +470,139 @@ on it.
 - Golden tests: scope=empty → container has zero egress; scope=[A]
   → A reachable, B drops + logs; DNS to anywhere not in `/etc/hosts`
   drops.
+
+---
+
+## 13. Operator corrections — 2026-12-29 (after real `strix --help`)
+
+Mid-turn clarifications from a fresh v1.8 `--help` dump. These
+supersede matching assertions earlier in this doc; the earlier text
+remains for history but the mapping below is the authority.
+
+### 13.1 Flag-mapping corrections
+
+| Rengine config knob | Strix v1.8 argv | Notes |
+|---|---|---|
+| `strix_default_scan_mode` (`standard`) | `-m quick\|standard\|deep` | Always explicit — Strix's own default is `deep`, which is expensive. |
+| `strix_default_scope_mode` (`auto`) | `--scope-mode auto\|diff\|full` | **Code scope only, NOT network.** CI/PR diff only. |
+| `strix_default_diff_base` | `--diff-base <ref>` | Pairs with `--scope-mode diff`. |
+| `strix_default_budget_usd` | `--max-budget <usd>` | > 0 required; omit for unlimited. |
+| `strix_default_max_turns` (200 standard / 80 quick) | `--max-turns <n>` | **Per-agent**, not global. Strix default 500. |
+| `strix_default_max_runtime_min` | *(none)* | Rengine worker timeout + container kill only. Strix has no `--max-runtime`. |
+| `strix_default_severity_floor` | *(none)* | **Rengine post-processing**, NOT a Strix flag. |
+| `strix_default_confidence_floor` | *(none)* | Rengine post-processing. |
+| `strix_resume_run` | `-r <run_name>` | Requires persisted `./strix_runs/` volume. |
+| `strix_api_endpoints[]` | repeated `-t <spec>` | OpenAPI/Postman; `postman://` needs `POSTMAN_API_KEY`. |
+| `strix_postman_api_key_credential_ref` | env `POSTMAN_API_KEY` | AiConnection ref dereferenced + decrypted at run start. |
+| `strix_workspace_files[]` | `--workspace-file PATH[:DEST]` | Repeatable. Paired with rengine's `context/rengine_context.md`. |
+| `strix_instruction` | `--instruction-file <tmp>` | Always file-based — avoids shell escaping + length limits. |
+| `strix_mcp_allowlist[]` | `--mcp-config <sanitized>` + optional `--mcp-server NAME` | Empty allowlist = write `{"mcpServers":{}}` and pass that to disable all MCP. |
+| headless | `-n` | Always set by the worker. |
+| config override | `--config <generated.json>` | Per-run model/base_url/keys so creds don't appear in process env. |
+
+### 13.2 Corrections to `--fail-on` semantics
+
+`--fail-on SEVERITY` controls **exit code only** — lower-severity
+findings are **still written** to every report artifact. Default: any
+finding exits 2.
+
+Consequence: severity + confidence floors are rengine post-processing
+against the parsed findings, **not** Strix flags. Rengine recomputes
+the surfaced exit code after filtering:
+
+| Strix native exit | Rengine mapped exit | Meaning |
+|---|---|---|
+| 0 | 0 — `EXIT_CLEAN` | Clean, no findings. |
+| 2 (any finding) | 1 — `EXIT_FINDINGS` (after filter) OR 0 if filter removes all | Findings written to artifacts; rengine filters. |
+| non-zero other | 4 — `EXIT_RELIABILITY_FAILURE` | Crash / unreachable / bad config at Strix layer. |
+| (pre-launch rengine reject) | 5 — `EXIT_SCOPE_VIOLATION` | Scope snapshot blocked a target before launch. |
+| (rengine monitor) | 3 — `EXIT_BUDGET_EXCEEDED` | Budget-stop detected; verify whether Strix itself exits differently on `--max-budget` stop in Phase 0 smoke. |
+
+### 13.3 `./strix_runs/<name>/` IS the sink
+
+`-r --help` text: "picks up the dir under `./strix_runs/` ... root +
+every non-terminal subagent's full LLM history and agent topology."
+
+Implication for Phase 3:
+- Mount a per-run writable volume at `./strix_runs` (shared base dir
+  with a run-name subdirectory the container writes into).
+- Parse post-run artifacts from `strix_runs/<run_name>/` as the
+  authoritative source. Stdout parsing is convenience only.
+- Resume is a first-class feature: on container kill or budget pause,
+  relaunch with `-r <run_name>`.
+
+**Phase 0 smoke task (adds to §6 streaming checklist):** list the
+exact layout of `strix_runs/<run_name>/` — `run.json`? `findings.*`?
+`agents/`? `transcripts/`? Phase 3's progress contract pins to
+whatever shape the smoke dump returns, not what we assumed.
+
+### 13.4 No `/strix/runs` web route
+
+There is no Strix web server exposing a `/strix/runs` route.
+`strix view [RUN]` is a **CLI command**. Rengine builds its own
+frontend view in Phase 4 — pulled out of the manifest's `ui.route`.
+Phase 0 smoke must check whether `strix view --help` exposes a
+`--host`/`--port` worth embedding; if yes, the Phase 4 UI could proxy
+it; if no, Phase 4 is a from-scratch view over `strix_runs/<name>/`.
+
+### 13.5 Denylist (CLI subcommands the worker must never invoke)
+
+- `strix --update` — self-updating binary; pins get bypassed.
+- `strix cloud ...` — ships data off-prem.
+- `strix auth ...` — opens interactive OAuth.
+
+Worker pins version (install recipe hard-codes the ref) and records
+`strix --version` output into `provider_version` at preflight.
+
+### 13.6 Local directories are mounted writable
+
+`-t <local-dir>` mounts the dir **writable** inside the sandbox. The
+agent can edit it.
+
+**Phase 6 safety test (6-07 golden test addition):** rengine always
+copies the extracted artifact to a scratch directory and passes the
+scratch path as `-t`. The original blob store MUST remain unchanged
+post-run. Verify with before/after sha256 against the blob store
+inode(s).
+
+### 13.7 `--config CONFIG` is a better injection point than env
+
+`--config CONFIG` takes a JSON file that replaces
+`~/.strix/cli-config.json`. Phase 3 generates this per-run so:
+
+- Model/base_url/key never appear in the container's env (and thus
+  never in `docker inspect`, `ps`, or shared `/proc/<pid>/environ`).
+- The file lives inside the per-run temp dir mounted into
+  `/root/.strix/cli-config.json` and is removed in teardown.
+- Phase 0 checklist: inspect the config schema; if it accepts a
+  tracer-sink block, PR #3 downgrades from code change to doc note.
+
+### 13.8 Remaining Phase 0 checklist (blocks Phase 3, not Phase 1)
+
+1. Smoke: `strix -n -t https://juice-shop.herokuapp.com -m quick --max-budget 1`
+   — record stdout/stderr, exit code, and the full tree under
+   `./strix_runs/<name>/`.
+2. Inspect `~/.strix/cli-config.json` schema — model/base_url/keys +
+   tracer sink.
+3. Record exit codes for: clean / findings / budget-stop / bad-config
+   / crash.
+4. `strix view --help` — port/host flag check for Phase 4 embed.
+5. `.strixignore` or config path-exclusion support — if absent, pass
+   along as Phase 0.5 ask.
+6. Confirm `STRIX_LLM` / `LLM_API_KEY` / `LLM_API_BASE` env still work
+   when `--config` is not passed, OR whether `--config` supersedes
+   them entirely.
+
+### 13.9 Phase 1 go — the deltas above are already in the manifest
+
+Confirmed in `examples/ai-providers/strix.manifest.json`:
+- `ui.route` dropped; `ui.card_cta_label` added.
+- `ui.safety_pending_phase_0_5: true` on scope + exploit claims.
+- `strix_default_scan_mode: "standard"` (overrides Strix `deep`).
+- `strix_default_max_turns: 200` (under Strix 500).
+- `strix_runs_volume: "./strix_runs"` for resume + post-run parsing.
+- `strix_default_max_runtime_min` kept in metadata but noted as
+  rengine-only (no argv mapping).
+- Full `notes` block captures every v1.8 limitation + correction.
+
+Phase 3 lands against the real smoke-test output (items 1–3 above).

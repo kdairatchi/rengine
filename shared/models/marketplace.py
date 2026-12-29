@@ -44,6 +44,32 @@ class MarketplacePackKind(StrEnum):
     AI_PROVIDER = "ai_provider"
 
 
+class MarketplaceProviderType(StrEnum):
+    """Two provider-type contracts the marketplace dispatches against.
+
+    `blob`: per-artifact static analyzer — Vulnhuntr, Fabric, any future
+    `stages/artifact_analysis/providers/*_runner.py`. One input blob
+    (binary, source archive, etc.), zero or more findings emitted.
+
+    `run`: campaign-level autonomous run — Strix. Takes targets +
+    scope + budget, launches its own container for minutes-to-hours,
+    emits a run record + findings + cost + audit log. Dispatched by
+    `stages/campaign_analysis/`, NOT `stages/artifact_analysis/`.
+
+    Existing non-AI packs (DOCKER_IMAGE, BINARY, TEMPLATE_SOURCE, ...)
+    default to `blob`; the column is nullable only for migration
+    simplicity and backfilled by the Phase 1 alembic revision.
+    """
+
+    BLOB = "blob"
+    RUN = "run"
+
+
+MARKETPLACE_PROVIDER_TYPES: tuple[str, ...] = tuple(
+    t.value for t in MarketplaceProviderType
+)
+
+
 class MarketplacePackState(StrEnum):
     AVAILABLE = "available"
     INSTALLING = "installing"
@@ -120,3 +146,16 @@ class MarketplacePack(SQLModel, table=True):
     # the alembic migration, not an ORM relationship — marketplace.py must
     # not import from AI modules (keeps the dependency tree a DAG).
     credential_ref: uuid.UUID | None = SQLField(default=None, index=True)
+    # Phase 1 Strix integration — distinguishes `blob` (per-artifact
+    # provider dispatched by stages/artifact_analysis/) from `run`
+    # (campaign-level autonomous provider dispatched by
+    # stages/campaign_analysis/). All pre-existing rows backfill to
+    # `blob` in the migration; column is nullable only to let the
+    # backfill run without touching every row twice.
+    provider_type: str | None = SQLField(
+        default=MarketplaceProviderType.BLOB.value, max_length=16
+    )
+    # Pack-manifest schema version, bumped when the manifest shape
+    # changes in a non-additive way. 1 = original blob-only manifest;
+    # 2 = adds provider_type + run-provider manifest keys.
+    schema_version: int = SQLField(default=1)

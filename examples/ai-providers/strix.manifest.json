@@ -1,0 +1,69 @@
+{
+  "slug": "strix",
+  "schema_version": 2,
+  "provider_type": "run",
+  "name": "Strix — Autonomous Pentesting",
+  "kind": "ai_provider",
+  "source_url": "https://github.com/kdairatchi/strix",
+  "description": "Multi-agent AI pentester. Autonomous recon, DAST, API testing, and exploit validation against campaign-level targets (URLs, repos, APIs) in an isolated Kali sandbox. Runs for minutes to hours; emits normalized ProviderFinding rows + hash-chained audit log + LLM cost ledger.",
+  "install_recipe": "docker build -t rengine-strix:latest -f containers/Dockerfile https://github.com/kdairatchi/strix.git#main",
+  "install_timeout_sec": 2700,
+  "metadata": {
+    "runner_type": "strix",
+    "strix_image": "rengine-strix:latest",
+    "strix_default_scan_mode": "standard",
+    "strix_cli_native_default_scan_mode": "deep",
+    "strix_default_scope_mode": "auto",
+    "strix_default_diff_base": null,
+    "strix_default_budget_usd": 25.0,
+    "strix_default_max_runtime_min": 120,
+    "strix_default_max_turns": 200,
+    "strix_cli_native_default_max_turns": 500,
+    "strix_default_severity_floor": "medium",
+    "strix_default_confidence_floor": 0.6,
+    "strix_enable_exploit_poc": false,
+    "strix_max_exploit_attempts": 3,
+    "strix_mcp_allowlist": [],
+    "strix_enable_recon_fusion": true,
+    "strix_enable_correlation": true,
+    "strix_runs_volume": "./strix_runs",
+    "strix_postman_api_key_credential_ref": null,
+    "strix_workspace_files": [],
+    "ui": {
+      "tier": "premium",
+      "accent_color": "#F2C200",
+      "capabilities": [
+        "dast",
+        "api_testing",
+        "auth_testing",
+        "exploit_validation",
+        "recon",
+        "mcp",
+        "ci_cd"
+      ],
+      "requires": [
+        "docker",
+        "llm_connection"
+      ],
+      "safety": [
+        "scope_enforced",
+        "poc_opt_in",
+        "audit_log"
+      ],
+      "safety_pending_phase_0_5": true,
+      "card_cta_label": "Open runs"
+    },
+    "argv_mapping_note": "Rengine-only knobs: strix_default_max_runtime_min (worker timeout + container kill), strix_default_severity_floor, strix_default_confidence_floor (post-processing). CLI-side: strix_default_scan_mode → -m, strix_default_scope_mode → --scope-mode, strix_default_diff_base → --diff-base, strix_default_budget_usd → --max-budget, strix_default_max_turns → --max-turns (per-agent). Strix v1.8 --fail-on controls exit code only, not filtering; rengine filters post-run. See docs/strix-cli-v1.8.md §3.",
+    "notes": {
+      "scope_allowlist_flag_missing_in_v1_8": "Strix v1.8 has no --scope-allowlist flag (--scope-mode is CODE/PR scope only, not network). The Phase 6 DOCKER-USER firewall enforces network scope at the bridge layer until kdairatchi/strix PR #1 lands. See docs/strix-cli-v1.8.md §2.",
+      "exploit_poc_flag_missing_in_v1_8": "No --no-exploit-poc flag in v1.8; Phase 6 ships instruction-file + network-isolation fallback until kdairatchi/strix PR #2 lands.",
+      "progress_stream_jsonl_pending": "No JSONL --tracer-sink flag in v1.8 --help; Phase 3 polls the per-run ./strix_runs/<run_name>/ directory until kdairatchi/strix PR #3 lands --tracer-sink stdout-jsonl.",
+      "no_strix_runs_web_route": "Correction: there is no /strix/runs web route in Strix. Rengine builds its own frontend view in Phase 4; Strix exposes only `strix view [RUN]` as a CLI command.",
+      "max_runtime_rengine_side_only": "No --max-runtime CLI flag; wall-clock cap is rengine worker timeout + container kill, separate from budget stop.",
+      "fail_on_is_exit_code_only": "`--fail-on SEVERITY` only changes whether Strix exits 2 — lower findings are still written to artifacts. Severity/confidence floors are rengine post-processing filters, not Strix flags.",
+      "strix_runs_dir_is_the_sink": "The per-run directory ./strix_runs/<run_name>/ holds the root + every non-terminal subagent's full LLM history and agent topology (per -r --help). That is the authoritative post-run source; stdout parsing is a convenience path.",
+      "config_file_may_hold_secrets": "`--config CONFIG` is a JSON file that replaces ~/.strix/cli-config.json; Phase 3 generates this per-run (model/base_url/keys) so no plaintext creds leak via process-list env.",
+      "self_update_commands_are_denylisted": "Worker must never invoke `strix --update`, `strix cloud ...`, or `strix auth ...`. Pin the version and record `strix --version` into provider_version at preflight."
+    }
+  }
+}

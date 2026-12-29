@@ -39,12 +39,21 @@ STRIX_RUN_TERMINAL_STATES: tuple[str, ...] = (
 
 
 class StrixRun(SQLModel, table=True):
-    """One Strix invocation."""
+    """One Strix invocation.
+
+    Extended in Phase 1 (Decision A: one model, one migration) with
+    the columns the master-prompt's §1.5 run record schema wants.
+    Pre-existing URL-mode and source-mode services write to the same
+    table with `campaign_id=NULL` + `provider="strix"`; the Phase 3
+    runner is the first caller to populate the Phase-1 columns.
+    """
 
     __tablename__ = "strix_runs"
     __table_args__ = (
         Index("ix_strix_runs_state", "state"),
         Index("ix_strix_runs_connection", "ai_connection_id"),
+        Index("ix_strix_runs_campaign", "campaign_id"),
+        Index("ix_strix_runs_provider", "provider"),
     )
 
     id: uuid.UUID = SQLField(default_factory=uuid.uuid4, primary_key=True)
@@ -67,3 +76,33 @@ class StrixRun(SQLModel, table=True):
     created_at: datetime = SQLField(default_factory=utc_now, index=True)
     started_at: datetime | None = SQLField(default=None)
     finished_at: datetime | None = SQLField(default=None)
+
+    # --- Phase 1 extensions (Decision A) -----------------------------
+    # Nullable so pre-Phase-1 services keep writing without
+    # knowing about campaigns. The Phase 3 campaign_analysis runner
+    # always sets it.
+    campaign_id: uuid.UUID | None = SQLField(default=None)
+    # Always "strix" today; present so the cross-provider ledger +
+    # correlation view can join without hard-coding the provider.
+    provider: str = SQLField(default="strix", max_length=24)
+    # Full scope snapshot taken at run start — the targets passed to
+    # the container, the resolved host-IP set, and (once PR #1 lands)
+    # whatever Strix tool-dispatcher scope-allowlist refused. Audit
+    # evidence that the guard was alive.
+    scope_snapshot: dict = json_dict()
+    # Hash of the StrixRunConfig that produced this run; lets the UI
+    # answer "is this a dup of an earlier run" without diffing JSON.
+    config_hash: str | None = SQLField(default=None, max_length=64)
+    # LLM spend reported by Strix (--max-budget accounting). Capped
+    # by max_budget_usd; may overshoot slightly per Strix's known
+    # in-flight-request limitation.
+    spent_usd: float = SQLField(default=0.0)
+    tokens_in: int = SQLField(default=0)
+    tokens_out: int = SQLField(default=0)
+    # Absolute path on the worker FS to the hash-chained JSONL audit
+    # log for this run. NULL until Phase 3 lands the writer.
+    audit_log_path: str | None = SQLField(default=None, max_length=1024)
+    # Denormalized convenience — count of normalized findings written
+    # to ProviderFinding for this run. Kept in sync by the runner so
+    # the dashboard doesn't COUNT(*) every render.
+    findings_count: int = SQLField(default=0)

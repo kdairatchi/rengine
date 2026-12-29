@@ -40,9 +40,11 @@ DEFAULT_CANDIDATES = (
     "http://host.docker.internal:1234/v1",   # LM Studio
     "http://host.docker.internal:11434/v1",  # Ollama
     "http://host.docker.internal:8080/v1",   # llama.cpp server
+    "http://host.docker.internal:1337/v1",   # AtomicChat (llama.cpp backed)
     "http://localhost:1234/v1",
     "http://localhost:11434/v1",
     "http://localhost:8080/v1",
+    "http://localhost:1337/v1",              # AtomicChat local
 )
 
 # Short per-endpoint timeout — any longer and the UI drag becomes
@@ -90,9 +92,13 @@ def _server_hint(base_url: str, headers: httpx.Headers) -> str:
         return "Ollama"
     if ":8080" in base_url:
         return "llama.cpp"
+    if ":1337" in base_url:
+        return "AtomicChat"
     srv = (headers.get("server") or "").lower()
     if "ollama" in srv:
         return "Ollama"
+    if "atomic" in srv:
+        return "AtomicChat"
     if "llama" in srv:
         return "llama.cpp"
     return "Unknown"
