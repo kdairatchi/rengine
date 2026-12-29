@@ -34,6 +34,7 @@ Design rules:
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass
 from typing import Iterable
@@ -46,6 +47,10 @@ from urllib.parse import urlparse
 _GIT_SSH_RE = re.compile(
     r"^(?P<user>[a-zA-Z0-9._-]+)@(?P<host>[a-zA-Z0-9.\-]+):(?P<path>[^/].*)$"
 )
+
+# CIDR target form (not a URL path): `/` followed by a numeric prefix.
+# Distinguishes `example.com:8080/foo` (path) from `10.0.0.0/24` (CIDR).
+_CIDR_TARGET_RE = re.compile(r"/(\d{1,3})$")
 
 
 class StrixScopeViolation(Exception):
@@ -81,28 +86,43 @@ class ScopeDecision:
     reason: str
 
 
-# Phase 2.2 rewrote this as an ALLOWLIST OF TARGET KINDS rather
+# Phase 2.2 rewrote this as an ALLOWLIST OF FIVE TARGET KINDS rather
 # than a blocklist of schemes. Strix accepts several non-http target
 # forms per its own --help, and every one of them must have an
 # explicit allowed-kind rule here — anything that isn't one of the
 # allowed kinds is denied.
 #
 # Allowed target kinds (operator review 2026-12-29):
-#   1. http:// or https:// URL         → host → allowlist
-#   2. postman://<uuid>[?env=<uuid>]   → opaque id, allowed (hosts in
-#                                        the collection body are
-#                                        rechecked post-import)
-#   3. local path (./, /, ../) or
-#      bare OpenAPI spec (.json/.yaml/.yml without ://)
-#                                       → allowed (no network identity;
-#                                        caller must additionally
-#                                        confirm the path lives under
-#                                        the sandbox src_dir)
-#   4. git@host:path or ssh://host/path → host → allowlist
-#   5. bare hostname or IP              → host → allowlist
+#   1. http:// or https:// URL              → host → allowlist
+#   2. postman://<uuid>[?env=<uuid>]        → opaque id, allowed
+#                                             (hosts in the
+#                                             collection body are
+#                                             rechecked post-import)
+#   3. local path (./, /, ../) or bare
+#      OpenAPI/Postman-export spec file
+#      (.json/.yaml/.yml without ://)       → allowed (no network
+#                                             identity)
+#   4. git@host:path (SCP-like SSH URL)
+#      -or- ssh://user@host/path             → host → allowlist
+#   5. bare hostname or IPv4/IPv6 address    → host → allowlist
+#      (A CIDR target like 10.0.0.0/24 is REJECTED — Strix's -t
+#       accepts "domain name, IP address" but not a CIDR; CIDRs
+#       belong in the allowlist as a MATCH RULE, not as a target.)
 #
 # Anything else (file://, gopher://, ftp://, data:, javascript:,
 # ldap:, chrome://, …) → DENY.
+#
+# **What this module does NOT enforce** (deferred to higher layers,
+# flagged here so the gaps are visible):
+#   - Kind 3 "path lives under the sandbox src_dir" — Phase 3's
+#     runner must confirm the path is inside the extracted-source
+#     copy before passing it to Strix. A caller can't use this guard
+#     to validate `strix -t /etc` as "safe."
+#   - Kind 2 "a lone postman:// without a companion scoped -t
+#     <URL>" — must be rejected at StrixRunConfig build time (the
+#     collection body carries the HTTP hosts; the postman:// pull
+#     itself has no in-scope assertion a per-target guard can make).
+#     Tracked for Phase 3 config layer.
 _LOCAL_PATH_PREFIXES = ("./", "/", "../")
 _OPENAPI_SUFFIXES = (".json", ".yaml", ".yml")
 _POSTMAN_URI_PREFIX = "postman://"
@@ -146,6 +166,14 @@ def _extract_host(target: str) -> str | None:
         return None
     # A scheme-less bare domain / IP: urlparse won't set netloc.
     if "://" not in cleaned:
+        # Bare IPv6 literal (two or more colons and valid as an
+        # IPv6 address) is returned verbatim — don't split on `:`.
+        if cleaned.count(":") >= 2:
+            try:
+                ipaddress.IPv6Address(cleaned.split("/", 1)[0])
+                return _canonicalize_host(cleaned.split("/", 1)[0])
+            except ValueError:
+                pass
         host = cleaned.split("/", 1)[0].split(":", 1)[0]
         return _canonicalize_host(host)
     parsed = urlparse(cleaned)
@@ -286,7 +314,24 @@ def check_target(
             )
         return _match_host_or_deny(target, host, allowlist, scheme)
 
-    # Kind 5: bare hostname or IP.
+    # Kind 5: bare hostname or IPv4/IPv6 address.
+    # CIDR-as-target is explicitly REJECTED: Strix's --help accepts
+    # "domain name, IP address" but not a network range.
+    if _CIDR_TARGET_RE.search(cleaned):
+        # Confirm it parses as a real CIDR before rejecting on this
+        # reason — otherwise a goofy "example.com/42" with trailing
+        # digits would mis-report. ipaddress.ip_network rejects
+        # non-CIDRs cleanly.
+        try:
+            ipaddress.ip_network(cleaned, strict=False)
+            return ScopeDecision(
+                target,
+                False,
+                "CIDR is not an allowed target kind (use a single IP "
+                "or hostname; CIDRs belong in the allowlist)",
+            )
+        except ValueError:
+            pass  # fall through — it's some other `/`-ending string
     host = _extract_host(cleaned)
     if host is None:
         return ScopeDecision(target, False, "unparseable target")

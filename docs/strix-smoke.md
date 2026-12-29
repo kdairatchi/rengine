@@ -132,21 +132,27 @@ Phase-added migrations awaiting round-trip verification:
 - `2026_12_29_f1a2b3c4d5e6_ai_ledger_guardrails.py` — AiConnection.is_local / price_source / price_effective_at
 - `2026_12_29_2eebd071892a_strix_run_view_port.py` — nullable view_port col on StrixRun (Phase 4-08 strix view sidecar)
 
-### 1.4 Phase 2.1 scope-of-kinds test matrix — **GREEN**
+### 1.4 Phase 2.1/2.2 scope-of-kinds test matrix — **GREEN**
 
-Rewriting scope.py as an allowlist of target kinds (operator review 2026-12-29). Six allowed kinds, anything else denies:
+Rewrote scope.py as an allowlist of **five** target kinds (operator review 2026-12-29). Anything not on this list denies. Phase 2.3 (this revision) closes the gaps the Phase 2.2 review flagged: bare IPv4/IPv6 as a target, CIDR-as-target is rejected, higher-layer checks named in the docstring.
 
 | Kind | Example | Guard behavior | Test name |
 |---|---|---|---|
 | 1. http/https URL | `https://app.example.com/` | host → allowlist | `test_rejects_bare_domain_not_in_allowlist` + several port/case/IDN/userinfo tests |
-| 2. `postman://` | `postman://a1b2c3d4-...` | bypass allowlist (opaque id, hosts rechecked post-import) | `test_kind_postman_uri_allowed` |
-| 3. local path / spec file | `./openapi.yaml`, `/mnt/src` | bypass allowlist (no network identity) | `test_kind_local_path_allowed`, `test_kind_openapi_spec_allowed` |
+| 2. `postman://` | `postman://a1b2c3d4-...` | bypass allowlist (opaque id, hosts rechecked post-import) — companion `-t https://...` check lives at StrixRunConfig layer | `test_kind_postman_uri_allowed` |
+| 3. local path / bare spec file | `./openapi.yaml`, `/mnt/src` | bypass allowlist (no network identity) — "path lives under sandbox src_dir" check lives in Phase 3's runner | `test_kind_local_path_allowed`, `test_kind_openapi_spec_allowed` |
 | 4a. git@host:path | `git@github.com:user/repo.git` | host → allowlist | `test_kind_git_ssh_allowed_when_host_in_scope`, `..._denied_when_host_out_of_scope` |
 | 4b. ssh://user@host/… | `ssh://git@github.com/user/repo.git` | host → allowlist | `test_kind_ssh_url_allowed_when_host_in_scope` |
-| 5. bare hostname / IP | `api.example.com`, `10.0.0.1` | host → allowlist | `test_kind_bare_hostname_matches_allowlist` |
+| 5. bare hostname or IPv4/IPv6 address | `api.example.com`, `192.168.1.42`, `2001:db8::1` | host → allowlist (works with CIDR allowlist entries) | `test_kind_bare_hostname_matches_allowlist`, `test_kind_bare_ipv4_target_against_cidr_allowlist`, `test_kind_bare_ipv4_target_against_exact_allowlist`, `test_kind_bare_ipv6_target_against_cidr_allowlist` |
+| **CIDR as a target** (e.g. `10.0.0.0/24` passed to `-t`) | `10.0.0.0/24` | **DENY** (CIDRs belong in the allowlist, not the target list) | `test_cidr_target_is_rejected` |
 | **everything else** | `file://`, `gopher://`, `ftp://`, `data:`, `javascript:`, `ldap:`, `chrome://` | **DENY** | `test_dangerous_schemes_refused` |
 
-All pass.
+Deliberate deferred checks (docstring records them so they're not forgotten):
+
+- **Kind 3 "path under sandbox src_dir"** — Phase 3's runner must confirm the local path is inside the extracted-source copy before passing it to Strix. A caller can't use this guard to validate `strix -t /etc` as "safe."
+- **Kind 2 "lone postman:// without a companion scoped `-t <URL>`"** — rejected at StrixRunConfig build time (the collection body carries HTTP hosts; the postman:// pull itself has no in-scope assertion a per-target guard can make).
+
+All 105 tests pass; 93 run under Py3.14 (plus Py3.12 venv has all 105 green with 0 skipped).
 
 ---
 
@@ -219,7 +225,7 @@ Phase 3 decision point (deferred until a live run produces one, or we inspect th
 | 1.1 — Tests green with deps in Py3.12 venv | ✅ 101/101 pass, 0 skip | — |
 | 1.2 — `alembic heads` returns one line | ❌ cycle | fix(alembic) ticket (separate branch) |
 | 1.3 — Round-trip 3× green | ⏳ blocked on 1.2 | — |
-| 1.4 — Scope allowlist-of-kinds + matrix | ✅ 7 new allowed-kind tests, full matrix | — |
+| 1.4 — Scope allowlist-of-kinds + matrix (incl. bare IPv4/IPv6 target, CIDR-reject, higher-layer notes) | ✅ 11 new kind-level tests, full matrix | — |
 | 2.1 — Strix CLI version on MAXTER | ✅ 1.7.1 (1-minor behind operator's 1.8 but surface matches) | — |
 | 2.2 — Smoke run + exit codes + strix_runs/ + view protocol | ⏳ supervised window | — |
 | 3   — cli-config.json schema + env-vs-config precedence | ⏳ no config yet, decision deferred to live run | — |

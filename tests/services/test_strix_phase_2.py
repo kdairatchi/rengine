@@ -266,6 +266,40 @@ class ScopeGuardBasic(unittest.TestCase):
 
         enforce_scope_or_raise(("api.example.com",), ("example.com",))
 
+    def test_kind_bare_ipv4_target_against_cidr_allowlist(self):
+        """Kind 5: bare IPv4 target — allowlist can be a CIDR."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(("192.168.1.42",), ("192.168.1.0/24",))
+
+    def test_kind_bare_ipv4_target_against_exact_allowlist(self):
+        """Kind 5: bare IPv4 target — allowlist can be an exact IP."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(("192.168.1.42",), ("192.168.1.42",))
+
+    def test_kind_bare_ipv6_target_against_cidr_allowlist(self):
+        """Kind 5: bare IPv6 target. Allowlist CIDR matches."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(("2001:db8::1",), ("2001:db8::/32",))
+
+    def test_cidr_target_is_rejected(self):
+        """A CIDR as a TARGET (10.0.0.0/24 passed to -t) must deny:
+        Strix's --help accepts 'IP address', not a CIDR, so even if
+        the CIDR 'matches' an allowlist entry we won't hand it to
+        Strix as a target. CIDRs belong in the ALLOWLIST as a match
+        rule, not as a target."""
+        from shared.services.strix.scope import (
+            StrixScopeViolation,
+            enforce_scope_or_raise,
+        )
+
+        with self.assertRaises(StrixScopeViolation):
+            enforce_scope_or_raise(
+                ("10.0.0.0/24",), ("10.0.0.0/24",)
+            )
+
     def test_ipv6_literal_netloc(self):
         """`https://[::1]:8080/` must extract host as `::1`
         (not blow up) and then fall through to allowlist rules."""
