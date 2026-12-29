@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { artifactsApi, type BinaryForTarget } from '$lib/api/artifacts';
+	import {
+		artifactsApi,
+		type AndroidScan,
+		type BinaryForTarget
+	} from '$lib/api/artifacts';
 	import { formatCount } from '$lib/utilities/numbers';
 	import { Button } from '$lib/components/ui/button';
 	import { toast } from 'svelte-sonner';
@@ -12,6 +16,7 @@
 	let { targetId }: Props = $props();
 
 	let binaries = $state<BinaryForTarget[]>([]);
+	let androidScans = $state<AndroidScan[]>([]);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
@@ -19,7 +24,12 @@
 		loading = true;
 		error = null;
 		try {
-			binaries = await artifactsApi.binariesForTarget(targetId);
+			const [bs, as_] = await Promise.all([
+				artifactsApi.binariesForTarget(targetId),
+				artifactsApi.androidScans(50).catch(() => [])
+			]);
+			binaries = bs;
+			androidScans = as_;
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to load binaries';
 		} finally {
@@ -30,11 +40,25 @@
 	async function rescan(sha256: string) {
 		try {
 			await artifactsApi.rescan(sha256);
-			toast.success('Rescan queued');
+			toast.success('Static rescan queued — operator-selected marketplace providers will run');
 			await load();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : 'Rescan failed');
 		}
+	}
+
+	async function runDynamic(sha256: string) {
+		try {
+			const run = await artifactsApi.queueAndroidScan(sha256, {});
+			toast.success(`Dynamic scan queued · run ${run.id.slice(0, 8)}`);
+			await load();
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Dynamic scan failed');
+		}
+	}
+
+	function runsFor(binary_id: string): AndroidScan[] {
+		return androidScans.filter((s) => s.binary_id === binary_id).slice(0, 3);
 	}
 
 	onMount(load);
@@ -83,11 +107,30 @@
 								first seen {new Date(b.first_seen).toLocaleString()}
 								· last seen {new Date(b.last_seen).toLocaleString()}
 							</div>
+							{#if runsFor(b.id).length > 0}
+								<div class="pt-2">
+									<div class="text-xs font-medium">Recent dynamic runs</div>
+									<ul class="mt-1 space-y-1 text-xs text-muted-foreground">
+										{#each runsFor(b.id) as r (r.id)}
+											<li class="flex gap-3 font-mono">
+												<span>{r.id.slice(0, 8)}</span>
+												<span>{r.state}</span>
+												<span>{new Date(r.created_at).toLocaleString()}</span>
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
 						</div>
 						<div class="flex flex-col gap-2">
 							<Button variant="outline" size="sm" onclick={() => rescan(b.sha256)}>
-								Rescan
+								Static rescan
 							</Button>
+							{#if b.kind === 'apk'}
+								<Button variant="outline" size="sm" onclick={() => runDynamic(b.sha256)}>
+									Run dynamic
+								</Button>
+							{/if}
 							<a
 								class="text-xs text-muted-foreground hover:text-foreground"
 								href={`/binaries/${b.sha256}`}>Open details →</a
@@ -98,12 +141,10 @@
 			{/each}
 		</div>
 		<p class="text-xs text-muted-foreground">
-			{formatCount(binaries.length)} {binaries.length === 1 ? 'binary' : 'binaries'} linked to this target. Static
-			analysis (manifest parse, ELF mitigations, string secrets) runs at ingest time; the
-			full artifact-provider stage fires on a scan. Marketplace-added scanners that mark
-			<code>metadata_json.role=artifact_provider</code> extend the provider list — tool
-			picker UI for static + dynamic selection is tracked in the Binary/APK end-to-end
-			ticket.
+			{formatCount(binaries.length)} {binaries.length === 1 ? 'binary' : 'binaries'} linked to this target.
+			Static run = every ingest-time provider + marketplace container + AI pack
+			(filter per-scan via scan context scanner_toggles). Dynamic run (APK) queues an
+			Android emulator run with Frida instrumentation via /artifacts/binary/.../android-scan.
 		</p>
 	{/if}
 </div>

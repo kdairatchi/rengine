@@ -261,7 +261,35 @@ class ArtifactService:
         await self._run_intake_doctor_and_cleanup(binary)
         try:
             kind = ArtifactKind(binary.kind) if binary.kind else ArtifactKind.UNKNOWN
-            result = analyze_blob(blob, kind, _INGEST_TIME_PROVIDERS)
+            # Compose the ingest-time fleet: cheap hardcoded providers +
+            # operator-installed marketplace container packs + AI packs.
+            # Mirrors api/app/api/v1/artifacts.py::rescan_binary so the
+            # provider set the operator picked once (by installing packs
+            # in /marketplace) is the same set that runs on first upload
+            # and on every rescan. Loader errors are swallowed — a broken
+            # marketplace row must not block a legitimate ingest.
+            try:
+                from shared.services.artifact_ingest.container_loader import (
+                    load_container_providers,
+                )
+
+                _container_providers = await load_container_providers(self.session)
+            except Exception:  # noqa: BLE001
+                _container_providers = []
+            try:
+                from shared.services.artifact_ingest.ai_loader import (
+                    load_ai_providers,
+                )
+
+                _ai_providers = await load_ai_providers(self.session)
+            except Exception:  # noqa: BLE001
+                _ai_providers = []
+            providers = (
+                tuple(_INGEST_TIME_PROVIDERS)
+                + tuple(_container_providers)
+                + tuple(_ai_providers)
+            )
+            result = analyze_blob(blob, kind, providers)
             logger.info(
                 "artifact_analysis fired on ingest",
                 extra={
