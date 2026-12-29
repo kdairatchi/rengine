@@ -154,9 +154,12 @@ class ScopeGuardBasic(unittest.TestCase):
             ("xn--bcher-kva.example",),
         )
 
-    def test_non_http_schemes_refused(self):
-        """file://, gopher://, ftp://, data:, javascript: must be
-        denied even when the host would otherwise be in scope."""
+    def test_dangerous_schemes_refused(self):
+        """file://, gopher://, ftp://, data:, javascript:, ldap:,
+        chrome:// — none are allowed target kinds, so they deny even
+        when the host would otherwise be in scope. (Allowed non-http
+        kinds — postman://, ssh://, git@…, local paths — have their
+        own tests below.)"""
         from shared.services.strix.scope import (
             StrixScopeViolation,
             enforce_scope_or_raise,
@@ -164,6 +167,7 @@ class ScopeGuardBasic(unittest.TestCase):
 
         for scheme in (
             "file", "gopher", "ftp", "data", "javascript", "ldap",
+            "chrome",
         ):
             with self.assertRaises(
                 StrixScopeViolation, msg=f"scheme={scheme}"
@@ -179,6 +183,88 @@ class ScopeGuardBasic(unittest.TestCase):
         enforce_scope_or_raise(
             ("https://example.com:8080/foo",), ("example.com",)
         )
+
+    # ----- Allowed non-http target kinds (operator review 2026-12-29).
+    # Each kind in the allowlist gets its own test so the allowlist
+    # can't regress silently into a blocklist.
+
+    def test_kind_postman_uri_allowed(self):
+        """Kind 2: `postman://<uuid>` — opaque collection id, allowed
+        without allowlist lookup. Hosts inside the collection are
+        rechecked post-import before the run starts."""
+        from shared.services.strix.scope import (
+            check_target,
+            enforce_scope_or_raise,
+        )
+
+        # Pure uuid form
+        enforce_scope_or_raise(
+            ("postman://a1b2c3d4-0000-4000-8000-000000000000",),
+            (),  # empty allowlist on purpose — postman:// bypasses it
+        )
+        # With env qualifier (per strix --help)
+        d = check_target(
+            "postman://a1b2c3d4-0000-4000-8000-000000000000?env=xyz",
+            (),
+        )
+        self.assertTrue(d.allowed)
+        self.assertIn("postman", d.reason)
+
+    def test_kind_git_ssh_allowed_when_host_in_scope(self):
+        """Kind 4a: `git@github.com:user/repo.git` — SCP-like SSH
+        URL. Host must be in the allowlist."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(
+            ("git@github.com:kdairatchi/strix.git",), ("github.com",)
+        )
+
+    def test_kind_git_ssh_denied_when_host_out_of_scope(self):
+        from shared.services.strix.scope import (
+            StrixScopeViolation,
+            enforce_scope_or_raise,
+        )
+
+        with self.assertRaises(StrixScopeViolation):
+            enforce_scope_or_raise(
+                ("git@evil.example:user/repo.git",), ("github.com",)
+            )
+
+    def test_kind_ssh_url_allowed_when_host_in_scope(self):
+        """Kind 4b: `ssh://user@host/path` — formal SSH URL."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(
+            ("ssh://git@github.com/kdairatchi/strix.git",),
+            ("github.com",),
+        )
+
+    def test_kind_local_path_allowed(self):
+        """Kind 3: local path targets — `./src`, `/abs/path`,
+        `../rel`. Allowed without allowlist lookup (no network
+        identity). Caller must additionally confirm the path lives
+        under the sandbox src_dir."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(
+            ("./my-project", "/mnt/src", "../sibling"), ()
+        )
+
+    def test_kind_openapi_spec_allowed(self):
+        """Kind 3: bare OpenAPI spec filename — `openapi.yaml`,
+        `api.json`, `swagger.yml`. Allowed without allowlist lookup;
+        it's a file target, not a network address."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(
+            ("openapi.yaml", "api.json", "swagger.yml"), ()
+        )
+
+    def test_kind_bare_hostname_matches_allowlist(self):
+        """Kind 5: bare hostname — no scheme."""
+        from shared.services.strix.scope import enforce_scope_or_raise
+
+        enforce_scope_or_raise(("api.example.com",), ("example.com",))
 
     def test_ipv6_literal_netloc(self):
         """`https://[::1]:8080/` must extract host as `::1`

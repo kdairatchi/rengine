@@ -34,9 +34,18 @@ Design rules:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Iterable
 from urllib.parse import urlparse
+
+# SCP-like git SSH URL: `git@github.com:user/repo.git`. Matched as
+# user@host:path (no scheme). Must have one `@` and one `:`, with
+# path after the colon not starting with `/` (which would make it
+# an http-style URL).
+_GIT_SSH_RE = re.compile(
+    r"^(?P<user>[a-zA-Z0-9._-]+)@(?P<host>[a-zA-Z0-9.\-]+):(?P<path>[^/].*)$"
+)
 
 
 class StrixScopeViolation(Exception):
@@ -72,18 +81,36 @@ class ScopeDecision:
     reason: str
 
 
-# Target "kinds" that have no network identity — a local path, an
-# OpenAPI spec file, a Postman collection file. These skip the
-# allowlist check entirely; nothing external is touched.
+# Phase 2.2 rewrote this as an ALLOWLIST OF TARGET KINDS rather
+# than a blocklist of schemes. Strix accepts several non-http target
+# forms per its own --help, and every one of them must have an
+# explicit allowed-kind rule here — anything that isn't one of the
+# allowed kinds is denied.
+#
+# Allowed target kinds (operator review 2026-12-29):
+#   1. http:// or https:// URL         → host → allowlist
+#   2. postman://<uuid>[?env=<uuid>]   → opaque id, allowed (hosts in
+#                                        the collection body are
+#                                        rechecked post-import)
+#   3. local path (./, /, ../) or
+#      bare OpenAPI spec (.json/.yaml/.yml without ://)
+#                                       → allowed (no network identity;
+#                                        caller must additionally
+#                                        confirm the path lives under
+#                                        the sandbox src_dir)
+#   4. git@host:path or ssh://host/path → host → allowlist
+#   5. bare hostname or IP              → host → allowlist
+#
+# Anything else (file://, gopher://, ftp://, data:, javascript:,
+# ldap:, chrome://, …) → DENY.
 _LOCAL_PATH_PREFIXES = ("./", "/", "../")
 _OPENAPI_SUFFIXES = (".json", ".yaml", ".yml")
 _POSTMAN_URI_PREFIX = "postman://"
 
-# Only http/https (and bare hostnames / IPs) reach the allowlist
-# check. file://, gopher://, ftp://, data:, javascript:, ldap:, etc.
-# are refused outright — even if the host would pass, the scheme is
-# not something Strix should touch.
-_ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
+# Network-identity schemes we DO extract a host from and send through
+# the allowlist. Anything NOT in this set — after postman:// and
+# local paths and git@ are handled — is refused.
+_HOST_BEARING_SCHEMES: frozenset[str] = frozenset({"http", "https", "ssh"})
 
 
 def _is_local_only(target: str) -> bool:
@@ -122,7 +149,7 @@ def _extract_host(target: str) -> str | None:
         host = cleaned.split("/", 1)[0].split(":", 1)[0]
         return _canonicalize_host(host)
     parsed = urlparse(cleaned)
-    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+    if parsed.scheme.lower() not in _HOST_BEARING_SCHEMES:
         return None
     if not parsed.netloc:
         return None
@@ -202,39 +229,88 @@ def _allowlist_match(host: str, allowlist: tuple[str, ...]) -> bool:
 def check_target(
     target: str, allowlist: tuple[str, ...]
 ) -> ScopeDecision:
-    """Returns a ScopeDecision without raising. For single-target
-    sanity checks (dry-run UI preview, pre-flight CLI)."""
-    if _is_local_only(target):
-        return ScopeDecision(target, True, "local path / spec file")
-    if target.startswith(_POSTMAN_URI_PREFIX):
-        # Postman API collection fetch: the actual target hosts are
-        # inside the collection body. The import step will re-check
-        # each host before the run starts.
+    """Return a ScopeDecision for a single target. Implements the
+    explicit allowlist-of-kinds (see module docstring). For single-
+    target sanity checks (dry-run UI preview, pre-flight CLI)."""
+
+    cleaned = target.strip()
+    if not cleaned:
+        return ScopeDecision(target, False, "empty target")
+
+    # Kind 2: postman:// — opaque id, hosts in the collection body
+    # are rechecked post-import.
+    if cleaned.startswith(_POSTMAN_URI_PREFIX):
         return ScopeDecision(
-            target, True, "postman:// collection pull — hosts rechecked post-import"
+            target,
+            True,
+            "postman:// collection pull — hosts rechecked post-import",
         )
 
-    # Non-http/https schemes are refused outright, even if the host
-    # would otherwise pass — the scheme is the risk here.
-    if "://" in target:
-        parsed = urlparse(target)
+    # Kind 3: local path / bare OpenAPI spec. Caller must additionally
+    # confirm the path lives under the sandbox src_dir; this guard
+    # only asserts "no network identity."
+    if _is_local_only(cleaned):
+        return ScopeDecision(target, True, "local path / spec file")
+
+    # Kind 4a: git@host:path (SCP-like) — not a URL; host is in the
+    # before-colon part.
+    if "://" not in cleaned and "@" in cleaned:
+        m = _GIT_SSH_RE.match(cleaned)
+        if m:
+            host = _canonicalize_host(m.group("host"))
+            if host is None:
+                return ScopeDecision(
+                    target, False, "git-ssh target with unparseable host"
+                )
+            return _match_host_or_deny(
+                target, host, allowlist, "git-ssh"
+            )
+
+    # Kind 1 + 4b: http://, https://, ssh:// — extract host via urlparse.
+    if "://" in cleaned:
+        parsed = urlparse(cleaned)
         scheme = parsed.scheme.lower()
-        if scheme and scheme not in _ALLOWED_SCHEMES:
+        if scheme not in _HOST_BEARING_SCHEMES:
+            # Every allowed scheme-bearing kind was handled above;
+            # anything else is denied outright (file://, gopher://,
+            # ftp://, data:, javascript:, ldap:, chrome://, …).
             return ScopeDecision(
                 target,
                 False,
-                f"scheme {scheme!r} not allowed (only http/https)",
+                f"scheme {scheme!r} is not an allowed target kind",
             )
+        host = _extract_host(cleaned)
+        if host is None:
+            return ScopeDecision(
+                target, False, "unparseable host in URL target"
+            )
+        return _match_host_or_deny(target, host, allowlist, scheme)
 
-    host = _extract_host(target)
+    # Kind 5: bare hostname or IP.
+    host = _extract_host(cleaned)
     if host is None:
         return ScopeDecision(target, False, "unparseable target")
+    return _match_host_or_deny(target, host, allowlist, "bare host")
+
+
+def _match_host_or_deny(
+    target: str,
+    host: str,
+    allowlist: tuple[str, ...],
+    kind_label: str,
+) -> ScopeDecision:
+    """Shared tail: run `host` against `allowlist` with a consistent
+    reason string that names the matched target kind."""
     if not allowlist:
         return ScopeDecision(target, False, "scope allowlist is empty")
     if _allowlist_match(host, allowlist):
-        return ScopeDecision(target, True, f"host {host!r} in allowlist")
+        return ScopeDecision(
+            target, True, f"{kind_label}: host {host!r} in allowlist"
+        )
     return ScopeDecision(
-        target, False, f"host {host!r} not in allowlist"
+        target,
+        False,
+        f"{kind_label}: host {host!r} not in allowlist",
     )
 
 
