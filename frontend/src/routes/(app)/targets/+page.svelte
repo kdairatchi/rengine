@@ -224,23 +224,54 @@
 		if (!activeProject) return;
 
 		let summaryTimer: ReturnType<typeof setTimeout> | undefined;
+		// Per-target cooldown: enrichment finishes in 4+ phases (WHOIS, DNS, BGP,
+		// overall) per target. Without this, 100 enriching targets fire ~400 GETs
+		// in a burst and trip the API rate limiter → cascading 429s across the
+		// whole page. We coalesce to at most one fetch-per-target per 2s window.
+		const COOLDOWN_MS = 2000;
+		const MAX_INFLIGHT = 3;
+		const lastFetched = new Map<string, number>();
+		const inflight = new Set<string>();
+		const queue: string[] = [];
+
+		async function drain() {
+			while (queue.length && inflight.size < MAX_INFLIGHT) {
+				const id = queue.shift()!;
+				if (inflight.has(id)) continue;
+				const last = lastFetched.get(id) ?? 0;
+				if (Date.now() - last < COOLDOWN_MS) continue;
+				inflight.add(id);
+				void targetsApi
+					.get(id)
+					.then(
+						(fresh) => targetsStore.optimisticUpdateTarget(id, fresh),
+						() => {}
+					)
+					.finally(() => {
+						lastFetched.set(id, Date.now());
+						inflight.delete(id);
+						if (queue.length) void drain();
+					});
+			}
+		}
+
 		const unsub = sseStore.on<ActivityLog>(
 			SSEChannel.project(activeProject.id),
 			SSEEventType.ACTIVITY,
-			async (event) => {
+			(event) => {
 				if (!event.target_id) return;
 				const type = event.event_type ?? '';
-
 				if (!type.endsWith('.completed') && !type.endsWith('.failed')) return;
 
 				clearTimeout(summaryTimer);
 				summaryTimer = setTimeout(() => void targetsStore.refreshSummary(), 500);
-				try {
-					const fresh = await targetsApi.get(event.target_id);
-					targetsStore.optimisticUpdateTarget(event.target_id, fresh);
-				} catch {
-					// ignore
-				}
+
+				const id = event.target_id;
+				if (inflight.has(id) || queue.includes(id)) return;
+				const last = lastFetched.get(id) ?? 0;
+				if (Date.now() - last < COOLDOWN_MS) return;
+				queue.push(id);
+				void drain();
 			}
 		);
 
