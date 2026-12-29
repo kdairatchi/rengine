@@ -71,6 +71,52 @@ async def lifespan(_app: FastAPI):
             logger.warning(
                 "marketplace artifact-provider sync skipped: %s", _mkt_exc
             )
+
+        # Marketplace sync — one BINARY pack per VulnScanner (nuclei,
+        # krait, npm_audit, ...). Also probes availability() so the
+        # Marketplace UI's health column reflects "binary present on
+        # worker" without the operator having to click each row.
+        try:
+            from app.core.database import async_db_session
+            from app.services.marketplace import MarketplaceService
+            from shared.definitions.vulnerabilities import SCANNER_LABELS
+            from shared.models.marketplace import MarketplacePackHealth
+            from stages.vulnerability_scan.scanners import scanners as _scanners
+
+            scanner_seed: list[tuple[str, str, str, str | None]] = []
+            availability: dict[str, tuple[bool, str | None]] = {}
+            for slug, cls in _scanners().items():
+                label = SCANNER_LABELS.get(slug, cls.label)
+                desc = (getattr(cls, "__doc__", "") or "").strip().splitlines()
+                desc_str = desc[0] if desc else "Vulnerability scanner."
+                binary = getattr(cls, "binary", None)
+                scanner_seed.append((slug, label, desc_str, binary))
+                # Probe availability WITHOUT constructing the scanner (no ctx).
+                import shutil
+                from tools.runner import tool_path
+                if binary:
+                    found = shutil.which(binary, path=tool_path())
+                    availability[slug] = (
+                        bool(found),
+                        None if found else f"{binary} not on worker PATH",
+                    )
+                else:
+                    availability[slug] = (True, None)
+            async with async_db_session() as _session:
+                svc = MarketplaceService(_session)
+                await svc.sync_vuln_scanners(scanner_seed)
+                for slug, (ok, note) in availability.items():
+                    await svc.set_health(
+                        slug,
+                        MarketplacePackHealth.HEALTHY
+                        if ok
+                        else MarketplacePackHealth.UNHEALTHY,
+                        note,
+                    )
+        except Exception as _mkt_exc:  # noqa: BLE001
+            logger.warning(
+                "marketplace vuln-scanner sync skipped: %s", _mkt_exc
+            )
     except Exception as e:
         logger.exception("Failed to initialize the application: %s", e)
         raise e

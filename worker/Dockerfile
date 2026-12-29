@@ -219,6 +219,16 @@ COPY worker/pyproject.toml worker/uv.lock ./
 
 RUN uv sync --no-install-project --locked
 
+# Krait active-injection scanner (github.com/kdairatchi/krait) — baked
+# in from git so VulnScanner.availability() finds it without an
+# operator bind-mount. Pinned by ref for reproducibility; bump this
+# tag to roll krait forward.
+ARG KRAIT_REF=main
+RUN uv pip install --python /app/.venv/bin/python3 \
+    "git+https://github.com/kdairatchi/krait.git@${KRAIT_REF}" \
+ && ln -sf /app/.venv/bin/krait /usr/local/bin/krait \
+ && ln -sf /app/.venv/bin/krait-filter /usr/local/bin/krait-filter
+
 CMD ["uv", "run", "celery", "-A", "app.celery", "worker"]
 
 

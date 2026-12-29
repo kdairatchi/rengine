@@ -848,6 +848,79 @@ class MarketplaceService:
             await self.session.refresh(row)
         return [_to_read(r) for r in upserted]
 
+    async def sync_vuln_scanners(
+        self, scanners: Iterable[tuple[str, str, str, str | None]]
+    ) -> list[PackRead]:
+        """Idempotent upsert for the auto-discovered VulnScanner classes.
+
+        Mirrors sync_artifact_providers() so the vulnerability-scan fleet
+        (nuclei, krait, npm_audit, ...) surfaces in /marketplace/packs
+        alongside the artifact-analysis providers. One pack per scanner,
+        kind=BINARY, keyed by Scanner enum value as slug.
+
+        `scanners` is an iterable of (slug, name, description, binary):
+        binary is the CLI name VulnScanner.availability() checks, or None
+        for pure-python scanners (npm_audit). Rows absent from the DB are
+        inserted as state=INSTALLED; rows already present are left alone
+        except for name/description refresh (operator-set health stays).
+        """
+        now = utc_now()
+        existing_by_slug = {
+            r.slug: r
+            for r in (
+                await self.session.execute(
+                    select(MarketplacePack).where(
+                        MarketplacePack.kind
+                        == MarketplacePackKind.BINARY.value,
+                        MarketplacePack.slug.in_(
+                            [slug for slug, _n, _d, _b in scanners]
+                        ),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        }
+        upserted: list[MarketplacePack] = []
+        for slug, name, description, _binary in scanners:
+            existing = existing_by_slug.get(slug)
+            clamped_desc = description[:400]
+            if existing is not None:
+                dirty = False
+                if existing.name != name:
+                    existing.name = name
+                    dirty = True
+                if (existing.description or "") != clamped_desc:
+                    existing.description = clamped_desc
+                    dirty = True
+                if dirty:
+                    existing.updated_at = now
+                    self.session.add(existing)
+                continue
+            row = MarketplacePack(
+                slug=slug,
+                name=name,
+                kind=MarketplacePackKind.BINARY.value,
+                state=MarketplacePackState.INSTALLED.value,
+                description=clamped_desc,
+                installed_at=now,
+                health_status=MarketplacePackHealth.UNKNOWN.value,
+            )
+            self.session.add(row)
+            self._record_event(
+                pack_slug=slug,
+                event_type="registered",
+                from_state=None,
+                to_state=MarketplacePackState.INSTALLED.value,
+                actor="startup_sync",
+                message="auto-registered from VulnScanner registry",
+            )
+            upserted.append(row)
+        await self.session.commit()
+        for row in upserted:
+            await self.session.refresh(row)
+        return [_to_read(r) for r in upserted]
+
     async def set_health(
         self,
         slug: str,
