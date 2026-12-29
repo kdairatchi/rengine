@@ -60,10 +60,9 @@ Money (operator Phase 3a review):
 - `cost_usd` is `Numeric(12, 6)`, not Float. Float accumulation
   across thousands of findings drifts and Phase 5-04 correlation
   double-counts; Numeric keeps the audit log reconciliation exact.
-- StrixRun.max_budget_usd / spent_usd are still Float (Phase 1
-  oversight). Planned Phase 3b-α commit converts them — kept out
-  of this commit because that change touches every writer and
-  deserves its own review.
+- StrixRun.max_budget_usd / spent_usd are also `Numeric(12, 6)`
+  as of migration `59d3eedd3a7e` (Phase 3b-α.1). The Phase 1
+  oversight is closed; the whole Strix money stack is Decimal.
 
 Audit + suppression (operator Phase 3a review):
 

@@ -82,6 +82,36 @@ def _minimal_config(**overrides) -> StrixRunConfig:
 # ----- exit_codes ------------------------------------------------
 
 
+class TestStrixRunMoneyColumnsAreDecimal(unittest.TestCase):
+    """Operator Phase 3a.1-review follow-up: without an
+    isinstance(..., Decimal) check anywhere, a future revert of the
+    sa_type=Numeric(12,6) change passes every behavioural test because
+    Decimal("1.500000") == 1.5 in Python. These two assertions pin the
+    column type at the model level, independent of the service fixture
+    (which has a pre-existing bootstrap issue unrelated to 3b-α)."""
+
+    def test_max_budget_usd_annotation_is_decimal(self):
+        import decimal as _d
+        from shared.models.strix_run import StrixRun
+        self.assertIs(
+            StrixRun.model_fields["max_budget_usd"].annotation, _d.Decimal
+        )
+
+    def test_spent_usd_annotation_is_decimal(self):
+        import decimal as _d
+        from shared.models.strix_run import StrixRun
+        self.assertIs(
+            StrixRun.model_fields["spent_usd"].annotation, _d.Decimal
+        )
+
+    def test_default_max_budget_is_decimal_instance(self):
+        import decimal as _d
+        from shared.models.strix_run import StrixRun
+        row = StrixRun(target="https://example.com/")
+        self.assertIsInstance(row.max_budget_usd, _d.Decimal)
+        self.assertIsInstance(row.spent_usd, _d.Decimal)
+
+
 class TestExitCodes(unittest.TestCase):
     def test_zero_is_clean(self):
         self.assertEqual(validate_exit_code(0).outcome, RunOutcome.CLEAN)
@@ -427,11 +457,14 @@ class TestPrepareInstructionFile(unittest.TestCase):
         self.assertIn("hunter2!", body)
 
         # Build argv with that instruction file and assert creds
-        # are NOT in argv (ps-invisible).
+        # are NOT in argv (ps-invisible). `mcp_config_path` is a
+        # stub here — the acceptance test is about credential
+        # isolation, not MCP wiring.
         result = build_argv(
             cfg_with_creds,
             rengine_run_label="r1",
             instruction_file_path=str(path),
+            mcp_config_path="/sandbox/mcp.json",
         )
         assert_no_credentials_in_argv(
             result.argv, cfg_with_creds.credentials

@@ -1,9 +1,14 @@
 """[sidecar-ok: Phase 3a pure config→argv mapper for the Strix run-type provider. Extends the strix service module Phase 1 opened; not a parallel registry. The argv builder sits beside scope.py (which gates targets BEFORE argv is built) and config.py (which produces the Strix --config JSON for LiteLLM — a separate concern). No stock arg-builder covers the clamped-request → CLI-args transform for a run-type provider.]
 
 Strix CLI mapper — pure function
-`build_argv(config, *, rengine_run_label, instruction_file_path=None,
-mcp_config_path=None, target_list_fallback_dir=None,
+`build_argv(config, *, rengine_run_label, mcp_config_path,
+instruction_file_path=None, target_list_fallback_dir=None,
 container_reachable_llm_url=None)` → `BuildArgvResult`.
+
+`mcp_config_path` is REQUIRED — deny-all runs still pass a path
+to a `{"mcpServers": {}}` file, never omit the flag. This is a
+signature-level contract so no caller can accidentally fall back
+to a stale `~/.strix/mcp-servers.json` inside the sandbox container.
 
 Contract:
 
@@ -172,8 +177,8 @@ def build_argv(
     config: "StrixRunConfig",
     *,
     rengine_run_label: str,
+    mcp_config_path: str,
     instruction_file_path: str | None = None,
-    mcp_config_path: str | None = None,
     target_list_fallback_dir: str | os.PathLike[str] | None = None,
     container_reachable_llm_url: str | None = None,
 ) -> BuildArgvResult:
@@ -184,16 +189,34 @@ def build_argv(
     target count is >= TARGET_LIST_FALLBACK_THRESHOLD). The caller
     deletes that file after the run exits.
 
+    `mcp_config_path` is REQUIRED (no default), even for a deny-all
+    run. The invariant is "every Strix invocation passes
+    `--mcp-config`" — the runner writes `{"mcpServers": {}}` for
+    deny-all, writes the allowlisted servers otherwise, but NEVER
+    omits the flag. This keeps a stale `~/.strix/mcp-servers.json`
+    inside the sandbox container from silently re-enabling MCP.
+    The signature-level requirement means 3b-β cannot compile a
+    call that omits it (operator Phase 3a.1-review fix).
+
     Raises `StrixConfigError(exit_code=2)` on:
       - CIDR target wider than /24 (IPv4) or /120 (IPv6).
       - Loopback LLM URL (worker-portable contract).
       - Empty `rengine_run_label`.
+      - Empty `mcp_config_path` (contract violation — the caller
+        must write a deny-all file and pass its path, not omit
+        the flag).
       - Expanded target count > `ARG_MAX_INLINE_LIMIT` with no
         `target_list_fallback_dir`.
     """
 
     if not rengine_run_label or not rengine_run_label.strip():
         raise StrixConfigError("rengine_run_label is required")
+
+    if not mcp_config_path or not mcp_config_path.strip():
+        raise StrixConfigError(
+            "mcp_config_path is required (pass a path to a "
+            "deny-all file if MCP is off — never omit the flag)"
+        )
 
     _assert_worker_portable_llm(container_reachable_llm_url)
 
@@ -221,11 +244,11 @@ def build_argv(
     args.extend(("--max-turns", str(config.max_turns)))
 
     # MCP config path — the runner wrote a deny-all or allowlist
-    # file and passed its path here. Always emitted when the caller
-    # supplies the path, so a stale ~/.strix/mcp-servers.json can't
-    # silently re-enable MCP inside the sandbox container.
-    if mcp_config_path:
-        args.extend(("--mcp-config", mcp_config_path))
+    # file and passed its path here. ALWAYS emitted (required param,
+    # validated above). This is how we keep a stale
+    # ~/.strix/mcp-servers.json inside the sandbox container from
+    # silently re-enabling MCP.
+    args.extend(("--mcp-config", mcp_config_path))
 
     # Expand all targets first so we know whether to use fallback.
     expanded: list[str] = []

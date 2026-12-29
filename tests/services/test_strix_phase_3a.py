@@ -83,8 +83,16 @@ def _minimal_config(**overrides) -> StrixRunConfig:
 
 def _argv(cfg: StrixRunConfig, **kwargs) -> tuple[str, ...]:
     """Call build_argv with sensible defaults, return the argv tuple
-    only (BuildArgvResult.argv). Test shorthand."""
+    only (BuildArgvResult.argv). Test shorthand.
+
+    `mcp_config_path` defaults to a stub path — build_argv requires
+    it (even deny-all passes a path, never omits the flag) so the
+    stub lets other test cases exercise orthogonal behavior without
+    restating it every call. Tests that care about the flag assert
+    on the value explicitly.
+    """
     kwargs.setdefault("rengine_run_label", "test-run")
+    kwargs.setdefault("mcp_config_path", "/sandbox/mcp.json")
     return build_argv(cfg, **kwargs).argv
 
 
@@ -144,9 +152,31 @@ class TestCliMapShape(unittest.TestCase):
         idx = argv.index("--mcp-config")
         self.assertEqual(argv[idx + 1], "/sandbox/mcp.json")
 
-    def test_mcp_config_omitted_when_path_not_passed(self):
+    def test_mcp_config_path_is_required(self):
+        """Operator Phase 3a.1-review fix: --mcp-config is ALWAYS
+        emitted (deny-all file for off, allowlist file for on).
+        Omitting the path is a contract violation — raise at build
+        time instead of silently falling back to ~/.strix/mcp-servers.json
+        inside the sandbox container."""
+        with self.assertRaises(StrixConfigError):
+            build_argv(
+                _minimal_config(),
+                rengine_run_label="test-run",
+                mcp_config_path="",
+            )
+        # Keyword omitted entirely → TypeError from the required
+        # keyword-only parameter. The runner cannot compile a call
+        # that leaves it out.
+        with self.assertRaises(TypeError):
+            build_argv(  # noqa: PLE1101 — intentional missing kwarg
+                _minimal_config(),
+                rengine_run_label="test-run",
+            )
+
+    def test_mcp_config_always_emitted(self):
+        """Even for a minimal config, --mcp-config is in argv."""
         argv = _argv(_minimal_config())
-        self.assertNotIn("--mcp-config", argv)
+        self.assertIn("--mcp-config", argv)
 
     def test_instruction_file_flag_when_path_provided(self):
         argv = _argv(
@@ -226,18 +256,30 @@ class TestCliMapShape(unittest.TestCase):
 
     def test_empty_rengine_run_label_raises(self):
         with self.assertRaises(StrixConfigError):
-            build_argv(_minimal_config(), rengine_run_label="")
+            build_argv(
+                _minimal_config(),
+                rengine_run_label="",
+                mcp_config_path="/sandbox/mcp.json",
+            )
 
     def test_whitespace_rengine_run_label_raises(self):
         with self.assertRaises(StrixConfigError):
-            build_argv(_minimal_config(), rengine_run_label="   ")
+            build_argv(
+                _minimal_config(),
+                rengine_run_label="   ",
+                mcp_config_path="/sandbox/mcp.json",
+            )
 
     def test_rengine_run_label_not_emitted_in_argv(self):
         """The label is a rengine-side identifier. Strix never sees
         it. It must not appear anywhere in argv (not as a flag, not
         as a positional)."""
         cfg = _minimal_config()
-        argv = build_argv(cfg, rengine_run_label="my-unique-label-42").argv
+        argv = build_argv(
+            cfg,
+            rengine_run_label="my-unique-label-42",
+            mcp_config_path="/sandbox/mcp.json",
+        ).argv
         self.assertNotIn("my-unique-label-42", argv)
         self.assertNotIn("--rengine_run_label", argv)
         self.assertNotIn("--run-name", argv)
@@ -327,6 +369,7 @@ class TestCliMapCidrExpansion(unittest.TestCase):
             result = build_argv(
                 _minimal_config(targets=["10.0.0.0/24"]),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 target_list_fallback_dir=td,
             )
             # Fallback path taken.
@@ -342,7 +385,8 @@ class TestCliMapCidrExpansion(unittest.TestCase):
     def test_ipv4_slash_23_rejected(self):
         cfg = _minimal_config(targets=["10.0.0.0/23"])
         with self.assertRaises(StrixConfigError) as ctx:
-            build_argv(cfg, rengine_run_label="r1")
+            build_argv(cfg, rengine_run_label="r1",
+mcp_config_path="/sandbox/mcp.json",)
         self.assertEqual(ctx.exception.exit_code, 2)
         self.assertIn("/24", str(ctx.exception))
 
@@ -358,14 +402,16 @@ class TestCliMapCidrExpansion(unittest.TestCase):
         no longer the analog of IPv4 /24. Cap is /120 now."""
         cfg = _minimal_config(targets=["2001:db8::/112"])
         with self.assertRaises(StrixConfigError) as ctx:
-            build_argv(cfg, rengine_run_label="r1")
+            build_argv(cfg, rengine_run_label="r1",
+mcp_config_path="/sandbox/mcp.json",)
         self.assertEqual(ctx.exception.exit_code, 2)
         self.assertIn("/120", str(ctx.exception))
 
     def test_ipv6_slash_119_rejected(self):
         cfg = _minimal_config(targets=["2001:db8::/119"])
         with self.assertRaises(StrixConfigError):
-            build_argv(cfg, rengine_run_label="r1")
+            build_argv(cfg, rengine_run_label="r1",
+mcp_config_path="/sandbox/mcp.json",)
 
     def test_ipv6_slash_120_allowed_via_fallback(self):
         """A /120 is 256 addresses — crosses the fallback threshold."""
@@ -373,6 +419,7 @@ class TestCliMapCidrExpansion(unittest.TestCase):
             result = build_argv(
                 _minimal_config(targets=["2001:db8::/120"]),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 target_list_fallback_dir=td,
             )
             self.assertIn("--target-list", result.argv)
@@ -400,6 +447,7 @@ class TestCliMapTargetListFallback(unittest.TestCase):
             result = build_argv(
                 _minimal_config(targets=targets),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 target_list_fallback_dir=td,
             )
             self.assertNotIn("--target-list", result.argv)
@@ -412,6 +460,7 @@ class TestCliMapTargetListFallback(unittest.TestCase):
             result = build_argv(
                 _minimal_config(targets=targets),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 target_list_fallback_dir=td,
             )
             self.assertIn("--target-list", result.argv)
@@ -431,7 +480,8 @@ class TestCliMapTargetListFallback(unittest.TestCase):
         targets = [f"https://host-{i}.test" for i in range(count)]
         cfg = _minimal_config(targets=targets)
         with self.assertRaises(StrixConfigError) as ctx:
-            build_argv(cfg, rengine_run_label="r1")
+            build_argv(cfg, rengine_run_label="r1",
+mcp_config_path="/sandbox/mcp.json",)
         self.assertEqual(ctx.exception.exit_code, 2)
         self.assertIn("ARG_MAX_INLINE_LIMIT", str(ctx.exception))
 
@@ -442,6 +492,7 @@ class TestCliMapWorkerPortable(unittest.TestCase):
             build_argv(
                 _minimal_config(),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 container_reachable_llm_url="http://127.0.0.1:1337/v1",
             )
 
@@ -450,6 +501,7 @@ class TestCliMapWorkerPortable(unittest.TestCase):
             build_argv(
                 _minimal_config(),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 container_reachable_llm_url="http://localhost:1337/v1",
             )
 
@@ -458,6 +510,7 @@ class TestCliMapWorkerPortable(unittest.TestCase):
             build_argv(
                 _minimal_config(),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 container_reachable_llm_url="127.0.0.1:1337",
             )
 
@@ -468,6 +521,7 @@ class TestCliMapWorkerPortable(unittest.TestCase):
             build_argv(
                 _minimal_config(),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 container_reachable_llm_url="http://[::1]:1337/v1",
             )
 
@@ -476,6 +530,7 @@ class TestCliMapWorkerPortable(unittest.TestCase):
             build_argv(
                 _minimal_config(),
                 rengine_run_label="r1",
+                mcp_config_path="/sandbox/mcp.json",
                 container_reachable_llm_url="::1",
             )
 

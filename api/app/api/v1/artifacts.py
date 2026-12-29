@@ -1082,7 +1082,10 @@ def _run_out(r) -> StrixScanOut:
         state=r.state,
         ai_connection_id=r.ai_connection_id,
         project_id=r.project_id,
-        max_budget_usd=r.max_budget_usd,
+        # DB column is Numeric(12, 6) — StrixScanOut.max_budget_usd
+        # is a Pydantic float. Pydantic v2 coerces Decimal → float
+        # cleanly; explicit float() makes the contract legible.
+        max_budget_usd=float(r.max_budget_usd),
         max_turns=r.max_turns,
         instruction=r.instruction,
         result_json=r.result_json or {},

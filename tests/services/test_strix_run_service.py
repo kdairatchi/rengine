@@ -13,6 +13,7 @@ The thin DB-lifecycle (queue a row, read it back) is what we keep here
 from __future__ import annotations
 
 import asyncio
+import decimal
 import sys
 import unittest
 import uuid
@@ -65,6 +66,12 @@ class QueueAndGet(unittest.TestCase):
                 self.assertEqual(row.state, StrixRunState.QUEUED.value)
                 self.assertEqual(row.target, "https://x.example/")
                 self.assertEqual(row.max_budget_usd, 1.5)
+                # Phase 3b-α.1: money columns are Decimal, NOT float.
+                # Without this assertion a future revert to Float
+                # would pass every behavioural test because
+                # Decimal('1.500000') == 1.5 in Python.
+                self.assertIsInstance(row.max_budget_usd, decimal.Decimal)
+                self.assertIsInstance(row.spent_usd, decimal.Decimal)
                 self.assertIsNone(row.started_at)
                 self.assertIsNone(row.finished_at)
 
