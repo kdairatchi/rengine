@@ -218,6 +218,27 @@ Phase 3 decision point (deferred until a live run produces one, or we inspect th
 
 ---
 
+## Phase 3 carry-forwards (filed 2026-12-29, operator Phase 2.3 close-out)
+
+Two items land in the Phase 3 ticket list so they aren't lost between Phase 2 close and Phase 3 open:
+
+### C1 — CIDR expansion in `cli_map.py`
+
+Natural consequence of Phase 2.3's "CIDR-as-target is rejected." When a target in `strix_targets` (or the campaign scope) is a CIDR, Phase 3's runner must expand it into per-host `-t` args BEFORE argv construction:
+
+- Expand each CIDR against the Phase 2 allowlist (every expanded host must independently pass `enforce_scope_or_raise`).
+- Cap the expansion: `/24` max = 256 hosts; `/23 … /16` (≥512 hosts) refuses with exit 2 (`EXIT_CONFIG_ERROR`), not a silent 65,536-target run.
+- Record the expanded list verbatim in `scope_snapshot` on the StrixRun row so the audit log proves what was actually tested (not just the pre-expansion CIDR string).
+
+Acceptance test (Phase 3): config with `strix_targets=["10.0.0.0/30"]` + allowlist `("10.0.0.0/24",)` → argv contains `-t 10.0.0.0 -t 10.0.0.1 -t 10.0.0.2 -t 10.0.0.3`, scope_snapshot records all four, `/16` config raises `StrixConfigError(exit_code=2)`.
+
+### C2 — Credential rendering + .strixignore wiring (restated from Phase 2.1 commit)
+
+- `strix_credentials` renders into a rengine-controlled `<credentials>` block appended to `--instruction-file`, per-`target_hint` scoped via `enforce_scope_or_raise`, **never in `--instruction` argv**. Phase 3 acceptance test: authenticated run against Juice Shop with creds from `strix_credentials` — assert the block appears in the temp instruction file; assert credentials are not visible in `ps` output.
+- `.strixignore` → `read_strixignore()` is a PRE-MOUNT COPY FILTER. Phase 3 deletes matching files from the source copy before `-t <scratch-dir>` is passed to Strix (not a Strix CLI flag).
+
+---
+
 ## Phase 3 entry gate summary
 
 | Item | Status | Blocker |
