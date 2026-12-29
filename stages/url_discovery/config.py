@@ -22,6 +22,7 @@ _PROVIDER_LABELS = {
     EndpointSource.SITEMAP.value: "robots.txt and sitemaps",
     EndpointSource.CRAWL.value: "Crawl",
     EndpointSource.ARCHIVE.value: "Public archives",
+    EndpointSource.PARAM_MINING.value: "Parameter URLs (paramspider)",
     EndpointSource.JS.value: "Source maps",
     EndpointSource.API_SPEC.value: "API schemas",
 }
