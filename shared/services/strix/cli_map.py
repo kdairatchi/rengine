@@ -1,50 +1,103 @@
 """[sidecar-ok: Phase 3a pure config→argv mapper for the Strix run-type provider. Extends the strix service module Phase 1 opened; not a parallel registry. The argv builder sits beside scope.py (which gates targets BEFORE argv is built) and config.py (which produces the Strix --config JSON for LiteLLM — a separate concern). No stock arg-builder covers the clamped-request → CLI-args transform for a run-type provider.]
 
-Strix CLI mapper — pure function `build_argv(config, *, run_name, container_reachable_llm_url)` → argv tuple.
+Strix CLI mapper — pure function
+`build_argv(config, *, rengine_run_label, instruction_file_path=None,
+mcp_config_path=None, target_list_fallback_dir=None,
+container_reachable_llm_url=None)` → `BuildArgvResult`.
 
 Contract:
 
 - Always emits `-n` (non-interactive) — never leaves Strix in TUI mode.
 - Always emits explicit `-m <mode>` — never relies on Strix's own default.
-- Always emits `--max-budget` when the operator set one (omitted only
-  for explicit unlimited runs, which the caller must opt into by
-  passing `budget_usd=None`; omission is already how Strix interprets
-  unlimited).
+- Always emits explicit `--scope-mode <mode>`.
 - Always emits `--max-turns <N>` — the Phase 2 clamp already picked
   a safe default by scan_mode.
-- CIDR expansion: a CIDR entry in the ALLOWLIST is fine; a CIDR as a
-  TARGET is rejected by scope.py. But the operator may have resolved
-  a CIDR to a per-host target list upstream — this function accepts
-  CIDR strings in `targets` AND expands them to per-host `-t` args
-  here, so the runner has one place that owns target expansion.
-  - /24 or smaller: fine (up to 256 hosts).
-  - /23 or larger (more hosts than /24): `StrixConfigError(exit=2)`.
-  - IPv6 CIDR: same /112 cap (65k hosts; /111 rejected).
+- `--max-budget` emitted when `config.budget_usd` is set; omitted for
+  explicit unlimited runs.
+- `--diff-base` emitted only when `config.scope_mode == "diff"` AND a
+  `config.diff_base` is set (per operator Phase 3a review).
+- `--mcp-config <path>` emitted when `mcp_config_path` is passed —
+  the runner ALWAYS writes an MCP config (deny-all = empty
+  `{"mcpServers": {}}`) and passes the path here, so a stale
+  `~/.strix/mcp-servers.json` in the container can't silently
+  re-enable MCP. Phase 3b-α's `prepare_mcp_config()` writes the file.
+- `--workspace-file <src>:<dest>` emitted per entry in
+  `config.workspace_files`. The Phase 2 config carries `WorkspaceFile`
+  tuples (host_path, dest); this function emits one flag per.
+- `--instruction-file <path>` emitted when `instruction_file_path` is
+  passed. The credentials `<credentials>` block is rendered into
+  that file by `shared/services/strix/credentials.py`; argv stays
+  credential-free so `ps` on the sandbox container never reveals a
+  secret.
 
-Worker-portable contract (per operator Phase 3 note):
+Target emission:
 
-- Never emits `127.0.0.1` or `localhost` in argv. The container
-  reachable LLM URL is passed in explicitly; the runner takes it
-  from `local_discovery` (host.docker.internal:*) or from env
-  `LLM_API_BASE`, and if the runner tries to pass a loopback URL
-  this function raises.
-- Never reads the host filesystem. Instruction file + workspace file
-  paths are opaque strings that Phase 3b's runner will have already
-  copied into the mounted scratch dir. This function only emits them.
+- CIDR expansion (C1 carry-forward):
+  - IPv4 /24 or smaller: fine (up to 254 usable hosts).
+  - IPv4 /23 or wider: `StrixConfigError(exit_code=2)`.
+  - IPv6 /120 or smaller: fine (up to 256 addresses, matches IPv4 /24).
+  - IPv6 /119 or wider: `StrixConfigError(exit_code=2)`.
+  - Non-CIDR `/`-strings (paths): pass through unchanged.
+- ARG_MAX guard (operator Phase 3a review): when the total expanded
+  target count is ≥ `TARGET_LIST_FALLBACK_THRESHOLD` (50), the
+  function writes the targets to a tempfile under
+  `target_list_fallback_dir` and emits ONE `--target-list <path>`
+  argv entry instead of N `-t` args. Keeps argv readable in the
+  audit log and well under ARG_MAX. Callers that want to force
+  inline `-t` emission (unit tests, small target lists) pass
+  `target_list_fallback_dir=None` and the function stays inline for
+  any count — but raises if the count would push argv over
+  `ARG_MAX_INLINE_LIMIT`.
 
-Phase 3a tests cover:
+Denylist (operator Phase 3a review):
 
-- argv shape across all scan_mode / scope_mode combinations.
-- CIDR expansion counts and /23 reject.
-- loopback LLM URL reject.
-- credential block present as --instruction-file arg, NEVER in argv.
-- --no-open belongs on `strix view`, not main — this function is for
-  main; view argv is a separate helper.
+- `--update` is NEVER emitted. The runner invokes the binary as
+  `["strix", ...argv]`, never `["strix", "cloud", ...]` or
+  `["strix", "auth", ...]`. The test suite asserts this invariant.
+- `--no-open` is a `strix view` SUBCOMMAND flag. `build_argv` is
+  for main scan runs; it NEVER emits `--no-open`. Use
+  `build_view_argv` for the sidecar.
+
+`rengine_run_label` (operator Phase 3a review):
+
+- Strix does NOT accept a `--run-name` flag for FRESH runs; it
+  auto-names the directory under `./strix_runs/<auto>/`.
+- `rengine_run_label` is a rengine-side label recorded on the
+  `StrixRun` row. It is NOT emitted to argv.
+- Phase 3b's `parse_strix_runs_dir()` diffs `./strix_runs/` before
+  and after to discover the Strix-generated directory name, then
+  binds it to the `rengine_run_label`.
+- The resume case uses `-r <run_name>` where `<run_name>` is the
+  STRIX-GENERATED directory name discovered earlier, not the rengine
+  label. Fresh vs. resume are separate argv-building functions:
+  `build_argv` for fresh, `build_resume_argv` for resume.
+
+`container_reachable_llm_url` (operator Phase 3a review):
+
+- VALIDATION ONLY. This parameter is not emitted anywhere in argv.
+  Strix reads its LLM config from env (`STRIX_LLM`, `LLM_API_BASE`,
+  `LLM_API_KEY`) or a `--config` file; the actual injection is
+  Phase 3b-α's `prepare_env()` or `config.py`'s business.
+- `build_argv` validates it fails the worker-portable contract
+  (loopback → raise) so Phase 3b-α doesn't have to re-validate.
+- IPv6 literal loopback (`http://[::1]:1337/v1`) is also rejected.
+
+Phase 3b opens in two halves:
+  - 3b-α (no smoke dependency): prepare_instruction_file,
+    prepare_mcp_config, prepare_workspace_files, prepare_env,
+    parse_strix_runs_dir — pure prep functions this module feeds.
+  - 3b-β (gated on smoke): strix_runner.py lifecycle,
+    progress.py streaming, audit.py writer invocation.
 """
 
 from __future__ import annotations
 
 import ipaddress
+import os
+import tempfile
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from shared.services.strix.run_config import StrixConfigError
@@ -52,54 +105,85 @@ from shared.services.strix.run_config import StrixConfigError
 if TYPE_CHECKING:  # pragma: no cover
     from shared.services.strix.run_config import StrixRunConfig
 
-# IPv4 /24 is 256 hosts. Any wider network (prefix length < 24) is
-# refused. Operators needing a /23 run scope must pass the scope as
-# an allowlist entry and enumerate the two /24s as separate target
+# IPv4 /24 is 254 usable hosts. Any wider network (prefix length < 24)
+# is refused. Operators needing a /23 run scope must pass it as an
+# allowlist entry and enumerate the two /24s as separate target
 # lists — explicit > implicit.
 CIDR_HOST_LIMIT_PREFIX_V4 = 24
-# IPv6 mirror: /112 is 65k hosts. Wider networks are refused.
-CIDR_HOST_LIMIT_PREFIX_V6 = 112
+# IPv6 mirror: /120 is 256 addresses, the IPv6 analog of IPv4 /24
+# (per operator Phase 3a review — /112 would be 65k, blows argv).
+CIDR_HOST_LIMIT_PREFIX_V6 = 120
+
+# When expanded target count hits this, switch to `--target-list <path>`
+# instead of N `-t` args. Keeps argv under ARG_MAX AND audit-log
+# readable. Operator-chosen (Phase 3a review): 50.
+TARGET_LIST_FALLBACK_THRESHOLD = 50
+
+# Hard cap for inline `-t` when no fallback dir is passed. 300 keeps
+# argv string length under ~16 KiB for typical URL lengths.
+ARG_MAX_INLINE_LIMIT = 300
 
 # Loopbacks + unspecifieds + link-local are rejected in the LLM URL
 # because the sandbox container can't reach them from inside its own
-# netns. Expanded in the worker-portable contract test.
+# netns. Includes the IPv6 literal `[::1]` form.
 _LOOPBACK_HOST_PREFIXES: tuple[str, ...] = (
     "localhost",
     "127.",
     "::1",
     "[::1]",
+    "[::1]:",
     "0.0.0.0",
 )
+
+
+@dataclass(frozen=True, slots=True)
+class BuildArgvResult:
+    """Argv + any side-effect paths the caller is responsible for
+    cleaning up after the run.
+
+    `target_list_path` is set when the `--target-list` fallback
+    fired. The caller (Phase 3b's runner) deletes it after the run
+    exits so a successful cleanup doesn't leak the expanded target
+    list to the next operator's filesystem.
+    """
+
+    argv: tuple[str, ...]
+    target_list_path: Path | None = None
 
 
 def build_argv(
     config: "StrixRunConfig",
     *,
-    run_name: str,
+    rengine_run_label: str,
     instruction_file_path: str | None = None,
+    mcp_config_path: str | None = None,
+    target_list_fallback_dir: str | os.PathLike[str] | None = None,
     container_reachable_llm_url: str | None = None,
-) -> tuple[str, ...]:
-    """Produce the argv tuple for `strix` from a validated config.
+) -> BuildArgvResult:
+    """Produce the argv for a FRESH `strix` run from a validated config.
 
-    Pure: no I/O, no DB, no filesystem reads. The runner is
-    responsible for having copied instruction / workspace files into
-    the mounted scratch dir and passing their IN-SANDBOX paths here.
+    Pure except for the `--target-list` fallback (which writes a
+    tempfile under `target_list_fallback_dir` when the expanded
+    target count is >= TARGET_LIST_FALLBACK_THRESHOLD). The caller
+    deletes that file after the run exits.
 
     Raises `StrixConfigError(exit_code=2)` on:
-      - CIDR target wider than /24 (IPv4) or /112 (IPv6).
-      - Loopback LLM URL passed in (worker-portable contract).
-      - Empty run_name.
+      - CIDR target wider than /24 (IPv4) or /120 (IPv6).
+      - Loopback LLM URL (worker-portable contract).
+      - Empty `rengine_run_label`.
+      - Expanded target count > `ARG_MAX_INLINE_LIMIT` with no
+        `target_list_fallback_dir`.
     """
 
-    if not run_name or not run_name.strip():
-        raise StrixConfigError("run_name is required")
+    if not rengine_run_label or not rengine_run_label.strip():
+        raise StrixConfigError("rengine_run_label is required")
 
     _assert_worker_portable_llm(container_reachable_llm_url)
 
     args: list[str] = ["strix"]
 
-    # Non-interactive FIRST — this flag flips Strix out of TUI mode
-    # and is the one the runner can never afford to miss.
+    # Non-interactive FIRST — flips Strix out of TUI mode and is the
+    # one the runner can never afford to miss.
     args.append("-n")
 
     # Scan mode — always explicit, never default.
@@ -107,7 +191,9 @@ def build_argv(
 
     # Scope mode — always explicit.
     args.extend(("--scope-mode", config.scope_mode))
-    if config.diff_base:
+    # diff-base is ONLY meaningful with --scope-mode diff; emit
+    # only then.
+    if config.scope_mode == "diff" and config.diff_base:
         args.extend(("--diff-base", config.diff_base))
 
     # Budget — omit only when operator explicitly chose unlimited.
@@ -117,27 +203,43 @@ def build_argv(
     # Turns.
     args.extend(("--max-turns", str(config.max_turns)))
 
-    # Severity floor is a POST-filter — rengine side. Not emitted to
-    # strix argv (Strix's --fail-on sets exit-code behavior, not
-    # severity filtering of findings).
+    # MCP config path — the runner wrote a deny-all or allowlist
+    # file and passed its path here. Always emitted when the caller
+    # supplies the path, so a stale ~/.strix/mcp-servers.json can't
+    # silently re-enable MCP inside the sandbox container.
+    if mcp_config_path:
+        args.extend(("--mcp-config", mcp_config_path))
 
-    # Targets — with CIDR expansion.
+    # Expand all targets first so we know whether to use fallback.
+    expanded: list[str] = []
     for raw_target in config.targets:
-        for expanded in _expand_cidr_or_passthrough(raw_target):
-            args.extend(("-t", expanded))
-
+        expanded.extend(_expand_cidr_or_passthrough(raw_target))
     # API endpoints (OpenAPI / Postman paths — already in-sandbox).
-    for endpoint in config.api_endpoints:
-        args.extend(("-t", endpoint))
+    expanded.extend(config.api_endpoints)
 
-    # MCP allowlist — emitted as repeated --mcp-server flags. Phase 2
-    # kept this opt-in; empty tuple means MCP disabled, which Strix
-    # interprets as "no MCP servers wired" by not passing the flag.
-    for server in config.mcp_allowlist:
-        args.extend(("--mcp-server", server))
+    target_list_path: Path | None = None
+    if (
+        target_list_fallback_dir is not None
+        and len(expanded) >= TARGET_LIST_FALLBACK_THRESHOLD
+    ):
+        target_list_path = _write_target_list(
+            expanded, Path(target_list_fallback_dir)
+        )
+        args.extend(("--target-list", str(target_list_path)))
+    else:
+        if len(expanded) > ARG_MAX_INLINE_LIMIT:
+            raise StrixConfigError(
+                f"expanded target count {len(expanded)} exceeds "
+                f"ARG_MAX_INLINE_LIMIT {ARG_MAX_INLINE_LIMIT}; pass a "
+                "target_list_fallback_dir so cli_map can use the "
+                "--target-list fallback"
+            )
+        for target in expanded:
+            args.extend(("-t", target))
 
-    # Workspace files — same assumption as instruction file: the
-    # runner copied them into the mount, these are in-sandbox paths.
+    # Workspace files — emit one --workspace-file flag per entry.
+    # The Phase 2 clamp has already coerced to (host_path, dest)
+    # tuples; Strix accepts both PATH and PATH:DEST shapes.
     for wf in config.workspace_files:
         if wf.dest:
             args.extend(("--workspace-file", f"{wf.host_path}:{wf.dest}"))
@@ -151,11 +253,31 @@ def build_argv(
     if instruction_file_path:
         args.extend(("--instruction-file", instruction_file_path))
 
-    # Resume — only when explicitly requested.
-    if config.resume_run:
-        args.extend(("-r", config.resume_run))
+    return BuildArgvResult(
+        argv=tuple(args),
+        target_list_path=target_list_path,
+    )
 
-    return tuple(args)
+
+def build_resume_argv(
+    *,
+    strix_run_name: str,
+) -> tuple[str, ...]:
+    """Argv for resuming an existing Strix run via `-r <RUN>`.
+
+    Fresh vs. resume are deliberately split (operator Phase 3a
+    review): resume takes the Strix-generated directory name, not
+    the rengine label. Targets are already known from the prior
+    run — no `-t` on resume. Mode / budget / turns carry over in
+    `./strix_runs/<name>/config`; resume doesn't re-emit them.
+
+    Returns a plain argv tuple (no BuildArgvResult wrapper) — resume
+    cannot trigger the `--target-list` fallback.
+    """
+
+    if not strix_run_name or not strix_run_name.strip():
+        raise StrixConfigError("strix_run_name is required for resume")
+    return ("strix", "-n", "-r", strix_run_name)
 
 
 def build_view_argv(
@@ -166,16 +288,16 @@ def build_view_argv(
 ) -> tuple[str, ...]:
     """Argv for `strix view <RUN> --host H --port P --no-open`.
 
-    Phase 4-08 sidecar reuse: rengine reverse-proxies to this binding
-    so the native Strix web UI is available inside rengine without
-    rebuilding the agent graph.
+    Phase 4-08 sidecar reuse: rengine reverse-proxies to this
+    binding so the native Strix web UI is available inside rengine
+    without rebuilding the agent graph.
 
-    `host` defaults to 127.0.0.1 because the SIDECAR binds locally;
-    rengine's nginx proxies to it. The sidecar is the only port-bound
-    surface — the proxy auth happens in nginx, not Strix.
+    `host` defaults to 127.0.0.1 — the sidecar binds locally;
+    rengine's nginx proxies to it. Auth lives in nginx, not Strix.
 
-    `--no-open` is required: the sidecar is headless, there's no
-    browser to spawn.
+    `--no-open` is required: the sidecar is headless, no browser to
+    spawn. (`--no-open` belongs on `strix view`, NEVER on main
+    scan argv — see the test suite's `test_main_argv_has_no_--no-open`.)
     """
 
     if not run_name or not run_name.strip():
@@ -200,21 +322,21 @@ def build_view_argv(
 
 
 def _assert_worker_portable_llm(url: str | None) -> None:
-    """Reject loopback LLM URLs passed into argv building.
+    """Reject loopback LLM URLs. VALIDATION ONLY — not emitted in argv.
 
     Worker-portable contract (operator Phase 3 note): the runner
     must not assume the sandbox container can reach the host via
     loopback. The URL must already be `host.docker.internal:...`
-    or an externally-resolvable hostname/IP. `None` is fine — the
-    LLM URL goes into the Strix --config JSON (built by config.py),
-    not argv; this is the contract that whatever argv DOES carry
-    about the LLM endpoint must be container-reachable.
+    or an externally-resolvable hostname/IP.
+
+    `None` is fine — the LLM URL goes into Strix's env or --config
+    JSON (built by Phase 3b-α's prepare_env / config.py), not argv.
+    This function enforces that WHATEVER the runner eventually
+    injects for the LLM endpoint is container-reachable.
     """
     if url is None:
         return
     lowered = url.lower().strip()
-    # Strip scheme for prefix check — http://127.0.0.1 and 127.0.0.1
-    # both count.
     for scheme in ("http://", "https://", "ws://", "wss://"):
         if lowered.startswith(scheme):
             lowered = lowered[len(scheme):]
@@ -240,14 +362,11 @@ def _expand_cidr_or_passthrough(target: str) -> tuple[str, ...]:
     if "/" not in stripped:
         return (stripped,)
 
-    # CIDR detection: must parse AND have a numeric suffix. Strings
-    # like "example.com/path" fail here cleanly.
     try:
         network = ipaddress.ip_network(stripped, strict=False)
     except ValueError:
         return (stripped,)
 
-    # Respect the per-family prefix limit.
     if isinstance(network, ipaddress.IPv4Network):
         if network.prefixlen < CIDR_HOST_LIMIT_PREFIX_V4:
             raise StrixConfigError(
@@ -263,7 +382,7 @@ def _expand_cidr_or_passthrough(target: str) -> tuple[str, ...]:
                 f"IPv6 CIDR {stripped!r} is wider than /"
                 f"{CIDR_HOST_LIMIT_PREFIX_V6} "
                 f"({network.num_addresses} hosts); split it into "
-                "per-/112 target lists or widen the allowlist and "
+                "per-/120 target lists or widen the allowlist and "
                 "enumerate hosts explicitly"
             )
 
@@ -274,21 +393,56 @@ def _expand_cidr_or_passthrough(target: str) -> tuple[str, ...]:
     return tuple(str(h) for h in network.hosts())
 
 
+def _write_target_list(
+    targets: list[str],
+    directory: Path,
+) -> Path:
+    """Write `targets` to a tempfile for `--target-list`.
+
+    One target per line, UTF-8. The caller (Phase 3b's runner) is
+    responsible for deleting this file after the run completes.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    # Use a predictable basename anchored to a uuid so a crash
+    # leaves a file an operator can find and clean up.
+    fname = f"strix-target-list-{uuid.uuid4().hex[:12]}.txt"
+    path = directory / fname
+    with path.open("w", encoding="utf-8") as fh:
+        for target in targets:
+            fh.write(target.rstrip("\n"))
+            fh.write("\n")
+    return path
+
+
 def _fmt_budget(usd: float) -> str:
     """Format a budget value for Strix's --max-budget.
 
-    Strix accepts floats; we prefer the shortest exact representation
-    so `--max-budget 0.5` doesn't become `--max-budget 0.5000000`.
+    Strix accepts floats; we prefer the shortest exact
+    representation so `--max-budget 0.5` doesn't become
+    `--max-budget 0.5000000`.
     """
-    # Trim trailing zeros but keep at least the decimal point when
-    # the value is not an integer.
     s = f"{usd:.6f}".rstrip("0").rstrip(".")
     return s if s else "0"
 
 
+# Denylist tokens that MUST never appear anywhere in a `strix` run
+# argv, per operator Phase 3a review. The test suite asserts this
+# against every argv the matrix builds.
+DENYLIST_TOKENS: tuple[str, ...] = (
+    "--update",   # self-updater — operator decision
+    "cloud",      # strix cloud subcommand — operator decision
+    "auth",       # strix auth subcommand — operator decision
+)
+
+
 __all__ = [
-    "build_argv",
-    "build_view_argv",
+    "ARG_MAX_INLINE_LIMIT",
+    "BuildArgvResult",
     "CIDR_HOST_LIMIT_PREFIX_V4",
     "CIDR_HOST_LIMIT_PREFIX_V6",
+    "DENYLIST_TOKENS",
+    "TARGET_LIST_FALLBACK_THRESHOLD",
+    "build_argv",
+    "build_resume_argv",
+    "build_view_argv",
 ]

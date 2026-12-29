@@ -5,10 +5,23 @@ shared/models/provider_finding.py (Phase 3a) and
 shared/definitions/provider_finding.py (Phase 1 dataclass — the
 authoritative SHAPE).
 
+Phase 3a review fixes applied in-place (migration on an empty
+table is free; the branch hasn't merged):
+
+- UNIQUE now (run_id, provider, fingerprint) — per-run dedup only,
+  so Phase 5-05 diff mode + Phase 5-02 cross-run correlation keep
+  history.
+- cost_usd Numeric(12, 6) — not Float. Decimal money.
+- vuln_class VARCHAR(64) — not 32. Room for verbose class strings.
+- CHECK constraints on severity + confidence range.
+- suppressed BOOL + suppressed_reason TEXT for Phase 6-01.
+- created_at server_default now() so DB sets it, not the app.
+- Two cross-run indexes for timelines + historical-occurrences.
+
 Fresh 12-hex prefix derived from SHA-256("strix-phase-3a-provider-findings")
 to avoid any collision with the three ids that fix(alembic) 310b021
-already reserved (fcdba09f7d40, 577d2f2c88a8, ec50a1582e69) and with
-the existing simple-hex ids on main.
+reserved (fcdba09f7d40, 577d2f2c88a8, ec50a1582e69) and with the
+existing simple-hex ids on main.
 
 Revision ID: c1673f5d0f83
 Revises: 2eebd071892a
@@ -41,7 +54,7 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(length=64), nullable=False),
         sa.Column("provider_version", sa.String(length=64), nullable=False),
         sa.Column("target", sa.String(length=2000), nullable=False),
-        sa.Column("vuln_class", sa.String(length=32), nullable=False),
+        sa.Column("vuln_class", sa.String(length=64), nullable=False),
         sa.Column("severity", sa.String(length=16), nullable=False),
         sa.Column("title", sa.String(length=500), nullable=False),
         sa.Column("fingerprint", sa.String(length=16), nullable=False),
@@ -53,9 +66,9 @@ def upgrade() -> None:
         ),
         sa.Column(
             "cost_usd",
-            sa.Float(),
+            sa.Numeric(precision=12, scale=6),
             nullable=False,
-            server_default="0.0",
+            server_default="0",
         ),
         sa.Column(
             "runtime_ms",
@@ -77,15 +90,31 @@ def upgrade() -> None:
         ),
         sa.Column("stderr_tail", sa.Text(), nullable=True),
         sa.Column(
+            "suppressed",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("false"),
+        ),
+        sa.Column("suppressed_reason", sa.Text(), nullable=True),
+        sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
             nullable=False,
             server_default=sa.text("now()"),
         ),
         sa.UniqueConstraint(
+            "run_id",
             "provider",
             "fingerprint",
-            name="uq_provider_findings_provider_fingerprint",
+            name="uq_provider_findings_run_provider_fp",
+        ),
+        sa.CheckConstraint(
+            "severity IN ('critical','high','medium','low','info','unknown')",
+            name="ck_provider_findings_severity",
+        ),
+        sa.CheckConstraint(
+            "confidence >= 0.0 AND confidence <= 1.0",
+            name="ck_provider_findings_confidence_range",
         ),
     )
     op.create_index(
@@ -108,9 +137,27 @@ def upgrade() -> None:
         "provider_findings",
         ["created_at"],
     )
+    op.create_index(
+        "ix_provider_findings_provider_created",
+        "provider_findings",
+        ["provider", "created_at"],
+    )
+    op.create_index(
+        "ix_provider_findings_provider_fp_created",
+        "provider_findings",
+        ["provider", "fingerprint", "created_at"],
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_provider_findings_provider_fp_created",
+        table_name="provider_findings",
+    )
+    op.drop_index(
+        "ix_provider_findings_provider_created",
+        table_name="provider_findings",
+    )
     op.drop_index(
         "ix_provider_findings_created_at",
         table_name="provider_findings",
