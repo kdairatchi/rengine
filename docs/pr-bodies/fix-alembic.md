@@ -1,6 +1,8 @@
 # fix(alembic): resolve 3 colliding revision ids + unblock model import
 
 > **Branch**: `kda/fix-alembic` → `kda/main` · **Single commit**: `310b021`
+>
+> _PR body copied from `docs/pr-bodies/fix-alembic.md`; the file is a design artifact, may be removed after merge._
 
 ## Problem
 

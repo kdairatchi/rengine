@@ -1,6 +1,8 @@
 # strix-phase-1 + strix-phase-2 — Strix run-type provider scaffolding
 
-> **Branch**: `kda/strix-phase-2` → `kda/main` (after `kda/fix-alembic` merges) · **8 commits**
+> **Branch**: `kda/strix-phase-2` → `kda/main` (after `kda/fix-alembic` merges) · **9 commits**
+>
+> _PR body copied from `docs/pr-bodies/strix-phase-2.md`; the file is a design artifact, may be removed after merge._
 
 Depends on `fix(alembic)` merging first. This branch is rebased onto it and relies on the new revision ids + the SQLModel annotation fix for `alembic` to load.
 
