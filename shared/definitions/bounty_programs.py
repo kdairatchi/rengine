@@ -197,24 +197,57 @@ ASSET_TYPES: tuple[AssetTypeSpec, ...] = (
         "Free text. Detected ASNs and hostnames can be added",
     ),
     AssetTypeSpec(
-        "APPLE_STORE_APP_ID", "iOS App Store", AssetGroup.MOBILE, None, "smartphone"
+        "APPLE_STORE_APP_ID",
+        "iOS App Store",
+        AssetGroup.MOBILE,
+        TargetType.BINARY,
+        "smartphone",
+        "Operator supplies the signed .ipa; a Binary row carries the App Store id",
     ),
-    AssetTypeSpec("TESTFLIGHT", "TestFlight", AssetGroup.MOBILE, None, "smartphone"),
-    AssetTypeSpec("OTHER_IPA", "iOS .ipa", AssetGroup.MOBILE, None, "smartphone"),
     AssetTypeSpec(
-        "GOOGLE_PLAY_APP_ID", "Google Play", AssetGroup.MOBILE, None, "smartphone"
+        "TESTFLIGHT",
+        "TestFlight",
+        AssetGroup.MOBILE,
+        TargetType.BINARY,
+        "smartphone",
+        "Operator supplies the build; a Binary row carries the TestFlight link",
     ),
-    AssetTypeSpec("OTHER_APK", "Android .apk", AssetGroup.MOBILE, None, "smartphone"),
+    AssetTypeSpec(
+        "OTHER_IPA", "iOS .ipa", AssetGroup.MOBILE, TargetType.BINARY, "smartphone"
+    ),
+    AssetTypeSpec(
+        "GOOGLE_PLAY_APP_ID",
+        "Google Play",
+        AssetGroup.MOBILE,
+        TargetType.APK,
+        "smartphone",
+        "Operator supplies the .apk; a Target row carries the Play package id",
+    ),
+    AssetTypeSpec(
+        "OTHER_APK", "Android .apk", AssetGroup.MOBILE, TargetType.APK, "smartphone"
+    ),
     AssetTypeSpec(
         "WINDOWS_APP_STORE_APP_ID",
         "Microsoft Store",
         AssetGroup.MOBILE,
-        None,
+        TargetType.BINARY,
         "app-window",
     ),
-    AssetTypeSpec("SOURCE_CODE", "Source code", AssetGroup.CODE, None, "file-code"),
     AssetTypeSpec(
-        "DOWNLOADABLE_EXECUTABLES", "Executable", AssetGroup.CODE, None, "binary"
+        "SOURCE_CODE",
+        "Source code",
+        AssetGroup.CODE,
+        TargetType.BINARY,
+        "file-code",
+        "A Binary row with a source_repo chip pointing at the repo URL",
+    ),
+    AssetTypeSpec(
+        "DOWNLOADABLE_EXECUTABLES",
+        "Executable",
+        AssetGroup.CODE,
+        TargetType.BINARY,
+        "binary",
+        "Operator supplies the shipped binary",
     ),
     AssetTypeSpec("AI_MODEL", "AI model", AssetGroup.OTHER, None, "brain"),
     AssetTypeSpec("HARDWARE", "Hardware / IoT", AssetGroup.OTHER, None, "cpu"),
@@ -468,6 +501,20 @@ def submission_state(raw: str | None) -> SubmissionState:
     return SubmissionState.CLOSED
 
 
+_ARTIFACT_ASSET_KEYS: frozenset[str] = frozenset(
+    {
+        "APPLE_STORE_APP_ID",
+        "TESTFLIGHT",
+        "OTHER_IPA",
+        "GOOGLE_PLAY_APP_ID",
+        "OTHER_APK",
+        "WINDOWS_APP_STORE_APP_ID",
+        "SOURCE_CODE",
+        "DOWNLOADABLE_EXECUTABLES",
+    }
+)
+
+
 def normalize_identifier(asset_type: str | None, identifier: str) -> str | None:
     """The scannable value behind a scope entry, or None when there is not one."""
     value = strip_control(identifier or "").strip()
@@ -476,6 +523,18 @@ def normalize_identifier(asset_type: str | None, identifier: str) -> str | None:
     spec = asset_type_spec(asset_type)
     if spec.key not in IMPORTABLE_TYPES:
         return None
+
+    # Artifact assets (binary/APK/source) are identified by a URL, a
+    # store package id, or a repo URL — none of which a host-strip
+    # would survive. The Binary/Target row is created with the raw
+    # identifier as its target_value; the actual blob is attached
+    # later (operator upload) or auto-fetched by a future carepackage
+    # provider (play-store download, GitHub clone).
+    if spec.key in _ARTIFACT_ASSET_KEYS:
+        normalized = value[:MAX_TARGET_VALUE]
+        if not normalized or "*" in normalized:
+            return None
+        return normalized
 
     stripped = _SCHEME.sub("", value).strip()
     host, _, path = stripped.partition("/")
@@ -521,6 +580,14 @@ def target_for_scope(
     value = normalize_identifier(asset_type, identifier)
     if not value:
         return None
+    # Artifact asset types short-circuit the host-shaped validators:
+    # a Play Store package id or a GitHub URL would never pass
+    # validate_target(), yet both are legitimate TargetType.APK /
+    # TargetType.BINARY seeds that the artifact ingest pipeline
+    # resolves later.
+    spec = asset_type_spec(asset_type)
+    if spec.key in _ARTIFACT_ASSET_KEYS and spec.target_type is not None:
+        return value[:MAX_TARGET_VALUE], spec.target_type
     target_type = validate_target(value)
     if not target_type:
         return None

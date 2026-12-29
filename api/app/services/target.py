@@ -663,11 +663,34 @@ class TargetService:
         return sorted(wanted - set(rows.scalars().all()))
 
     async def ensure_targets(
-        self, values: list[str], project_id: UUID, user_id, *, attach: bool = True
+        self,
+        values: list[str],
+        project_id: UUID,
+        user_id,
+        *,
+        attach: bool = True,
+        type_overrides: dict[str, TargetType] | None = None,
     ) -> list[Target]:
-        """The project's targets for these values, creating any that do not exist yet."""
+        """The project's targets for these values, creating any that do not exist yet.
+
+        ``type_overrides`` maps a raw input value to the TargetType the
+        caller already resolved — used when importing H1/Bugcrowd scopes
+        of kind SOURCE_CODE / OTHER_APK / etc., where the identifier is
+        a GitHub URL or Play package id that the host-shaped
+        ``validate_target`` would otherwise reject. For artifact types
+        the raw value is NOT normalized through ``normalize_target_value``
+        (which assumes a hostname-shaped input).
+        """
         wanted: dict[str, TargetType] = {}
+        overrides = type_overrides or {}
         for raw in values:
+            override = overrides.get(raw)
+            if override is not None and override in {TargetType.BINARY, TargetType.APK}:
+                value = (raw or "").strip()[:MAX_TARGET_VALUE_LEN]
+                if not value or value in wanted:
+                    continue
+                wanted[value] = override
+                continue
             value = normalize_target_value(raw)
             if not value or value in wanted:
                 continue
@@ -675,7 +698,7 @@ class TargetService:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST, detail=_VALUE_TOO_LONG
                 )
-            target_type = validate_target(value)
+            target_type = override or validate_target(value)
             if not target_type:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,

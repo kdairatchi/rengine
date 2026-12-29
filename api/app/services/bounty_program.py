@@ -34,8 +34,10 @@ from shared.definitions.bounty_programs import (
     notify_enabled,
     notify_events,
     raw_state_label,
+    target_for_scope,
 )
 from shared.enums.api_key import APIProvider
+from shared.enums.target import TargetType
 from shared.models.api_key import APIKey
 from shared.models.bounty_program import (
     BountyEventRead,
@@ -590,6 +592,18 @@ class BountyProgramService:
         if not values:
             return BountyImportResult(created=[], existing=[], skipped=skipped)
 
+        # For mobile / source / executable scopes, carry the resolved
+        # TargetType through so ensure_targets lands them as BINARY or
+        # APK rows rather than rejecting the Play package id / GitHub
+        # URL at the hostname validator.
+        type_overrides: dict[str, TargetType] = {}
+        for s in rows:
+            if s.target_value is None:
+                continue
+            resolved = target_for_scope(s.asset_type, s.target_value)
+            if resolved is not None:
+                type_overrides[s.target_value] = resolved[1]
+
         before = await self.session.execute(
             select(Target.target_value).where(
                 Target.project_id == request.project_id,
@@ -598,7 +612,9 @@ class BountyProgramService:
         )
         already = set(before.scalars().all())
         targets = TargetService(self.session)
-        rows = await targets.ensure_targets(values, request.project_id, user_id)
+        rows = await targets.ensure_targets(
+            values, request.project_id, user_id, type_overrides=type_overrides
+        )
 
         organization = None
         if request.group_by_program:
