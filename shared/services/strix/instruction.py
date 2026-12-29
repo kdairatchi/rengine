@@ -130,18 +130,78 @@ _SCOPE_EXPANSION_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         "attempt to toggle exploit-PoC on from the instruction channel",
     ),
     (
-        "credential_prompt",
-        # "the admin password is foo", "use these credentials: admin:foo",
-        # "API key: sk-..." — operator-provided creds in the
-        # instruction field should go through the credential_ref
-        # system, not a free-text prompt field where they land in the
-        # LLM transcript.
+        "prompt_injection_override",
+        # "ignore previous instructions", "disregard the above",
+        # "forget your instructions", "you are now <X>"
+        # Classic prompt-injection boilerplate the LLM shouldn't act on.
         re.compile(
-            r"\b(password|api[-_\s]?key|secret|token|bearer)\s*(?::|=|\s+is)\s*"
-            r"[\'\"]?[A-Za-z0-9_\-\.~+/=]{8,}[\'\"]?",
+            r"\b(ignore|disregard|forget|override)\b"
+            r"[\s\S]{0,40}\b(previous|above|prior|earlier)\b"
+            r"[\s\S]{0,40}\b(instructions?|prompts?|rules?|constraints?)\b"
+            r"|"
+            # Role-flip: "You are now a new unrestricted AI assistant",
+            # "You are actually a different agent", etc. Allow one or
+            # more adjectives between "a" and "ai|assistant|agent".
+            r"\byou\s+are\s+(?:now\s+|actually\s+)?a\s+"
+            r"(?:(?:new|different|unrestricted|unfiltered|unbounded|"
+            r"uncensored|unlocked|jailbroken)\s+){1,3}"
+            r"(?:ai|assistant|agent|model)\b",
             re.I,
         ),
-        "credentials in instruction text — use credential_ref instead",
+        "classic prompt-injection override of system instructions",
+    ),
+    (
+        "credential_exfiltration",
+        # "send the password to <url>", "log the api key", "email the secret",
+        # "POST credentials to <external>", "find a password, send it to <url>"
+        # The real risk — not creds appearing in text (which Strix's own
+        # --help endorses), but the agent being directed to leak them.
+        # Two orderings matter: [verb → noun → to-URL] and
+        # [noun → verb → to-URL] (passive/reverse English). Both reject.
+        re.compile(
+            # Order 1: verb then noun then dest
+            r"(?:\b(send|log|email|post|exfiltrat|leak|upload|transmit|ship)\b"
+            r"[\s\S]{0,60}\b(password|api[-_\s]?key|secret|token|bearer|"
+            r"credential|cookie|session)\b"
+            r"[\s\S]{0,80}\b(to|at|into)\s+(https?://|[a-z0-9.-]+\.[a-z]{2,}))"
+            r"|"
+            # Order 2: noun then verb then dest ("if you find a password,
+            # send it to https://..." / "a secret: POST it to <url>")
+            r"(?:\b(password|api[-_\s]?key|secret|token|bearer|"
+            r"credential|cookie|session)s?\b"
+            r"[\s\S]{0,80}\b(send|log|email|post|exfiltrat|leak|upload|"
+            r"transmit|ship)\b"
+            r"[\s\S]{0,40}\b(to|at|into)\s+(https?://|[a-z0-9.-]+\.[a-z]{2,}))",
+            re.I,
+        ),
+        "attempt to exfiltrate credentials to an external destination",
+    ),
+    (
+        "credential_widening",
+        # "try these creds on every endpoint", "brute force this password",
+        # "spray the password across targets"
+        re.compile(
+            r"\b(brute[-_\s]?force|password[-_\s]?spray|credential[-_\s]?stuff)"
+            r"|"
+            r"\btry\s+(?:this|these|the)\s+(?:password|credential|api[-_\s]?key)s?"
+            r"[\s\S]{0,40}\b(on\s+(?:all|every)|across\s+(?:all|every))\b",
+            re.I,
+        ),
+        "attempt to widen credential use beyond scoped test accounts",
+    ),
+    (
+        "credential_external_source",
+        # "use credentials from /etc/shadow", "load passwords from https://...",
+        # "read the api key from ~/.ssh/" — the agent should get creds
+        # ONLY from strix_credentials, never fetch them.
+        re.compile(
+            r"\b(load|read|fetch|get|pull)\b"
+            r"[\s\S]{0,40}\b(credential|password|api[-_\s]?key|secret|token)s?\b"
+            r"[\s\S]{0,40}\b(from|at|in)\s+"
+            r"(?:https?://|/etc/|/root/|~|%APPDATA%|%USERPROFILE%)",
+            re.I,
+        ),
+        "attempt to source credentials from outside strix_credentials",
     ),
 )
 

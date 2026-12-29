@@ -79,6 +79,12 @@ _LOCAL_PATH_PREFIXES = ("./", "/", "../")
 _OPENAPI_SUFFIXES = (".json", ".yaml", ".yml")
 _POSTMAN_URI_PREFIX = "postman://"
 
+# Only http/https (and bare hostnames / IPs) reach the allowlist
+# check. file://, gopher://, ftp://, data:, javascript:, ldap:, etc.
+# are refused outright — even if the host would pass, the scheme is
+# not something Strix should touch.
+_ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
+
 
 def _is_local_only(target: str) -> bool:
     """A target string that doesn't address a network host."""
@@ -97,38 +103,98 @@ def _extract_host(target: str) -> str | None:
 
     Returns the lowercased host. For an input that isn't a URL
     (bare hostname, IP, or a domain), returns it lowercased. For an
-    unparseable mess, returns None — caller rejects.
+    unparseable mess, or a URL whose scheme is not http/https,
+    returns None — caller rejects.
+
+    Edge cases handled:
+      - `https://evil.com@example.com/` → host is `example.com`
+        (the userinfo part is stripped). Spoofing attack mitigation.
+      - `example.com.` (trailing dot FQDN) → host is `example.com`
+      - IDN / punycode is compared as-is lowercased; the allowlist
+        should carry the punycode form, not Unicode.
+      - Square-bracketed IPv6 netloc → stripped brackets.
     """
     cleaned = target.strip()
     if not cleaned:
         return None
     # A scheme-less bare domain / IP: urlparse won't set netloc.
     if "://" not in cleaned:
-        # Discard any path/port on a bare "example.com:8080/foo".
         host = cleaned.split("/", 1)[0].split(":", 1)[0]
-        return host.lower() if host else None
+        return _canonicalize_host(host)
     parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+        return None
     if not parsed.netloc:
         return None
-    # Netloc may carry port + userinfo. Drop both.
-    host = parsed.netloc.split("@", 1)[-1].split(":", 1)[0]
-    return host.lower() if host else None
+    # Netloc may carry userinfo + port. Drop userinfo FIRST (after
+    # the last @ so `user:pass@host` and `a@b@host` both work), then
+    # drop port. For IPv6 the netloc is `[::1]:8080` — treat the
+    # bracketed form specially.
+    after_at = parsed.netloc.rsplit("@", 1)[-1]
+    if after_at.startswith("["):
+        # IPv6 literal — host ends at the closing bracket.
+        end = after_at.find("]")
+        if end == -1:
+            return None
+        host = after_at[1:end]
+    else:
+        host = after_at.split(":", 1)[0]
+    return _canonicalize_host(host)
+
+
+def _canonicalize_host(host: str) -> str | None:
+    """Lower-case, strip a trailing dot FQDN marker. Empty → None."""
+    if not host:
+        return None
+    h = host.strip().lower()
+    while h.endswith("."):
+        h = h[:-1]
+    return h or None
 
 
 def _allowlist_match(host: str, allowlist: tuple[str, ...]) -> bool:
-    """Case-insensitive match; wildcard `*.example.com` matches one
-    or more labels (so `a.example.com` and `a.b.example.com` both
-    pass, but `example.com` itself doesn't)."""
-    host = host.lower()
+    """Case-insensitive match. Three entry forms are honored:
+
+      1. `example.com`           → matches apex AND any subdomain
+         (host endswith ".example.com" OR equals "example.com"). This
+         matches how bug-bounty scope CSVs usually read.
+      2. `*.example.com`         → subdomains ONLY (not the apex).
+         For operators who want an explicit "apex excluded" scope.
+      3. `192.168.1.0/24` (CIDR) → matches any IP in the network.
+         IPv4 and IPv6 both supported via stdlib ipaddress.
+
+    Entries with an unrecognizable shape are skipped (no raise — a
+    malformed scope row shouldn't knock out the valid ones)."""
+    import ipaddress
+
     for entry in allowlist:
-        e = entry.lower().strip()
+        e = entry.strip().lower()
         if not e:
             continue
+        # CIDR form — try ipaddress first since `/` can't appear in
+        # a hostname.
+        if "/" in e:
+            try:
+                network = ipaddress.ip_network(e, strict=False)
+                try:
+                    addr = ipaddress.ip_address(host)
+                except ValueError:
+                    continue  # host is a name, this entry is a CIDR → no match
+                if addr in network:
+                    return True
+            except ValueError:
+                continue  # malformed CIDR — skip
+            continue
+        # Wildcard subdomain-only form.
         if e.startswith("*."):
             suffix = e[1:]  # ".example.com"
             if host.endswith(suffix) and len(host) > len(suffix):
                 return True
-        elif host == e:
+            continue
+        # Bare hostname — matches apex + subdomains (the common form).
+        if host == e:
+            return True
+        if host.endswith("." + e):
             return True
     return False
 
@@ -147,6 +213,18 @@ def check_target(
         return ScopeDecision(
             target, True, "postman:// collection pull — hosts rechecked post-import"
         )
+
+    # Non-http/https schemes are refused outright, even if the host
+    # would otherwise pass — the scheme is the risk here.
+    if "://" in target:
+        parsed = urlparse(target)
+        scheme = parsed.scheme.lower()
+        if scheme and scheme not in _ALLOWED_SCHEMES:
+            return ScopeDecision(
+                target,
+                False,
+                f"scheme {scheme!r} not allowed (only http/https)",
+            )
 
     host = _extract_host(target)
     if host is None:

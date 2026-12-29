@@ -72,10 +72,13 @@ _SEVERITY_FLOORS: tuple[str, ...] = (
 
 # Scan-mode-specific defaults for the per-agent turn cap. Picked by
 # the clamp helper when the operator leaves `max_turns` unset.
+# Deep lands at 300 (below Strix's own 500 default) because a deep
+# run with 500 turns per agent can rack up tokens before the budget
+# cap fires; 300 is the sweet spot per operator review 2026-12-29.
 MAX_TURNS_BY_MODE: dict[str, int] = {
     "quick": 80,
     "standard": 200,
-    "deep": 500,
+    "deep": 300,
 }
 MAX_TURNS_HARD_CAP = 500  # matches Strix's own --max-turns default
 MAX_RUNTIME_HARD_CAP_MIN = 720  # 12 hours
@@ -89,6 +92,29 @@ class WorkspaceFile:
 
     host_path: str
     dest: str  # relative to /workspace in sandbox
+
+
+@dataclass(frozen=True, slots=True)
+class StrixCredential:
+    """A structured per-run credential — operator's answer to Strix's
+    documented 'use these credentials: admin:password123' instruction
+    pattern, but routed through a typed field so the sanitizer can
+    keep rejecting raw credential strings in strix_instruction.
+
+    Phase 3 renders these into a rengine-controlled <credentials>
+    block inside --instruction-file, scoped by `target_hint`
+    (which must itself pass enforce_scope_or_raise before the block
+    lands in the file).
+
+    `notes` is free-text (passes through the sanitizer so an
+    attempt to smuggle a scope-expansion directive here still trips
+    the detector).
+    """
+
+    username: str
+    password: str
+    target_hint: str  # host/URL the creds apply to; must be in-scope
+    notes: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +142,7 @@ class StrixRunConfig:
     min_free_ram_mb: int = DEFAULT_MIN_FREE_RAM_MB
     resume_run: str | None = None
     enable_exploit_poc: bool = False
+    credentials: tuple[StrixCredential, ...] = field(default_factory=tuple)
     clamped_notes: tuple[str, ...] = field(default_factory=tuple)
 
     @classmethod
@@ -204,6 +231,8 @@ class StrixRunConfig:
 
         enable_exploit_poc = bool(raw.get("enable_exploit_poc", False))
 
+        credentials = _coerce_credentials(raw.get("credentials"))
+
         return cls(
             targets=targets,
             ai_connection_id=ai_conn,
@@ -223,6 +252,7 @@ class StrixRunConfig:
             min_free_ram_mb=min_free_ram_mb,
             resume_run=resume_run,
             enable_exploit_poc=enable_exploit_poc,
+            credentials=credentials,
             clamped_notes=tuple(notes),
         )
 
@@ -253,6 +283,41 @@ def _coerce_str_tuple(raw) -> tuple[str, ...]:
         return tuple(str(x).strip() for x in raw if str(x).strip())
     except TypeError:
         return ()
+
+
+def _coerce_credentials(raw) -> tuple[StrixCredential, ...]:
+    """Accept list[dict] or list[StrixCredential]. Reject empty
+    username/password/target_hint — the whole point of structured
+    credentials is you can't accidentally pass blank values; if an
+    operator wants an unauthenticated run they omit the field entirely."""
+    if raw is None:
+        return ()
+    out: list[StrixCredential] = []
+    for item in raw:
+        if isinstance(item, StrixCredential):
+            out.append(item)
+            continue
+        if not isinstance(item, dict):
+            raise StrixConfigError(
+                f"credentials entry has unsupported shape: {item!r}"
+            )
+        username = str(item.get("username", "")).strip()
+        password = str(item.get("password", "")).strip()
+        target_hint = str(item.get("target_hint", "")).strip()
+        notes = str(item.get("notes", "")).strip()
+        if not username or not password or not target_hint:
+            raise StrixConfigError(
+                "credentials entry requires username, password, target_hint"
+            )
+        out.append(
+            StrixCredential(
+                username=username,
+                password=password,
+                target_hint=target_hint,
+                notes=notes,
+            )
+        )
+    return tuple(out)
 
 
 def _coerce_workspace_files(raw) -> tuple[WorkspaceFile, ...]:
@@ -374,6 +439,7 @@ __all__ = [
     "MAX_TURNS_BY_MODE",
     "MAX_TURNS_HARD_CAP",
     "StrixConfigError",
+    "StrixCredential",
     "StrixRunConfig",
     "WorkspaceFile",
 ]

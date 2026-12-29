@@ -1,22 +1,31 @@
-"""[sidecar-ok: Phase 2 .strixignore reader for the Strix run-provider. Mirrors the shape of stages/artifact_analysis/providers/vulnhuntr_runner._read_vulnhuntrignore but Strix targets are a mix of local paths and URLs — we can't reuse the Vulnhuntr function directly without pulling that whole module in. Kept small and standalone.]
+"""[sidecar-ok: Phase 2 .strixignore reader — PRE-MOUNT COPY FILTER. Strix CLI has no --exclude flag and no evidence it reads .strixignore natively (operator review 2026-12-29). This module feeds the Phase 3 source-copy step so excluded files never land in the mount; mirrors how Vulnhuntr's runner filters its extracted copy. NOT wired to any Strix CLI flag.]
 
-Read a `.strixignore` file next to a Strix target — same syntax as
-`.vulnhuntrignore` / `.gitignore`.
+Read a `.strixignore` file for the Strix-run pre-mount copy filter.
 
-Phase 0 checklist item 5 asks whether Strix itself supports path
-exclusions through a `.strixignore` or config block. Until we know
-the answer (one of the two remaining smoke tasks), rengine's loader
-reads the file on this side and either (a) filters the extracted
-local-path target tree before the mount or (b) passes Strix the
-narrower target list. Both paths get the same parser.
+**Purpose**: Phase 3's runner extracts source into a scratch copy
+(so the original blob store stays untouched — see docs/strix-cli-v1.8.md
+§13.6), then DELETES files matching these patterns from the copy
+before `-t <scratch-dir>` is passed to Strix. Strix never sees the
+patterns themselves; it sees the narrower tree.
 
-Syntax (matches .gitignore convention):
+**Why it lives beside scope.py, not inside vulnhuntr_runner.py**:
+Vulnhuntr's `_apply_include_exclude_filters` handles a single .py
+tree. Strix targets are heterogeneous (code, OpenAPI specs, Postman
+dumps), so the glob set + walk strategy differ. Shared pattern,
+separate call sites.
+
+**Syntax (matches .gitignore convention)**:
   - One pattern per line.
   - Blank lines ignored.
   - Lines starting with `#` ignored.
   - Leading/trailing whitespace stripped.
   - Patterns themselves are returned verbatim; glob semantics are
     applied by the caller (same pattern as Vulnhuntr's loader).
+
+If the Phase 0 smoke run discovers Strix DOES respect `.strixignore`
+natively (unlikely given the --help surface), we can keep both paths
+— the copy-filter always runs, and we additionally pass the file via
+`--config`. Default remains copy-filter.
 """
 
 from __future__ import annotations
