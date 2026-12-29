@@ -47,6 +47,19 @@ export interface SecretDetail extends SecretRead {
 	sightings_truncated: boolean;
 }
 
+export interface SecretValidateResponse {
+	secret_id: string;
+	tool: 'keyhound' | 'jwt_hack' | 'none';
+	attempted: boolean;
+	valid: boolean | null;
+	state: string;
+	details: string;
+	capabilities: string[];
+	vulnerabilities: string[];
+	validated_at: string | null;
+	error: string | null;
+}
+
 export interface SecretPage {
 	items: SecretRead[];
 	total: number;

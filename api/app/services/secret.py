@@ -23,6 +23,7 @@ from shared.definitions.secrets import (
     STATE_LABELS,
     STATE_ORDER,
     VALUE_GROUPING,
+    SecretState,
 )
 from shared.definitions.surface import SurfaceDimension
 from shared.definitions.vulnerabilities import CoverageStatus
@@ -41,7 +42,13 @@ from shared.models.secret import (
     SecretRead,
     SecretSighting,
     SecretSightingRead,
+    SecretValidateResponse,
 )
+from tools.jwt_hack import client as jwt_hack_client
+from tools.jwt_hack.parser import ScanResult as JwtScanResult
+from tools.keyhound import client as keyhound_client
+from tools.keyhound.parser import ValidateResult as KeyhoundValidateResult
+from tools.keyhound.parser import keyhound_type_for
 from shared.services.asset_query import (
     NO_JIT,
     STATEMENT_TIMEOUT,
@@ -474,4 +481,124 @@ class SecretService:
             facets="",
             model=SecretCoverageRead,
             build=build,
+        )
+
+    async def validate(
+        self, scope: ScopeLike, secret_id: UUID
+    ) -> SecretValidateResponse | None:
+        """Dispatch the secret to the right CLI validator and update state.
+
+        - kind == 'jwt'  → jwt-hack scan
+        - kind maps to a keyhound pattern → keyhound validate
+        - otherwise      → attempted=False, state unchanged
+
+        A live-known-invalid result flips the row to SecretState.EXPIRED.
+        Validator metadata lands in Secret.meta under the 'validation' key
+        so the UI can show when the row was validated and by what.
+        """
+        scope = QueryScope.of(scope)
+        row = await self.session.scalar(
+            self._scoped(scope).where(Secret.id == secret_id)
+        )
+        if row is None:
+            return None
+
+        kind = row.kind or ""
+        now = utc_now()
+
+        tool = "none"
+        attempted = False
+        valid: bool | None = None
+        details = ""
+        capabilities: list[str] = []
+        vulnerabilities: list[str] = []
+        error: str | None = None
+        new_state = row.state
+
+        if kind == "jwt":
+            tool = "jwt_hack"
+            attempted = True
+            try:
+                res: JwtScanResult = await jwt_hack_client.scan(row.value)
+            except jwt_hack_client.JwtHackUnavailable as exc:
+                error = str(exc)
+                attempted = False
+                tool = "none"
+            except jwt_hack_client.JwtHackTimeout as exc:
+                error = str(exc)
+            else:
+                if res.strict_decode_ok:
+                    valid = True
+                    vulnerabilities = [
+                        f"{f.severity}:{f.name}" for f in res.vulnerabilities
+                    ]
+                    details = (
+                        f"algorithm={res.algorithm} "
+                        f"vulns={len(res.vulnerabilities)}"
+                    )
+                    # Malformed JWT is expired-by-definition; a decodable
+                    # one stays `exposed` even if no attack finding fired.
+                    new_state = SecretState.EXPOSED.value
+                else:
+                    valid = False
+                    details = res.strict_decode_error or "malformed JWT"
+                    new_state = SecretState.EXPIRED.value
+        else:
+            keyhound_type = keyhound_type_for(kind)
+            if keyhound_type is None:
+                tool = "none"
+                attempted = False
+                details = f"no validator mapping for kind={kind!r}"
+            else:
+                tool = "keyhound"
+                attempted = True
+                try:
+                    kres: KeyhoundValidateResult = await keyhound_client.validate(
+                        keyhound_type, row.value
+                    )
+                except keyhound_client.KeyhoundUnavailable as exc:
+                    error = str(exc)
+                    attempted = False
+                    tool = "none"
+                except keyhound_client.KeyhoundTimeout as exc:
+                    error = str(exc)
+                else:
+                    valid = kres.valid
+                    details = kres.details
+                    capabilities = list(kres.capabilities)
+                    if kres.valid:
+                        new_state = SecretState.EXPOSED.value
+                    else:
+                        # 401/403/404/etc → dead key
+                        new_state = SecretState.EXPIRED.value
+
+        if attempted and error is None:
+            # Persist the state transition + evidence block. The meta
+            # column is JSON; assigning a fresh dict replaces it cleanly.
+            meta = dict(row.meta or {})
+            meta["validation"] = {
+                "tool": tool,
+                "valid": valid,
+                "state": new_state,
+                "details": details,
+                "capabilities": capabilities,
+                "vulnerabilities": vulnerabilities,
+                "validated_at": now.isoformat(),
+            }
+            row.meta = meta
+            row.state = new_state
+            await self.session.commit()
+            await self.session.refresh(row)
+
+        return SecretValidateResponse(
+            secret_id=secret_id,
+            tool=tool,
+            attempted=attempted,
+            valid=valid,
+            state=row.state,
+            details=details,
+            capabilities=capabilities,
+            vulnerabilities=vulnerabilities,
+            validated_at=now if attempted and error is None else None,
+            error=error,
         )

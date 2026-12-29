@@ -17,6 +17,7 @@ from shared.models.secret import (
     SecretFacets,
     SecretFilter,
     SecretPage,
+    SecretValidateResponse,
 )
 
 router = APIRouter(prefix="/secrets", tags=["secrets"])
@@ -101,3 +102,26 @@ async def get_secret(
         )
     response.headers["Cache-Control"] = "no-store"
     return detail
+
+
+@router.post("/{secret_id}/validate", response_model=SecretValidateResponse)
+async def validate_secret(
+    _current_user: CurrentUser,
+    service: Annotated[SecretService, Depends(get_service)],
+    scope: SecretScope,
+    secret_id: UUID,
+    response: Response,
+):
+    """Run keyhound (or jwt-hack for JWTs) against this stored secret.
+
+    Updates Secret.state to `expired` on known-invalid results and keeps
+    `exposed` on live-confirmed credentials. The validator payload lands
+    in Secret.meta.validation for UI rendering.
+    """
+    result = await service.validate(scope, secret_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Secret not found."
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return result

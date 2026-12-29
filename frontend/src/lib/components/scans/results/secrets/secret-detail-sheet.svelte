@@ -28,10 +28,13 @@
 	import { SURFACE, SurfaceDimension } from '$lib/config/surface';
 	import { STATE_BADGE, STATE_LABELS, SOURCE_LABELS } from '$lib/config/secrets';
 	import { SECRETS_MASKED } from '$lib/config/features';
-	import type { SecretDetail } from '$lib/types/secret';
+	import { secretsApi } from '$lib/api/scan-results';
+	import type { SecretDetail, SecretValidateResponse } from '$lib/types/secret';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 
 	interface Props {
 		scanId: string;
+		projectId: string;
 		row: SecretDetail | null;
 		failed?: boolean;
 		onRetry?: () => void;
@@ -42,12 +45,16 @@
 		total?: number;
 		capped?: boolean;
 		onStep?: (dir: -1 | 1) => void;
+		/** called after a successful validate so the parent table can
+		 *  update its in-memory row (state badge + meta) without a refetch */
+		onValidated?: (result: SecretValidateResponse) => void;
 		/** where focus goes when the sheet closes; the table hands it to its cursor row */
 		onCloseAutoFocus?: (e: Event) => void;
 	}
 
 	let {
 		scanId,
+		projectId,
 		row,
 		failed = false,
 		onRetry,
@@ -58,8 +65,28 @@
 		total = 0,
 		capped = false,
 		onStep,
+		onValidated,
 		onCloseAutoFocus
 	}: Props = $props();
+
+	let validating = $state(false);
+	let lastValidation = $state<SecretValidateResponse | null>(null);
+	let validationError = $state<string | null>(null);
+
+	async function validateSecret() {
+		if (!row || validating) return;
+		validating = true;
+		validationError = null;
+		try {
+			const result = await secretsApi.validate(projectId, scanId, row.id);
+			lastValidation = result;
+			onValidated?.(result);
+		} catch (err) {
+			validationError = err instanceof Error ? err.message : 'validate failed';
+		} finally {
+			validating = false;
+		}
+	}
 
 	const DT = 'text-2xs tracking-wide text-muted-foreground uppercase';
 	const WEB = SURFACE[SurfaceDimension.WEB_ASSETS];
@@ -267,6 +294,76 @@
 								</div>
 							</div>
 						{/if}
+					</section>
+
+					<section class="flex flex-col gap-2">
+						<SectionHead icon={ShieldCheck} title="Validate" />
+						<div class="flex flex-col gap-2 rounded-lg border px-3 py-2">
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-xs text-muted-foreground">
+									Run <span class="font-mono"
+										>{row.kind === 'jwt' ? 'jwt-hack' : 'keyhound'}</span
+									>
+									against this value to confirm if it is live.
+								</span>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={validating || withheld}
+									onclick={() => void validateSecret()}
+								>
+									{validating ? 'Validating…' : 'Validate'}
+								</Button>
+							</div>
+							{#if validationError}
+								<div class="text-xs text-destructive">
+									{validationError}
+								</div>
+							{/if}
+							{#if lastValidation}
+								<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+									<dt class={DT}>Tool</dt>
+									<dd class="font-mono">{lastValidation.tool}</dd>
+									{#if lastValidation.attempted}
+										<dt class={DT}>Result</dt>
+										<dd>
+											{#if lastValidation.valid === true}
+												<Badge variant="destructive">Live</Badge>
+											{:else if lastValidation.valid === false}
+												<Badge variant="outline">Dead / rejected</Badge>
+											{:else}
+												<Badge variant="secondary">Unknown</Badge>
+											{/if}
+										</dd>
+										{#if lastValidation.details}
+											<dt class={DT}>Details</dt>
+											<dd class="font-mono break-all">{lastValidation.details}</dd>
+										{/if}
+										{#if lastValidation.capabilities.length}
+											<dt class={DT}>Capabilities</dt>
+											<dd class="flex flex-wrap gap-1">
+												{#each lastValidation.capabilities as c (c)}
+													<Badge variant="outline">{c}</Badge>
+												{/each}
+											</dd>
+										{/if}
+										{#if lastValidation.vulnerabilities.length}
+											<dt class={DT}>Vulnerabilities</dt>
+											<dd class="flex flex-col gap-0.5">
+												{#each lastValidation.vulnerabilities as v (v)}
+													<span class="font-mono">{v}</span>
+												{/each}
+											</dd>
+										{/if}
+									{:else}
+										<dt class={DT}>Result</dt>
+										<dd class="text-muted-foreground">
+											{lastValidation.error ?? lastValidation.details ?? 'not attempted'}
+										</dd>
+									{/if}
+								</dl>
+							{/if}
+						</div>
 					</section>
 
 					<section class="flex flex-col gap-2">

@@ -238,3 +238,19 @@ class SecretFilter(BaseModel):
     offset: int = PydanticField(default=0, ge=0, le=100_000_000)
     sort: str | None = PydanticField(default=None, max_length=20)
     direction: str | None = PydanticField(default=None, max_length=4)
+
+
+class SecretValidateResponse(BaseModel):
+    """Result of running keyhound/jwt-hack against a stored secret."""
+
+    model_config = ConfigDict(extra="forbid")
+    secret_id: uuid.UUID
+    tool: str  # "keyhound" | "jwt_hack" | "none"
+    attempted: bool  # did we actually invoke a validator?
+    valid: bool | None = None  # None = not attempted / parse failed
+    state: str  # the Secret.state written after this call
+    details: str = ""
+    capabilities: list[str] = PydanticField(default_factory=list)
+    vulnerabilities: list[str] = PydanticField(default_factory=list)
+    validated_at: datetime | None = None
+    error: str | None = None

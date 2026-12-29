@@ -718,6 +718,7 @@
 
 <SecretDetailSheet
 	{scanId}
+	{projectId}
 	row={selected}
 	failed={detailFailed}
 	onRetry={() => selected && void openRow(selected)}
@@ -727,6 +728,13 @@
 	{total}
 	capped={totalCapped}
 	onStep={step}
+	onValidated={(result) => {
+		// Keep the live state badge in sync without a full refetch.
+		if (!selected || selected.id !== result.secret_id) return;
+		selected = { ...selected, state: result.state };
+		const idx = items.findIndex((r) => r.id === result.secret_id);
+		if (idx >= 0) items[idx] = { ...items[idx], state: result.state };
+	}}
 	onCloseAutoFocus={rows.restore}
 	onOpenChange={(value) => {
 		drawerOpen = value;

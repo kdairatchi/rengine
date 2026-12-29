@@ -11,7 +11,8 @@ import type {
 	SecretDetail,
 	SecretFacets,
 	SecretFilter,
-	SecretPage
+	SecretPage,
+	SecretValidateResponse
 } from '$lib/types/secret';
 import { scopeQuery, type TargetScope } from '$lib/utilities/surface-scope';
 import type {
@@ -361,6 +362,17 @@ export const secretsApi = {
 		return api.post<QueryGroups>(
 			`/secrets/search/groups?${scopeQuery({ projectId, scanId })}&group_by=${encodeURIComponent(groupBy)}`,
 			filter
+		);
+	},
+
+	async validate(
+		projectId: string,
+		scanId: string,
+		id: string
+	): Promise<SecretValidateResponse> {
+		return api.post<SecretValidateResponse>(
+			`/secrets/${encodeURIComponent(id)}/validate?${scopeQuery({ projectId, scanId })}`,
+			{}
 		);
 	}
 };
