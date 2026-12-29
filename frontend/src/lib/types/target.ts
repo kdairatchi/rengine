@@ -125,10 +125,15 @@ export const NETWORK_TARGET_TYPES: readonly TargetType[] = [
 	TargetType.IP_RANGE,
 	TargetType.ASN
 ];
+export const ARTIFACT_TARGET_TYPES: readonly TargetType[] = [
+	TargetType.BINARY,
+	TargetType.APK
+];
 export const dnsApplies = (t: TargetType) => HOSTNAME_TARGET_TYPES.includes(t);
 export const bgpApplies = (t: TargetType) => NETWORK_TARGET_TYPES.includes(t);
 export const infostealerApplies = dnsApplies;
 export const mobileAppsApplies = dnsApplies;
+export const artifactApplies = (t: TargetType) => ARTIFACT_TARGET_TYPES.includes(t);
 
 export const ENRICHMENT_KINDS: readonly {
 	kind: EnrichmentKind;

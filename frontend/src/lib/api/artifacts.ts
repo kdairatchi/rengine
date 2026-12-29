@@ -145,6 +145,13 @@ export const artifactsApi = {
 		return api.get<BinaryForTarget[]>(`/artifacts/by-target/${target_id}`);
 	},
 
+	rescan(sha256: string): Promise<{ queued: boolean; run_id: string | null }> {
+		return api.post<{ queued: boolean; run_id: string | null }>(
+			`/artifacts/binary/${sha256}/rescan`,
+			{}
+		);
+	},
+
 	sourcesForBinary(sha256: string): Promise<BinarySourceChip[]> {
 		return api.get<BinarySourceChip[]>(`/artifacts/binary/${sha256}/sources`);
 	},

@@ -38,7 +38,13 @@
 	import { targetsStore } from '$lib/stores/targets.svelte';
 	import { scansStore } from '$lib/stores/scans.svelte';
 	import { liveScans } from '$lib/stores/live-scans.svelte';
-	import { bgpApplies, dnsApplies, infostealerApplies, mobileAppsApplies } from '$lib/types/target';
+	import {
+		artifactApplies,
+		bgpApplies,
+		dnsApplies,
+		infostealerApplies,
+		mobileAppsApplies
+	} from '$lib/types/target';
 	import { ENRICHMENT_LABELS, type EnrichmentKind, type Target } from '$lib/types/target';
 	import { DnsRecordType } from '$lib/types/dns';
 	import { TaskStatus } from '$lib/types/task-status';
@@ -117,6 +123,7 @@
 	import DnsTab from '$lib/components/targets/target-detail/dns/dns-tab.svelte';
 	import WhoisTab from '$lib/components/targets/target-detail/whois/whois-tab.svelte';
 	import BgpTab from '$lib/components/targets/target-detail/bgp/bgp-tab.svelte';
+	import BinaryTab from '$lib/components/targets/target-detail/binary/binary-tab.svelte';
 	import InfostealerTab from '$lib/components/targets/target-detail/infostealer/infostealer-tab.svelte';
 	import InfostealerCell from '$lib/components/targets/target-detail/overview/infostealer-cell.svelte';
 	import MobileAppsTab from '$lib/components/targets/target-detail/mobile-apps/mobile-apps-tab.svelte';
@@ -138,6 +145,7 @@
 		'bgp',
 		'infostealer',
 		MOBILE_APPS_TAB,
+		'binary',
 		CLOUD_STORAGE_TAB,
 		'notes'
 	] as const;
@@ -153,6 +161,7 @@
 		bgp: { label: 'BGP', icon: Router },
 		infostealer: { label: 'Infostealers', icon: KeyRound },
 		[MOBILE_APPS_TAB]: { label: MOBILE_APPS_LABEL, icon: Smartphone },
+		binary: { label: 'Binary / APK', icon: FileText },
 		[CLOUD_STORAGE_TAB]: { label: CLOUD_STORAGE_TAB_LABEL, icon: CLOUD_STORAGE_TAB_ICON },
 		notes: { label: 'Notes', icon: StickyNote }
 	};
@@ -228,6 +237,7 @@
 	let showBgp = $derived(!!target && bgpApplies(target.target_type));
 	let showStealer = $derived(!!target && infostealerApplies(target.target_type));
 	let showApps = $derived(!!target && mobileAppsApplies(target.target_type));
+	let showBinary = $derived(!!target && artifactApplies(target.target_type));
 	let detailFailed = $derived(!detail && !!detailError && !detailLoading);
 	let summaryFailed = $derived(!summary && !!summaryError && !summaryLoading);
 	let whoisStatus = $derived(detail?.whois_status ?? target?.whois_status ?? TaskStatus.PENDING);
@@ -293,6 +303,8 @@
 					);
 				case MOBILE_APPS_TAB:
 					return showApps && (detailFailed || appsTotal > 0 || inFlight(appsStatus));
+				case 'binary':
+					return showBinary;
 				case CLOUD_STORAGE_TAB:
 					return (
 						(cloud?.total ?? 0) > 0 || (showDns && !cloudSettled && activeTab === CLOUD_STORAGE_TAB)
@@ -1407,6 +1419,12 @@
 						refreshing={!!refreshing.mobile_apps}
 						onRefresh={() => refreshOne('mobile_apps')}
 					/>
+				</Tabs.Content>
+			{/if}
+
+			{#if showBinary}
+				<Tabs.Content value="binary" class="mt-4">
+					<BinaryTab targetId={target.id} />
 				</Tabs.Content>
 			{/if}
 
