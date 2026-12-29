@@ -128,6 +128,7 @@ class Scanner(StrEnum):
     GRYPE = "grype"
     SYFT = "syft"
     RETIRE_JS = "retire_js"
+    KRAIT = "krait"
 
 
 SCANNER_LABELS: dict[str, str] = {
@@ -142,12 +143,13 @@ SCANNER_LABELS: dict[str, str] = {
     Scanner.GRYPE.value: "Grype",
     Scanner.SYFT.value: "Syft",
     Scanner.RETIRE_JS.value: "Retire.js",
+    Scanner.KRAIT.value: "Krait",
 }
 
 DEFAULT_SCANNERS: list[str] = [Scanner.NUCLEI.value]
 
 # scanners the census stage can run
-CENSUS_SCANNERS: tuple[str, ...] = (Scanner.NUCLEI.value,)
+CENSUS_SCANNERS: tuple[str, ...] = (Scanner.NUCLEI.value, Scanner.KRAIT.value)
 CENSUS_SCANNER_LABELS: dict[str, str] = {k: SCANNER_LABELS[k] for k in CENSUS_SCANNERS}
 
 # scanners the dast stage can run
