@@ -1089,7 +1089,7 @@ async def binary_finding_metrics(
 # ---------- ticket 40b: strix web scans ----------
 
 from app.services.strix_run import StrixRunService  # noqa: E402
-from shared.services.celery_dispatch import dispatch_strix_run  # noqa: E402
+from shared.services.celery_dispatch import dispatch_noir_run, dispatch_strix_run  # noqa: E402
 
 
 def get_strix_run_service(
@@ -1304,6 +1304,276 @@ async def queue_strix_source_scan(
         source_url=resolved.source_url,
         local_path=str(resolved.local_path),
         cloned=resolved.cloned,
+    )
+
+
+# ---------- T-100: noir source-audit scans ----------
+
+from app.services.noir_source import (  # noqa: E402
+    NoirSourceService,
+    SourceNotAvailable as NoirSourceNotAvailable,
+)
+from shared.models.strix_run import StrixRun as _StrixRunRow  # noqa: E402
+from sqlmodel import select as _select  # noqa: E402
+
+
+def get_noir_source_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> NoirSourceService:
+    return NoirSourceService(session)
+
+
+class NoirSourceScanIn(BaseModel):
+    source_index: int = Field(default=0, ge=0)
+    project_id: uuid.UUID | None = None
+    passive_scan: bool = True
+    probe_url: str | None = Field(default=None, max_length=2000)
+
+
+class NoirSourceScanOut(BaseModel):
+    run: StrixScanOut
+    source_url: str
+    local_path: str
+    cloned: bool
+
+
+@router.post(
+    "/binary/{sha256}/noir-source-scan",
+    response_model=NoirSourceScanOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def queue_noir_source_scan(
+    current_user: CurrentUser,
+    sha256: str,
+    body: NoirSourceScanIn,
+    artifact_service: Annotated[
+        ArtifactService, Depends(get_artifact_service)
+    ],
+    source_service: Annotated[
+        NoirSourceService, Depends(get_noir_source_service)
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    """Queue a noir source-audit run on a binary's source_repo chip.
+
+    Mirrors the Strix source-scan route. Deterministic (no LLM), so no
+    budget / connection. Findings (endpoints + passive-scan alerts)
+    land as BinaryFinding rows via the noir bridge.
+    """
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=body.project_id, access=access)
+    try:
+        run, resolved = await source_service.queue_scan(
+            binary.id,
+            source_index=body.source_index,
+            project_id=body.project_id,
+            probe_url=body.probe_url,
+            passive_scan=body.passive_scan,
+        )
+    except NoirSourceNotAvailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        )
+    dispatch_noir_run(str(run.id))
+    return NoirSourceScanOut(
+        run=_run_out(run),
+        source_url=resolved.source_url,
+        local_path=str(resolved.local_path),
+        cloned=resolved.cloned,
+    )
+
+
+@router.get("/noir/scans", response_model=list[StrixScanOut])
+async def list_noir_scans(
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: int = 25,
+):
+    """Recent noir runs the caller can see (project-scoped)."""
+    access = await _member_projects(session, current_user)
+    rows = (
+        await session.execute(
+            _select(_StrixRunRow)
+            .where(_StrixRunRow.provider == "noir")
+            .order_by(_StrixRunRow.created_at.desc())
+            .limit(max(1, min(limit, 100)))
+        )
+    ).scalars().all()
+    visible = [
+        r
+        for r in rows
+        if _run_visible_to(run_project_id=r.project_id, access=access)
+    ]
+    return [_run_out(r) for r in visible]
+
+
+@router.get("/noir/scans/{run_id}", response_model=StrixScanOut)
+async def get_noir_scan(
+    current_user: CurrentUser,
+    run_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    row = await session.get(_StrixRunRow, run_id)
+    if row is None or row.provider != "noir":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="noir run not found"
+        )
+    access = await _member_projects(session, current_user)
+    if not _run_visible_to(run_project_id=row.project_id, access=access):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="noir run not found"
+        )
+    return _run_out(row)
+
+
+# ---------- T-A: unified source-audit provider picker ----------
+
+from app.services.source_audit_registry import (  # noqa: E402
+    build_source_audit_providers,
+)
+
+
+@router.get("/source-audit/providers")
+async def list_source_audit_providers(
+    _current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    """T-A — every installed source-audit backend.
+
+    Hardcoded: noir (deterministic static), strix (AI agent). Dynamic:
+    vulnhuntr, fabric (marketplace AI_PROVIDER packs with the matching
+    runner_type). Each entry carries a per-provider settings schema
+    the UI uses to render the dispatch dialog.
+    """
+    providers = await build_source_audit_providers(session)
+    return {"providers": [p.to_dict() for p in providers]}
+
+
+class SourceAuditDispatchIn(BaseModel):
+    provider: str = Field(
+        ..., description="Slug from /source-audit/providers (noir, strix, or a pack slug)"
+    )
+    settings: dict = Field(
+        default_factory=dict,
+        description="Provider-specific settings matching the schema from /source-audit/providers",
+    )
+    project_id: uuid.UUID | None = None
+
+
+@router.post(
+    "/binary/{sha256}/source-audit",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def dispatch_source_audit(
+    current_user: CurrentUser,
+    sha256: str,
+    body: SourceAuditDispatchIn,
+    artifact_service: Annotated[
+        ArtifactService, Depends(get_artifact_service)
+    ],
+    noir_service: Annotated[
+        NoirSourceService, Depends(get_noir_source_service)
+    ],
+    source_service: Annotated[
+        StrixSourceService, Depends(get_strix_source_service)
+    ],
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    """T-A — unified dispatch to any installed source-audit backend.
+
+    Routes by provider slug:
+      - "noir"  → NoirSourceService.queue_scan
+      - "strix" → StrixSourceService.queue_scan
+      - "<pack-slug>" (vulnhuntr/fabric) → NOT YET WIRED — returns 501.
+         The clone→tar→ingest path lands in a follow-up ticket; for now
+         the UI can still render these providers (so operators see what
+         is installed) but dispatching them is deferred to the normal
+         artifact upload path.
+    """
+    binary = await _require_binary_in_scope(
+        session=session,
+        current_user=current_user,
+        sha256=sha256,
+        artifact_service=artifact_service,
+    )
+    access = await _member_projects(session, current_user)
+    _assert_project_in_scope(project_id=body.project_id, access=access)
+
+    settings = body.settings or {}
+    source_index = int(settings.get("source_index", 0))
+
+    if body.provider == "noir":
+        try:
+            run, resolved = await noir_service.queue_scan(
+                binary.id,
+                source_index=source_index,
+                project_id=body.project_id,
+                probe_url=settings.get("probe_url"),
+                passive_scan=bool(settings.get("passive_scan", True)),
+            )
+        except NoirSourceNotAvailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            )
+        dispatch_noir_run(str(run.id))
+        return {
+            "provider": "noir",
+            "run": _run_out(run),
+            "source_url": resolved.source_url,
+            "local_path": str(resolved.local_path),
+            "cloned": resolved.cloned,
+        }
+
+    if body.provider == "strix":
+        ai_connection_id = settings.get("ai_connection_id")
+        try:
+            run, resolved = await source_service.queue_scan(
+                binary.id,
+                source_index=source_index,
+                ai_connection_id=uuid.UUID(ai_connection_id)
+                if ai_connection_id
+                else None,
+                project_id=body.project_id,
+                max_budget_usd=float(settings.get("max_budget_usd", 3.0)),
+                max_turns=int(settings.get("max_turns", 80)),
+                instruction=settings.get("instruction"),
+            )
+        except SourceNotAvailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            )
+        dispatch_strix_run(str(run.id))
+        return {
+            "provider": "strix",
+            "run": _run_out(run),
+            "source_url": resolved.source_url,
+            "local_path": str(resolved.local_path),
+            "cloned": resolved.cloned,
+        }
+
+    # Marketplace-backed providers (vulnhuntr, fabric) — the pack is
+    # installed, but the clone→tar→ingest bridge is a separate ticket.
+    # The provider is surfaced in the picker; dispatch is not yet wired.
+    providers = await build_source_audit_providers(session)
+    known = [p for p in providers if p.slug == body.provider]
+    if not known:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"unknown source-audit provider: {body.provider}",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail=(
+            f"Dispatch for {known[0].source} (pack {body.provider!r}) is "
+            "not yet wired. For now, run via the normal artifact upload "
+            "flow with scanner_toggles pinning only this pack."
+        ),
     )
 
 

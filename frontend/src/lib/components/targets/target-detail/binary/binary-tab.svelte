@@ -3,11 +3,14 @@
 	import {
 		artifactsApi,
 		type AndroidScan,
-		type BinaryForTarget
+		type BinaryForTarget,
+		type BinarySourceChip,
+		type SourceScanRun
 	} from '$lib/api/artifacts';
 	import { formatCount } from '$lib/utilities/numbers';
 	import { Button } from '$lib/components/ui/button';
 	import { toast } from 'svelte-sonner';
+	import SourceAuditDialog from './source-audit-dialog.svelte';
 
 	interface Props {
 		targetId: string;
@@ -17,6 +20,8 @@
 
 	let binaries = $state<BinaryForTarget[]>([]);
 	let androidScans = $state<AndroidScan[]>([]);
+	let noirScans = $state<SourceScanRun[]>([]);
+	let sourceChipsBySha = $state<Record<string, BinarySourceChip[]>>({});
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
@@ -24,12 +29,25 @@
 		loading = true;
 		error = null;
 		try {
-			const [bs, as_] = await Promise.all([
+			const [bs, as_, ns_] = await Promise.all([
 				artifactsApi.binariesForTarget(targetId),
-				artifactsApi.androidScans(50).catch(() => [])
+				artifactsApi.androidScans(50).catch(() => []),
+				artifactsApi.noirScans(50).catch(() => [])
 			]);
 			binaries = bs;
 			androidScans = as_;
+			noirScans = ns_;
+			// Fetch source chips per binary — determines whether to
+			// offer the Source scan button.
+			const chipEntries = await Promise.all(
+				bs.map((b) =>
+					artifactsApi
+						.sourcesForBinary(b.sha256)
+						.then((chips) => [b.sha256, chips] as const)
+						.catch(() => [b.sha256, []] as const)
+				)
+			);
+			sourceChipsBySha = Object.fromEntries(chipEntries);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to load binaries';
 		} finally {
@@ -57,8 +75,27 @@
 		}
 	}
 
-	function runsFor(binary_id: string): AndroidScan[] {
+	let sourceAuditDialogOpen = $state(false);
+	let sourceAuditSha = $state<string>('');
+
+	function openSourceAudit(sha256: string) {
+		sourceAuditSha = sha256;
+		sourceAuditDialogOpen = true;
+	}
+
+	function dynamicRunsFor(binary_id: string): AndroidScan[] {
 		return androidScans.filter((s) => s.binary_id === binary_id).slice(0, 3);
+	}
+
+	function noirRunsFor(sha256: string): SourceScanRun[] {
+		return noirScans
+			.filter((s) => s.target && s.target.includes(sha256))
+			.slice(0, 3);
+	}
+
+	function hasSourceRepo(sha256: string): boolean {
+		const chips = sourceChipsBySha[sha256] || [];
+		return chips.some((c) => c.kind === 'source_repo' && c.present);
 	}
 
 	onMount(load);
@@ -107,11 +144,25 @@
 								first seen {new Date(b.first_seen).toLocaleString()}
 								· last seen {new Date(b.last_seen).toLocaleString()}
 							</div>
-							{#if runsFor(b.id).length > 0}
+							{#if dynamicRunsFor(b.id).length > 0}
 								<div class="pt-2">
 									<div class="text-xs font-medium">Recent dynamic runs</div>
 									<ul class="mt-1 space-y-1 text-xs text-muted-foreground">
-										{#each runsFor(b.id) as r (r.id)}
+										{#each dynamicRunsFor(b.id) as r (r.id)}
+											<li class="flex gap-3 font-mono">
+												<span>{r.id.slice(0, 8)}</span>
+												<span>{r.state}</span>
+												<span>{new Date(r.created_at).toLocaleString()}</span>
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
+							{#if noirRunsFor(b.sha256).length > 0}
+								<div class="pt-2">
+									<div class="text-xs font-medium">Recent noir source runs</div>
+									<ul class="mt-1 space-y-1 text-xs text-muted-foreground">
+										{#each noirRunsFor(b.sha256) as r (r.id)}
 											<li class="flex gap-3 font-mono">
 												<span>{r.id.slice(0, 8)}</span>
 												<span>{r.state}</span>
@@ -131,6 +182,11 @@
 									Run dynamic
 								</Button>
 							{/if}
+							{#if hasSourceRepo(b.sha256)}
+								<Button variant="outline" size="sm" onclick={() => openSourceAudit(b.sha256)}>
+									Source audit…
+								</Button>
+							{/if}
 							<a
 								class="text-xs text-muted-foreground hover:text-foreground"
 								href={`/binaries/${b.sha256}`}>Open details →</a
@@ -144,7 +200,15 @@
 			{formatCount(binaries.length)} {binaries.length === 1 ? 'binary' : 'binaries'} linked to this target.
 			Static run = every ingest-time provider + marketplace container + AI pack
 			(filter per-scan via scan context scanner_toggles). Dynamic run (APK) queues an
-			Android emulator run with Frida instrumentation via /artifacts/binary/.../android-scan.
+			Android emulator run with Frida instrumentation. Source scan requires a
+			<code>source_repo</code> chip on the binary; attach via
+			<code>POST /artifacts/binary/{'{sha256}'}/sources</code> (kind=<code>source_repo</code>).
 		</p>
 	{/if}
 </div>
+
+<SourceAuditDialog
+	bind:open={sourceAuditDialogOpen}
+	sha256={sourceAuditSha}
+	onqueued={load}
+/>

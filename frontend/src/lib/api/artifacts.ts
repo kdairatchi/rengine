@@ -184,5 +184,107 @@ export const artifactsApi = {
 
 	queueAndroidScan(sha256: string, body: QueueAndroidScanBody): Promise<AndroidScan> {
 		return api.post<AndroidScan>(`/artifacts/binary/${sha256}/android-scan`, body);
+	},
+
+	queueStrixSourceScan(
+		sha256: string,
+		body: { source_index?: number; project_id?: string | null } = {}
+	): Promise<SourceScanOut> {
+		return api.post<SourceScanOut>(
+			`/artifacts/binary/${sha256}/strix-source-scan`,
+			body
+		);
+	},
+
+	queueNoirSourceScan(
+		sha256: string,
+		body: {
+			source_index?: number;
+			project_id?: string | null;
+			passive_scan?: boolean;
+			probe_url?: string | null;
+		} = {}
+	): Promise<SourceScanOut> {
+		return api.post<SourceScanOut>(
+			`/artifacts/binary/${sha256}/noir-source-scan`,
+			body
+		);
+	},
+
+	noirScans(limit = 25): Promise<SourceScanRun[]> {
+		return api.get<SourceScanRun[]>(`/artifacts/noir/scans?limit=${limit}`);
+	},
+
+	noirScan(run_id: string): Promise<SourceScanRun> {
+		return api.get<SourceScanRun>(`/artifacts/noir/scans/${run_id}`);
+	},
+
+	sourceAuditProviders(): Promise<{ providers: SourceAuditProvider[] }> {
+		return api.get<{ providers: SourceAuditProvider[] }>(
+			`/artifacts/source-audit/providers`
+		);
+	},
+
+	dispatchSourceAudit(
+		sha256: string,
+		body: { provider: string; settings: Record<string, unknown>; project_id?: string | null }
+	): Promise<SourceAuditDispatchOut> {
+		return api.post<SourceAuditDispatchOut>(
+			`/artifacts/binary/${sha256}/source-audit`,
+			body
+		);
 	}
 };
+
+export interface SourceAuditSettingField {
+	name: string;
+	label: string;
+	type: 'string' | 'bool' | 'int' | 'float' | 'enum' | 'uuid';
+	default: unknown;
+	description: string;
+	required: boolean;
+	options: string[];
+}
+
+export interface SourceAuditProvider {
+	slug: string;
+	label: string;
+	source: 'noir' | 'strix' | 'vulnhuntr' | 'fabric';
+	installed: boolean;
+	description: string;
+	cost_class: 'free' | 'llm' | 'agent';
+	pack_slug: string | null;
+	settings: SourceAuditSettingField[];
+}
+
+export interface SourceAuditDispatchOut {
+	provider: string;
+	run: SourceScanRun;
+	source_url?: string;
+	local_path?: string;
+	cloned?: boolean;
+}
+
+export interface SourceScanRun {
+	id: string;
+	target: string;
+	state: string;
+	ai_connection_id: string | null;
+	project_id: string | null;
+	max_budget_usd: number;
+	max_turns: number;
+	instruction: string | null;
+	result_json: Record<string, unknown>;
+	stderr_tail: string | null;
+	exit_code: number | null;
+	created_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+}
+
+export interface SourceScanOut {
+	run: SourceScanRun;
+	source_url: string;
+	local_path: string;
+	cloned: boolean;
+}
