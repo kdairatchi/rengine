@@ -52,24 +52,30 @@ def _detect_expected_heads() -> frozenset[str]:
 
     The expected head set is branch-dependent:
 
-      - On kda/fix-alembic (the collision resolution, two parallel
-        chains still unjoined on the fork main): the two leaves are
-        the current heads, and that's correct.
-      - On kda/strix-phase-2 (rebased after fix-alembic), Phase 1's
-        merge revision joins those two leaves into ONE head. The
-        expected set is just the merge-revision id.
-      - On any branch with further migrations ahead of the Phase 1
-        merge, the expected set is whatever `alembic heads` reports.
+      - kda/fix-alembic (collision resolution alone, no merge yet):
+        the two parallel leaves of fork main are the heads
+        ({f2a3b4c5d6e7, fcdba09f7d40}).
+      - kda/strix-phase-1 (rebased on fix-alembic, Phase 1 merge
+        has landed and is itself the terminal node): one head
+        ({e0f1a2b3c4d5}).
+      - kda/strix-phase-2 (rebased on fix-alembic, Phase 2 view_port
+        migration is on top of Phase 1's chain): one head
+        ({2eebd071892a}).
 
-    Detection: look for the Phase 1 merge revision file. If it
-    exists on this branch, the merge has landed and we expect ONE
-    head (the merge's revision_id). If not, we expect TWO (the
-    pre-merge leaves).
+    A fourth branch state — a fresh migration landing ahead of
+    Phase 2's view_port — will fail this test deliberately; the
+    detection function is the ONE place to update when that
+    happens.
     """
     versions_dir = _FORK_ROOT / "alembic" / "versions"
+    view_port_file = (
+        versions_dir / "2026_12_29_2eebd071892a_strix_run_view_port.py"
+    )
     merge_file = (
         versions_dir / "2026_12_29_e0f1a2b3c4d5_strix_phase_1_schema.py"
     )
+    if view_port_file.exists():
+        return frozenset({"2eebd071892a"})
     if merge_file.exists():
         return frozenset({"e0f1a2b3c4d5"})
     return frozenset({"f2a3b4c5d6e7", "fcdba09f7d40"})

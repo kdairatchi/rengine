@@ -43,15 +43,19 @@ from sqlalchemy.dialects import postgresql
 
 
 revision = "e0f1a2b3c4d5"
-# Merge ALL four pre-Phase-1 heads so `alembic heads` prints exactly
-# one line after this applies. Only f2a3b4c5d6e7 + f5b6c7d8e9f0
-# carry schema this feature depends on; the other two are included
-# so the upgrade graph has a single terminal node.
+# Merge the TWO post-fix(alembic) heads so `alembic heads` prints
+# exactly one line after this applies. Before kda/fix-alembic the
+# fork had 4 pre-collision names here, but 3 of those collided with
+# other files (see fix(alembic) commit 310b021) — and 2 of the old
+# 4 names (f5b6c7d8e9f0, b6c7d8e9f0a1, c1d2e3f4a5b6) are now
+# transitively reachable through the retainer chain of the fix
+# (marketplace_packs → f5b6c7d8e9f0, drop_per_row_cascades →
+# b6c7d8e9f0a1, binaries_sources_rerun → c1d2e3f4a5b6). Both
+# reachable-ancestor names and the explicit heads are captured by
+# the two-head tuple below.
 down_revision = (
-    "f2a3b4c5d6e7",   # ai_provider_kind_credential_ref
-    "f5b6c7d8e9f0",   # strix_run_binary_id
-    "b6c7d8e9f0a1",   # scope_indexes_and_storage
-    "c1d2e3f4a5b6",   # mobile_apps
+    "f2a3b4c5d6e7",   # ai_provider_kind_credential_ref — leaf of ai-provider chain
+    "fcdba09f7d40",   # scan_context_per_tool_command_overrides — leaf of scan-context chain (renamed from a6b7c8d9e0f1 by fix(alembic))
 )
 branch_labels = None
 depends_on = None
