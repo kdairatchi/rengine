@@ -1,0 +1,39 @@
+{
+  "id": "fork.generated.rsa_private_key",
+  "info": {
+    "name": "RSA / EC / OpenSSH private-key material in strings",
+    "severity_ceiling": "CRITICAL",
+    "evidence_grade": "E4",
+    "description": "Binary strings contain a PEM-encoded private key header. Keys shipped inside a binary are retrievable by any user that can download the binary. Operator must verify the key is active (signs/decrypts real traffic) to reach E5.",
+    "bin_family": "BIN-SECRET-001",
+    "chainmap_family": "BINARY.HARDCODED_PRIVATE_KEY",
+    "cwe_ids": [
+      "CWE-798",
+      "CWE-321"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker with access to {target_binary} I could impersonate / decrypt traffic for {service} by extracting the private key at {string_offset}, demonstrated by [signed assertion verifiable against {service}'s public key]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |)PRIVATE KEY-----",
+      "reason": "Hardcoded private-key PEM in binary strings"
+    }
+  ]
+}

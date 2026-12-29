@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.http_basic_auth_hardcoded",
+  "info": {
+    "name": "HTTP Basic Auth header hardcoded",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E3",
+    "description": "Hardcoded Authorization: Basic + non-trivial base64. Operator base64-decodes and checks whether it maps to a real credential.",
+    "bin_family": "BIN-SECRET-013",
+    "chainmap_family": "BINARY.HARDCODED_BASIC_AUTH",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "Authorization:\\s*Basic\\s+[A-Za-z0-9+/=]{12,}",
+      "reason": "HTTP Basic Auth header hardcoded"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "fork.generated.objc_webview_js_bridge",
+  "info": {
+    "name": "UIWebView / JavaScriptCore bridge symbol references",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "iOS binary references UIWebView (deprecated) / JavaScriptCore bridge. Deprecated UIWebView allows HTTP loads and XSS-style attacks against the embedded JS runtime.",
+    "bin_family": "BIN-MOBILE-002",
+    "chainmap_family": "BINARY.IOS_WEBVIEW",
+    "cwe_ids": [
+      "CWE-749"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:UIWebView|JSContext|evaluateJavaScript:|loadRequest:)\\b",
+      "reason": "UIWebView / JSContext reference \u2014 deprecated iOS web surface"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.private_registry_url",
+  "info": {
+    "name": "Private package-registry URL in strings",
+    "severity_ceiling": "LOW",
+    "evidence_grade": "E1",
+    "description": "String references Artifactory / Nexus / GitHub Packages / private npm registry URL. Operator reconnaissance \u2014 can enumerate internal package namespaces for confusion attacks.",
+    "bin_family": "BIN-SUPPLY-001",
+    "chainmap_family": "BINARY.PRIVATE_REGISTRY_LEAK",
+    "cwe_ids": [
+      "CWE-200"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\bhttps?://[a-z0-9.-]+/(?:artifactory|nexus|repository|packages)/[a-z0-9.-]+",
+      "reason": "Private package registry URL \u2014 dependency-confusion surface",
+      "ignore_case": true
+    }
+  ]
+}

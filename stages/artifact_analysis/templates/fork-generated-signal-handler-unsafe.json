@@ -1,0 +1,44 @@
+{
+  "id": "fork.generated.signal_handler_unsafe",
+  "info": {
+    "name": "Non-async-signal-safe function imported alongside signal()",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E1",
+    "description": "Binary imports signal/sigaction plus malloc/printf-family. These are not async-signal-safe (POSIX.1-2017 \u00a72.4). A signal fired mid-free can corrupt heap state.",
+    "bin_family": "BIN-CONC-001",
+    "chainmap_family": "BINARY.SIGNAL_UNSAFE",
+    "cwe_ids": [
+      "CWE-364"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "signal",
+        "sigaction",
+        "sigsetjmp",
+        "siglongjmp"
+      ],
+      "emit_per_match": true,
+      "reason": "Signal handler primitive imported \u2014 audit for async-signal-unsafe use"
+    }
+  ]
+}

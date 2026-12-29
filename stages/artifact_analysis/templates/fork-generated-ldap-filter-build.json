@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.ldap_filter_build",
+  "info": {
+    "name": "LDAP filter-build literal (unescaped user-like substitution)",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "String matches (|(uid=%s)) / (&(cn=%s)) / similar LDAP filter with format placeholder. LDAP injection if attacker input lands unescaped.",
+    "bin_family": "BIN-LDAP-001",
+    "chainmap_family": "BINARY.LDAP_INJECTION",
+    "cwe_ids": [
+      "CWE-90"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\([|&!]?\\([a-z]+=%s\\)",
+      "reason": "LDAP filter built via %s substitution \u2014 injection risk"
+    }
+  ]
+}

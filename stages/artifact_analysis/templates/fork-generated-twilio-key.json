@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.twilio_key",
+  "info": {
+    "name": "Twilio Account SID / Auth Token in strings",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E3",
+    "description": "String matches ACxxxxxxxx (Twilio Account SID) or SKxxxxxxxx (API key SID). Live Twilio credentials enable SMS/voice spoofing from the victim's number.",
+    "bin_family": "BIN-SECRET-012",
+    "chainmap_family": "BINARY.HARDCODED_TWILIO",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:AC|SK)[a-f0-9]{32}\\b",
+      "reason": "Twilio AC/SK prefix in binary strings"
+    }
+  ]
+}

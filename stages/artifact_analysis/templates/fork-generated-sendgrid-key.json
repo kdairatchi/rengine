@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.sendgrid_key",
+  "info": {
+    "name": "SendGrid API key in strings",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E3",
+    "description": "String matches SG.xxx.yyy. Live SendGrid key allows sending email on behalf of the victim domain.",
+    "bin_family": "BIN-SECRET-011",
+    "chainmap_family": "BINARY.HARDCODED_EMAIL_KEY",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\bSG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}\\b",
+      "reason": "SendGrid API key prefix \u2014 email-send primitive"
+    }
+  ]
+}

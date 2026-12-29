@@ -1,0 +1,55 @@
+{
+  "id": "fork.generated.command_exec_imports",
+  "info": {
+    "name": "Command-execution sink imported",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "Binary imports system/popen/execve/ShellExecute. These are command-injection sinks if attacker input reaches the argv or command string.",
+    "bin_family": "BIN-EXEC-001",
+    "chainmap_family": "BINARY.COMMAND_EXEC",
+    "cwe_ids": [
+      "CWE-78"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could execute arbitrary OS commands as {process_user} on {target_host} by sending {payload} to {entry_point} which reaches `{symbol}` at {call_site_address}, demonstrated by [OOB callback / written marker file]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "system",
+        "popen",
+        "execve",
+        "execv",
+        "execvp",
+        "execvpe",
+        "execl",
+        "execle",
+        "execlp",
+        "ShellExecuteA",
+        "ShellExecuteW",
+        "CreateProcessA",
+        "CreateProcessW",
+        "WinExec"
+      ],
+      "emit_per_match": true,
+      "reason": "OS command-execution import \u2014 RCE sink if attacker reaches it"
+    }
+  ]
+}

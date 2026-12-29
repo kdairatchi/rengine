@@ -1,0 +1,43 @@
+{
+  "id": "fork.generated.anti_debug_imports",
+  "info": {
+    "name": "Anti-debug / anti-analysis API imported",
+    "severity_ceiling": "INFO",
+    "evidence_grade": "E1",
+    "description": "Binary imports IsDebuggerPresent / CheckRemoteDebuggerPresent / ptrace(PTRACE_TRACEME) / sysctl. Not a vulnerability by itself \u2014 informational classifier for operator triage (RE evasion / malware-adjacent).",
+    "bin_family": "BIN-RE-001",
+    "chainmap_family": "BINARY.ANTI_ANALYSIS",
+    "cwe_ids": [],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "IsDebuggerPresent",
+        "CheckRemoteDebuggerPresent",
+        "NtQueryInformationProcess",
+        "OutputDebugStringA",
+        "ptrace"
+      ],
+      "emit_per_match": true,
+      "reason": "Anti-debug import \u2014 informational"
+    }
+  ]
+}

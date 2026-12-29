@@ -1,0 +1,52 @@
+{
+  "id": "fork.generated.setuid_management",
+  "info": {
+    "name": "setuid/setgid management imported (privilege-sensitive)",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports setuid/setgid/seteuid/setegid. A privilege-dropping mistake here (checking only one of ruid/euid/suid) is a classic LPE primitive.",
+    "bin_family": "BIN-PRIV-001",
+    "chainmap_family": "BINARY.PRIV_DROP",
+    "cwe_ids": [
+      "CWE-271",
+      "CWE-273"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As a local attacker on {target_host} I could retain elevated privilege in {target_binary} by exploiting the incomplete privilege-drop at `{symbol}` {call_site_address}, demonstrated by [geteuid after drop == 0 or target uid]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "setuid",
+        "setgid",
+        "seteuid",
+        "setegid",
+        "setreuid",
+        "setregid",
+        "setresuid",
+        "setresgid",
+        "initgroups",
+        "setgroups"
+      ],
+      "emit_per_match": true,
+      "reason": "Privilege-management import \u2014 audit for incomplete drop"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.firebase_db_url",
+  "info": {
+    "name": "Firebase Realtime DB URL in strings",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Hardcoded firebaseio.com URL. If rules are permissive, attacker reads/writes DB directly. Operator must test rules.",
+    "bin_family": "BIN-FIREBASE-001",
+    "chainmap_family": "BINARY.FIREBASE_DB_LEAK",
+    "cwe_ids": [
+      "CWE-200"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\bhttps?://[a-z0-9-]+\\.firebaseio\\.com",
+      "reason": "Firebase Realtime DB URL hardcoded",
+      "ignore_case": true
+    }
+  ]
+}

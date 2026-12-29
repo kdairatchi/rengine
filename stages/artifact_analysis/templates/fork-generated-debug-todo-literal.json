@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.debug_todo_literal",
+  "info": {
+    "name": "TODO / FIXME / XXX / HACK literal visible in strings",
+    "severity_ceiling": "INFO",
+    "evidence_grade": "E1",
+    "description": "Developer-note strings shipped to prod. Operator triage \u2014 sometimes points at known-weak code paths the author flagged.",
+    "bin_family": "BIN-INFO-005",
+    "chainmap_family": "BINARY.DEBUG_NOTE",
+    "cwe_ids": [
+      "CWE-540"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:TODO|FIXME|XXX|HACK|KLUDGE|BUG)[:\\s]",
+      "reason": "Developer-note literal leaked"
+    }
+  ]
+}

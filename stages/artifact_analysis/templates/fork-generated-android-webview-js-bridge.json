@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.android_webview_js_bridge",
+  "info": {
+    "name": "Android WebView addJavascriptInterface reference",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "APK references addJavascriptInterface. If used with an HTTP URL and attacker-controlled JS, direct RCE on the device via the exposed Java class.",
+    "bin_family": "BIN-MOBILE-003",
+    "chainmap_family": "BINARY.ANDROID_JSIFACE",
+    "cwe_ids": [
+      "CWE-749"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker on-path to {target_app}'s WebView, I could execute arbitrary Java code on the device by injecting JS that calls the exposed `{js_interface}`, demonstrated by [captured HTTP response + device log showing method invoked]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\baddJavascriptInterface\\b",
+      "reason": "Android addJavascriptInterface reference \u2014 JS\u2192Java RCE surface"
+    }
+  ]
+}

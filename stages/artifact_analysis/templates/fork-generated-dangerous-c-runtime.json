@@ -1,0 +1,56 @@
+{
+  "id": "fork.generated.dangerous_c_runtime",
+  "info": {
+    "name": "Unsafe C runtime import (strcpy / sprintf / gets family)",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports a C runtime function with no bounds checking (strcpy/strcat/sprintf/gets/vsprintf). Presence alone is not a vulnerability \u2014 operator must demonstrate attacker-controlled input reaching the sink (E2 \u2192 E3).",
+    "bin_family": "BIN-MEM-001",
+    "chainmap_family": "BINARY.MEMORY_UNSAFE_LIBC",
+    "cwe_ids": [
+      "CWE-120",
+      "CWE-676"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could {attack_outcome} against {target_binary} by sending {payload_shape} that reaches `{symbol}` at {call_site_address}, demonstrated by [PoC crash / arbitrary write / overflow of {buffer} by {overflow_bytes} bytes].",
+    "positive_control": "In an owned build, send a controlled oversize input and confirm a crash at the call site.",
+    "negative_control": "If the sink always receives a length-bounded argument, finding stays at E2."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "strcpy",
+        "strcat",
+        "sprintf",
+        "vsprintf",
+        "gets",
+        "scanf",
+        "fscanf",
+        "sscanf",
+        "vscanf",
+        "vfscanf",
+        "vsscanf",
+        "strncpy"
+      ],
+      "emit_per_match": true,
+      "reason": "Unsafe libc function imported \u2014 classic buffer overflow surface"
+    }
+  ]
+}

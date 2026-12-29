@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.debug_build_marker",
+  "info": {
+    "name": "Debug build indicator (__FILE__ / assert / PDB path)",
+    "severity_ceiling": "INFO",
+    "evidence_grade": "E1",
+    "description": "Strings reveal the source file path, assertion text, or Windows PDB path. Not a vulnerability but useful for attacker recon of internal filesystem layout + build server identity.",
+    "bin_family": "BIN-INFO-004",
+    "chainmap_family": "BINARY.DEBUG_LEAK",
+    "cwe_ids": [
+      "CWE-209"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "(?:[a-zA-Z]:\\\\|/)(?:home|Users|build|src|jenkins|runner)[/\\\\][^\\s'\\\"]+\\.(?:c|cc|cpp|cxx|m|mm|rs|go|pdb)\\b",
+      "reason": "Source path / PDB path leaked in binary strings"
+    }
+  ]
+}

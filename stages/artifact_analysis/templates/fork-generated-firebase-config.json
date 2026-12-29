@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.firebase_config",
+  "info": {
+    "name": "Firebase project config in strings",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Firebase projectId/apiKey leaked. API key alone is public, but combined with insecure Firestore / Realtime DB rules, allows any user to read/write all data.",
+    "bin_family": "BIN-SECRET-007",
+    "chainmap_family": "BINARY.FIREBASE_CONFIG_LEAK",
+    "cwe_ids": [
+      "CWE-200"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "AIza[0-9A-Za-z_-]{35}",
+      "reason": "Firebase / Google API key \u2014 audit DB rules before claiming impact"
+    }
+  ]
+}

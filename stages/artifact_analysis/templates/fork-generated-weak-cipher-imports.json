@@ -1,0 +1,54 @@
+{
+  "id": "fork.generated.weak_cipher_imports",
+  "info": {
+    "name": "Broken symmetric cipher imported (DES / 3DES / RC4 / Blowfish)",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "Binary imports DES/3DES/RC4/Blowfish/RC2. These ciphers are broken for confidentiality in 2026+. Demonstrating impact requires showing the cipher protects attacker-reachable data.",
+    "bin_family": "BIN-CRYPTO-003",
+    "chainmap_family": "BINARY.CRYPTO_WEAK_CIPHER",
+    "cwe_ids": [
+      "CWE-327"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could recover plaintext of {secret_data} from {target_binary} by exploiting the weakness of `{symbol}`, demonstrated by [known-plaintext / biased-byte recovery]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "DES_set_key",
+        "DES_encrypt1",
+        "DES_ecb_encrypt",
+        "RC4",
+        "RC4_set_key",
+        "BF_set_key",
+        "BF_encrypt",
+        "RC2_set_key",
+        "EVP_des_ecb",
+        "EVP_des_cbc",
+        "EVP_rc4",
+        "EVP_bf_cbc",
+        "CCCrypt"
+      ],
+      "emit_per_match": true,
+      "reason": "Cryptographically broken cipher imported"
+    }
+  ]
+}

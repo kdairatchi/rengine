@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.slack_webhook",
+  "info": {
+    "name": "Slack / Discord webhook URL in strings",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E3",
+    "description": "Hardcoded Slack / Discord webhook URL. An attacker can spoof messages into the target channel \u2014 social-engineering surface and abuse vector.",
+    "bin_family": "BIN-SECRET-006",
+    "chainmap_family": "BINARY.HARDCODED_WEBHOOK",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "https://(?:hooks\\.slack\\.com/services/|discord(?:app)?\\.com/api/webhooks/)[A-Za-z0-9/_-]+",
+      "reason": "Hardcoded chat webhook \u2014 message-spoof primitive"
+    }
+  ]
+}

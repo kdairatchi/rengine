@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.electron_node_integration",
+  "info": {
+    "name": "Electron nodeIntegration / contextIsolation hint",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "Electron binary strings mention nodeIntegration / webSecurity / contextIsolation. Operator must open resources.asar to verify whether a BrowserWindow actually enables nodeIntegration.",
+    "bin_family": "BIN-ELECTRON-001",
+    "chainmap_family": "BINARY.ELECTRON_NODE_INTEG",
+    "cwe_ids": [
+      "CWE-749"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:nodeIntegration|contextIsolation|webSecurity|allowRunningInsecureContent)\\b",
+      "reason": "Electron security-flag reference \u2014 unpack ASAR to verify"
+    }
+  ]
+}

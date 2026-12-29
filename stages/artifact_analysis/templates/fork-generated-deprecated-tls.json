@@ -1,0 +1,53 @@
+{
+  "id": "fork.generated.deprecated_tls",
+  "info": {
+    "name": "Deprecated TLS/SSL version API imported (SSLv2 / SSLv3 / TLSv1.0)",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "Binary imports SSLv2_client_method / SSLv3_method / TLSv1_method. POODLE (SSLv3) and BEAST (TLSv1.0) attacks apply if the binary actually negotiates these versions.",
+    "bin_family": "BIN-TLS-001",
+    "chainmap_family": "BINARY.TLS_WEAK_VERSION",
+    "cwe_ids": [
+      "CWE-327",
+      "CWE-326"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker on-path to {target_binary}'s TLS handshake I could downgrade to {weak_version} via `{symbol}` and decrypt {sensitive_data}, demonstrated by [handshake log + decrypted payload]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "SSLv2_method",
+        "SSLv2_client_method",
+        "SSLv2_server_method",
+        "SSLv3_method",
+        "SSLv3_client_method",
+        "SSLv3_server_method",
+        "TLSv1_method",
+        "TLSv1_client_method",
+        "TLSv1_server_method",
+        "TLSv1_1_method",
+        "TLSv1_1_client_method"
+      ],
+      "emit_per_match": true,
+      "reason": "Deprecated TLS/SSL version API imported \u2014 POODLE/BEAST exposure"
+    }
+  ]
+}

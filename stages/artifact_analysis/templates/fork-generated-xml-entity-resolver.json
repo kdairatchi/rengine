@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.xml_entity_resolver",
+  "info": {
+    "name": "XML entity/DOCTYPE/External-DTD reference",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "String references ENTITY / DOCTYPE / SYSTEM / resolveEntity. XXE sink if attacker XML reaches the parser with external entities enabled.",
+    "bin_family": "BIN-XML-001",
+    "chainmap_family": "BINARY.XXE",
+    "cwe_ids": [
+      "CWE-611"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "<!DOCTYPE|<!ENTITY|SYSTEM\\s+[\\\"']file:|resolveEntity",
+      "reason": "XML DOCTYPE/ENTITY reference \u2014 XXE surface"
+    }
+  ]
+}

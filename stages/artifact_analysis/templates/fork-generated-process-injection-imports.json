@@ -1,0 +1,51 @@
+{
+  "id": "fork.generated.process_injection_imports",
+  "info": {
+    "name": "Windows process-injection primitives imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports CreateRemoteThread / WriteProcessMemory / VirtualAllocEx / NtMapViewOfSection. Hallmark of DLL injection / process hollowing \u2014 operator triage for malware-adjacent or trusted-process abuse.",
+    "bin_family": "BIN-RE-002",
+    "chainmap_family": "BINARY.PROC_INJECTION",
+    "cwe_ids": [
+      "CWE-427"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "CreateRemoteThread",
+        "CreateRemoteThreadEx",
+        "WriteProcessMemory",
+        "ReadProcessMemory",
+        "VirtualAllocEx",
+        "VirtualProtectEx",
+        "NtMapViewOfSection",
+        "NtUnmapViewOfSection",
+        "QueueUserAPC",
+        "SetWindowsHookExA",
+        "SetWindowsHookExW"
+      ],
+      "emit_per_match": true,
+      "reason": "Process-injection primitive import"
+    }
+  ]
+}

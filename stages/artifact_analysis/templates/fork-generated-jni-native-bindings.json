@@ -1,0 +1,46 @@
+{
+  "id": "fork.generated.jni_native_bindings",
+  "info": {
+    "name": "JNI native-binding registration imported (Android surface)",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E1",
+    "description": "APK/JAR native library imports JNI registration APIs. Attack surface for memory-unsafe interop \u2014 any native function reachable from Java code via @SuppressWarnings-style unchecked casts is a potential RCE path.",
+    "bin_family": "BIN-MOBILE-001",
+    "chainmap_family": "BINARY.JNI_SURFACE",
+    "cwe_ids": [],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "RegisterNatives",
+        "GetStringUTFChars",
+        "GetByteArrayElements",
+        "NewByteArray",
+        "GetDirectBufferAddress",
+        "JNI_OnLoad"
+      ],
+      "emit_per_match": true,
+      "reason": "JNI registration import \u2014 native surface for Android RCE triage"
+    }
+  ]
+}

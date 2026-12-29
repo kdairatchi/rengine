@@ -1,0 +1,60 @@
+{
+  "id": "fork.generated.weak_hash_imports",
+  "info": {
+    "name": "Weak hash function imported (MD4 / MD5 / SHA1)",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports MD4/MD5/SHA1 primitives. Broken for cryptographic integrity; still fine for non-security hashes (checksums, cache keys). Operator must show the output feeds a security-sensitive sink (password hash, signature, HMAC key).",
+    "bin_family": "BIN-CRYPTO-004",
+    "chainmap_family": "BINARY.CRYPTO_WEAK_HASH",
+    "cwe_ids": [
+      "CWE-328",
+      "CWE-327"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could {attack_outcome} against {target_binary} by exploiting the collision weakness of `{symbol}` used at {call_site_address}, demonstrated by [collision PoC / forged signature / preimage attack]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "MD4_Init",
+        "MD4_Update",
+        "MD4_Final",
+        "MD4",
+        "MD5_Init",
+        "MD5_Update",
+        "MD5_Final",
+        "MD5",
+        "SHA1_Init",
+        "SHA1_Update",
+        "SHA1_Final",
+        "SHA1",
+        "EVP_md4",
+        "EVP_md5",
+        "EVP_sha1",
+        "CC_MD4_Init",
+        "CC_MD5_Init",
+        "CC_SHA1_Init"
+      ],
+      "emit_per_match": true,
+      "reason": "Collision-broken hash import \u2014 unsafe for signatures / password derivation"
+    }
+  ]
+}

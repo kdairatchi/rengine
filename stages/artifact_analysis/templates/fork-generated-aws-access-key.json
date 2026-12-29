@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.aws_access_key",
+  "info": {
+    "name": "AWS access-key identifier in strings",
+    "severity_ceiling": "CRITICAL",
+    "evidence_grade": "E3",
+    "description": "String matches AWS AKIA/ASIA/AIDA/AROA prefix shape. If the key is live (operator confirms with sts:GetCallerIdentity against an isolated account), it is a credential disclosure.",
+    "bin_family": "BIN-SECRET-003",
+    "chainmap_family": "BINARY.HARDCODED_CLOUD_CRED",
+    "cwe_ids": [
+      "CWE-798"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could access {aws_account}'s cloud resources by using the AWS access key leaked at {string_offset} of {target_binary}, demonstrated by [sts:GetCallerIdentity output]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b(?:AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ACCA)[0-9A-Z]{16}\\b",
+      "reason": "AWS access key identifier in strings \u2014 likely hardcoded credential"
+    }
+  ]
+}

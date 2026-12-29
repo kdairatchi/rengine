@@ -1,0 +1,37 @@
+{
+  "id": "fork.generated.cors_wildcard",
+  "info": {
+    "name": "Access-Control-Allow-Origin:* in strings",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Server-binary strings contain a literal CORS wildcard header. Combined with cookie-based auth or credentialed fetches, cross-origin data theft.",
+    "bin_family": "BIN-NET-002",
+    "chainmap_family": "BINARY.CORS_WILDCARD",
+    "cwe_ids": [
+      "CWE-942"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "Access-Control-Allow-Origin:\\s*\\*",
+      "reason": "CORS wildcard hardcoded in response headers"
+    }
+  ]
+}

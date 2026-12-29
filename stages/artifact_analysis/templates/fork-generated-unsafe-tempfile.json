@@ -1,0 +1,46 @@
+{
+  "id": "fork.generated.unsafe_tempfile",
+  "info": {
+    "name": "Race-prone tempfile function imported",
+    "severity_ceiling": "MEDIUM",
+    "evidence_grade": "E2",
+    "description": "Binary imports tmpnam/tempnam/mktemp/mkstemps-with-suffix. Racy between name generation and open \u2014 classic TOCTOU for local privilege escalation on multi-user systems.",
+    "bin_family": "BIN-FS-002",
+    "chainmap_family": "BINARY.TEMPFILE_TOCTOU",
+    "cwe_ids": [
+      "CWE-377",
+      "CWE-367"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an unprivileged local attacker on {target_host} I could {attack_outcome} by winning the TOCTOU race between `{symbol}` and the subsequent open in {target_binary}, demonstrated by [symlink race PoC]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "tmpnam",
+        "tempnam",
+        "mktemp",
+        "tmpnam_r"
+      ],
+      "emit_per_match": true,
+      "reason": "TOCTOU-prone tempfile import"
+    }
+  ]
+}

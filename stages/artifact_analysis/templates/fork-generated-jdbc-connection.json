@@ -1,0 +1,39 @@
+{
+  "id": "fork.generated.jdbc_connection",
+  "info": {
+    "name": "JDBC / database connection string with credentials",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E3",
+    "description": "String contains jdbc://user:password@host or similar. Direct DB credentials on-wire; operator confirms by connecting from an isolated host.",
+    "bin_family": "BIN-SECRET-004",
+    "chainmap_family": "BINARY.HARDCODED_DB_CRED",
+    "cwe_ids": [
+      "CWE-798",
+      "CWE-259"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker with network path to {db_host}, I could connect to {database} using the credentials leaked at {string_offset}, demonstrated by [authenticated SELECT output]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "(?:jdbc:|mongodb(?:\\+srv)?://|postgres(?:ql)?://|mysql://|redis://)[^\\s'\\\"]*:[^@\\s]+@",
+      "reason": "Database connection URL with embedded credentials"
+    }
+  ]
+}

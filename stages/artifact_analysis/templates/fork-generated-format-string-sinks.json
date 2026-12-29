@@ -1,0 +1,52 @@
+{
+  "id": "fork.generated.format_string_sinks",
+  "info": {
+    "name": "Format-string sink imported (printf family without format)",
+    "severity_ceiling": "HIGH",
+    "evidence_grade": "E2",
+    "description": "Binary imports printf/fprintf/syslog/snprintf. If the attacker controls the first arg (format string), %n writes attacker-chosen bytes at attacker-chosen addresses. Confirm format string is not a literal.",
+    "bin_family": "BIN-MEM-003",
+    "chainmap_family": "BINARY.FORMAT_STRING",
+    "cwe_ids": [
+      "CWE-134"
+    ],
+    "chain_ids": [],
+    "submission_sentence_template": "As an attacker I could achieve arbitrary read/write in {target_binary} by controlling the format argument of `{symbol}` at {call_site_address}, demonstrated by [%n write / %s read of secret / stack leak]."
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal"
+  ],
+  "pipeline": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "symbols",
+      "view": "imports",
+      "page_limit": 50
+    }
+  ],
+  "matchers": [
+    {
+      "type": "symbol_name_in",
+      "names": [
+        "printf",
+        "fprintf",
+        "sprintf",
+        "snprintf",
+        "syslog",
+        "err",
+        "errx",
+        "warn",
+        "warnx",
+        "vprintf",
+        "vfprintf"
+      ],
+      "emit_per_match": true,
+      "reason": "printf-family import \u2014 format-string sink if format arg attacker-controlled"
+    }
+  ]
+}

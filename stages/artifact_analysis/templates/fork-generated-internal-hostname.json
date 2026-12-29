@@ -1,0 +1,38 @@
+{
+  "id": "fork.generated.internal_hostname",
+  "info": {
+    "name": "Internal hostname / domain in strings (.local, .internal, .corp)",
+    "severity_ceiling": "INFO",
+    "evidence_grade": "E1",
+    "description": "String matches an internal-only DNS suffix. Useful for operator to map internal attack surface during OSINT; not a vulnerability by itself.",
+    "bin_family": "BIN-INFO-001",
+    "chainmap_family": "BINARY.INTERNAL_HOST_LEAK",
+    "cwe_ids": [
+      "CWE-200"
+    ],
+    "chain_ids": []
+  },
+  "supports_kinds": [
+    "elf",
+    "pe",
+    "macho",
+    "macho_universal",
+    "apk",
+    "jar"
+  ],
+  "pipeline": [
+    {
+      "op": "strings",
+      "min_len": 6,
+      "page_limit": 2000
+    }
+  ],
+  "matchers": [
+    {
+      "type": "string_regex",
+      "regex": "\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:local|internal|corp|lan|home|intranet)\\b",
+      "reason": "Internal hostname leaked in binary strings",
+      "ignore_case": true
+    }
+  ]
+}
