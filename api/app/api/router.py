@@ -6,6 +6,7 @@ from app.api.v1 import (
     activity_logs,
     ai,
     api_keys,
+    ars0n_ext,
     artifacts,
     ask,
     auth,
@@ -109,6 +110,7 @@ router.include_router(surface.router, dependencies=search)
 router.include_router(mcp.router)
 router.include_router(remote_control.router)
 router.include_router(connectors.router)
+router.include_router(ars0n_ext.router)
 router.include_router(http_assets.router)
 router.include_router(ports.router, dependencies=search)
 router.include_router(ip_addresses.router, dependencies=search)
