@@ -7,6 +7,7 @@ import type {
 	SoftwarePage
 } from '$lib/types/software';
 import type {
+	SecretBulkValidateResponse,
 	SecretCoverage,
 	SecretDetail,
 	SecretFacets,
@@ -373,6 +374,17 @@ export const secretsApi = {
 		return api.post<SecretValidateResponse>(
 			`/secrets/${encodeURIComponent(id)}/validate?${scopeQuery({ projectId, scanId })}`,
 			{}
+		);
+	},
+
+	async validateBulk(
+		projectId: string,
+		scanId: string,
+		secret_ids: string[]
+	): Promise<SecretBulkValidateResponse> {
+		return api.post<SecretBulkValidateResponse>(
+			`/secrets/validate/bulk?${scopeQuery({ projectId, scanId })}`,
+			{ secret_ids }
 		);
 	}
 };

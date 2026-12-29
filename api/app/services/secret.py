@@ -37,6 +37,7 @@ from shared.models.secret import (
     SecretDetail,
     SecretFacet,
     SecretFacets,
+    SecretBulkValidateResponse,
     SecretFilter,
     SecretPage,
     SecretRead,
@@ -601,4 +602,36 @@ class SecretService:
             vulnerabilities=vulnerabilities,
             validated_at=now if attempted and error is None else None,
             error=error,
+        )
+
+    async def validate_bulk(
+        self, scope: ScopeLike, secret_ids: list[UUID]
+    ) -> SecretBulkValidateResponse:
+        """Run validate() for each id sequentially, same scoped lookup.
+
+        Sequential rather than asyncio.gather because:
+        - self.session is a single SQLAlchemy session; concurrent writes
+          would serialise anyway, or worse, fight on the connection
+        - keyhound / jwt-hack are fork+exec; the bottleneck is subprocess
+          startup, not Python concurrency
+        - a timeout on one id must not abort the others, and sequential
+          error isolation is trivial
+
+        Missing ids (not found or out of scope) are silently skipped.
+        """
+        scope = QueryScope.of(scope)
+        results: list[SecretValidateResponse] = []
+        attempted = 0
+        flipped = 0
+        for sid in secret_ids:
+            res = await self.validate(scope, sid)
+            if res is None:
+                continue
+            if res.attempted:
+                attempted += 1
+                if res.state == SecretState.EXPIRED.value:
+                    flipped += 1
+            results.append(res)
+        return SecretBulkValidateResponse(
+            results=results, attempted=attempted, flipped=flipped
         )

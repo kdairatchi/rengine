@@ -254,3 +254,17 @@ class SecretValidateResponse(BaseModel):
     vulnerabilities: list[str] = PydanticField(default_factory=list)
     validated_at: datetime | None = None
     error: str | None = None
+
+
+class SecretBulkValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    secret_ids: list[uuid.UUID] = PydanticField(min_length=1, max_length=200)
+
+
+class SecretBulkValidateResponse(BaseModel):
+    """Per-secret validate results plus an aggregate attempted count."""
+
+    model_config = ConfigDict(extra="forbid")
+    results: list[SecretValidateResponse] = PydanticField(default_factory=list)
+    attempted: int = 0  # how many actually ran a validator
+    flipped: int = 0  # how many changed state (exposed→expired)

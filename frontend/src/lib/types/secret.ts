@@ -60,6 +60,12 @@ export interface SecretValidateResponse {
 	error: string | null;
 }
 
+export interface SecretBulkValidateResponse {
+	results: SecretValidateResponse[];
+	attempted: number;
+	flipped: number;
+}
+
 export interface SecretPage {
 	items: SecretRead[];
 	total: number;

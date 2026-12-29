@@ -12,6 +12,8 @@ from app.services.secret import SecretService
 from shared.definitions.secrets import VALUE_GROUPING
 from shared.models.asset_query import QueryCountRequest, QueryCounts, QueryGroups
 from shared.models.secret import (
+    SecretBulkValidateRequest,
+    SecretBulkValidateResponse,
     SecretCoverageRead,
     SecretDetail,
     SecretFacets,
@@ -123,5 +125,24 @@ async def validate_secret(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Secret not found."
         )
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/validate/bulk", response_model=SecretBulkValidateResponse)
+async def validate_secrets_bulk(
+    _current_user: CurrentUser,
+    service: Annotated[SecretService, Depends(get_service)],
+    scope: SecretScope,
+    body: SecretBulkValidateRequest,
+    response: Response,
+):
+    """Bulk-run validators for the given secret ids under the current scope.
+
+    Sequential inside the service (shared session, fork+exec cost dominates).
+    Up to 200 ids per call. Missing / out-of-scope ids are silently skipped
+    so one stale id can't poison the batch.
+    """
+    result = await service.validate_bulk(scope, body.secret_ids)
     response.headers["Cache-Control"] = "no-store"
     return result

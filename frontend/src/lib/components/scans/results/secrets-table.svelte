@@ -145,6 +145,34 @@
 	let barH = $state(0);
 	const selection = new RowSelection<SecretRead>();
 
+	let bulkValidating = $state(false);
+	let bulkResultSummary = $state<string | null>(null);
+	async function validateSelected() {
+		const ids = selection.ids();
+		if (!ids.length || bulkValidating) return;
+		bulkValidating = true;
+		bulkResultSummary = null;
+		try {
+			const res = await secretsApi.validateBulk(projectId, scanId, ids);
+			// Flip each row's state in-place so the badge updates without a refetch.
+			const byId = new Map(res.results.map((r) => [r.secret_id, r.state]));
+			for (let i = 0; i < items.length; i++) {
+				const ns = byId.get(items[i].id);
+				if (ns && ns !== items[i].state) items[i] = { ...items[i], state: ns };
+			}
+			if (selected && byId.has(selected.id)) {
+				selected = { ...selected, state: byId.get(selected.id)! };
+			}
+			bulkResultSummary = `${res.attempted} validated, ${res.flipped} marked expired`;
+			// Clear the summary after a few seconds so the bar doesn't hold stale text.
+			setTimeout(() => (bulkResultSummary = null), 4000);
+		} catch (err) {
+			bulkResultSummary = err instanceof Error ? err.message : 'bulk validate failed';
+		} finally {
+			bulkValidating = false;
+		}
+	}
+
 	let ready = $derived(Boolean(projectId) && (projectWide || Boolean(scanId)));
 	let seen = $state(false);
 	$effect(() => {
@@ -712,7 +740,21 @@
 		void loadSide();
 	}}
 	onClear={() => selection.clear()}
-/>
+>
+	{#snippet actions()}
+		<Button
+			variant="outline"
+			size="sm"
+			disabled={bulkValidating || !selection.size}
+			onclick={() => void validateSelected()}
+		>
+			{bulkValidating ? 'Validating…' : `Validate ${selection.size}`}
+		</Button>
+		{#if bulkResultSummary}
+			<span class="text-xs text-muted-foreground px-1">{bulkResultSummary}</span>
+		{/if}
+	{/snippet}
+</RowSelectionBar>
 
 <ShortcutsDialog bind:open={shortcutsOpen} shortcuts={SHORTCUTS} />
 
