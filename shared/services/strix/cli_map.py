@@ -138,13 +138,30 @@ _LOOPBACK_HOST_PREFIXES: tuple[str, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class BuildArgvResult:
-    """Argv + any side-effect paths the caller is responsible for
-    cleaning up after the run.
+    """Argv + any side-effect paths the caller MUST clean up.
 
     `target_list_path` is set when the `--target-list` fallback
-    fired. The caller (Phase 3b's runner) deletes it after the run
-    exits so a successful cleanup doesn't leak the expanded target
-    list to the next operator's filesystem.
+    fired. The path pattern is
+    `<target_list_fallback_dir>/strix-target-list-<uuid12>.txt`.
+
+    Cleanup contract (operator Phase 3a.1 flag 2):
+      The caller MUST wrap the run in try / finally and unlink the
+      file with `missing_ok=True` so a crash between build_argv()
+      and run completion doesn't leak the expanded target list.
+      `Phase 3b-α's cleanup_run_artifacts()` is the canonical
+      helper — it handles this path alongside the instruction-file
+      and MCP-config paths in one idempotent call.
+
+    Call sequence a 3b-β runner follows (operator Phase 3a.1 flag 3):
+      1. prepare_instruction_file(config, credentials, ctx) → instr_path
+      2. prepare_mcp_config(config) → mcp_path
+      3. result = build_argv(config, rengine_run_label=...,
+                             instruction_file_path=instr_path,
+                             mcp_config_path=mcp_path,
+                             target_list_fallback_dir=run_scratch)
+      4. try: popen(result.argv, env=prepare_env(...))
+         finally: cleanup_run_artifacts(instr_path, mcp_path,
+                                        result.target_list_path)
     """
 
     argv: tuple[str, ...]

@@ -271,7 +271,13 @@ class TestCliMapDenylist(unittest.TestCase):
         self.assertNotIn("auth", argv[:3])
 
     def test_denylist_matrix_against_all_scan_modes(self):
-        """Fan the denylist check across every scan_mode × scope_mode."""
+        """Fan the denylist check across every scan_mode × scope_mode.
+
+        Membership is asserted on the argv tuple itself (not a
+        space-joined string) per operator Phase 3a.1 flag 1 — so a
+        legitimate target URL like `https://example.com/api/auth`
+        would not false-positive against the 'auth' token.
+        """
         for scan_mode in ("quick", "standard", "deep"):
             for scope_mode in ("auto", "diff", "full"):
                 cfg = _minimal_config(
@@ -284,11 +290,22 @@ class TestCliMapDenylist(unittest.TestCase):
                 self.assertEqual(argv[0], "strix")
                 for token in DENYLIST_TOKENS:
                     # cloud/auth are checked positionally; --update
-                    # by membership.
+                    # by membership on the tuple (never on a joined
+                    # string — that would false-positive on URLs).
                     if token == "--update":
                         self.assertNotIn(token, argv)
                     else:
                         self.assertNotIn(token, argv[:3])
+
+    def test_resume_argv_also_denylist_free(self):
+        """Operator Phase 3a.1 flag 1 — resume is a separate code
+        path and must ALSO emit zero denylist tokens."""
+        argv = build_resume_argv(strix_run_name="prior-123")
+        self.assertEqual(argv[0], "strix")
+        self.assertNotIn("cloud", argv[:3])
+        self.assertNotIn("auth", argv[:3])
+        self.assertNotIn("--update", argv)
+        self.assertNotIn("--no-open", argv)
 
 
 class TestCliMapCidrExpansion(unittest.TestCase):

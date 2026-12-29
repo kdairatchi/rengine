@@ -31,9 +31,29 @@ Scale pins (operator Phase 3a review):
   truncated at 32. Match the dataclass's open Literal.
 - `severity` has a CHECK constraint restricting it to one of
   critical/high/medium/low/info/unknown — matches the dataclass's
-  `Severity` Literal.
+  `Severity` Literal. This set is INTENTIONALLY TIGHT (operator
+  Phase 3a.1 flag): if a future Strix agent emits "informational"
+  or a new severity vocabulary, the insert MUST FAIL LOUDLY so a
+  parser upgrade is forced rather than drifting silently. Phase
+  3b's runner normalizes incoming strings to this set and rejects
+  anything else at the app layer BEFORE the CHECK fires.
 - `confidence` has a CHECK constraint for 0.0..1.0 — matches the
-  dataclass + Phase 2's `strix_confidence_floor` clamp.
+  dataclass + Phase 2's `strix_confidence_floor` clamp. Column is
+  NOT NULL with DEFAULT 0.0, so a pre-scored finding (runner
+  hasn't finished falsification) still inserts cleanly.
+
+Cross-provider identity (operator Phase 3a.1 flag):
+
+- `run_id` is a VARCHAR(64) string, not a foreign key. Cross-provider
+  by design — Phase 5+ roadmap has vulnhuntr / nuclei / other
+  run-type providers emitting under their own id schemes. For
+  Strix rows, `run_id == str(strix_runs.id)` and the pairing is
+  `provider='strix' AND run_id=strix_runs.id::text`. For other
+  providers, their own table name + id goes in. No FK preserves
+  that portability; enforce at the app layer.
+- Phase 5-02 correlation joins with this exact predicate:
+  `provider_findings.run_id = strix_runs.id::text AND
+   provider_findings.provider = 'strix'`.
 
 Money (operator Phase 3a review):
 
