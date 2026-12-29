@@ -57,3 +57,6 @@ backups/
 # agent work tickets / plans — never committed
 .scratch/
 .zword/
+
+# tool/scan output (logs, captured secrets) — never committed
+output/
