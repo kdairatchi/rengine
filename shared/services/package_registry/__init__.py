@@ -28,6 +28,7 @@ from shared.services.package_registry.preview import (
     AllowlistViolation,
     KindMismatch,
     PreviewService,
+    PypiIndexError,
     RegistryPreview,
     SkopeoRequired,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "PackageMetadata",
     "PlanKind",
     "PreviewService",
+    "PypiIndexError",
     "RegistryPreview",
     "ScratchStore",
     "ScratchToken",
