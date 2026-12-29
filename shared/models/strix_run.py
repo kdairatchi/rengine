@@ -10,11 +10,12 @@ findings from `result_json` via `GET /api/v1/artifacts/strix/scans/{id}`.
 
 from __future__ import annotations
 
+import decimal
 import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Index
+from sqlalchemy import Index, Numeric
 from sqlmodel import Field as SQLField
 from sqlmodel import SQLModel
 
@@ -67,7 +68,14 @@ class StrixRun(SQLModel, table=True):
     # into BinaryFinding rows (triage + dashboard count come for free).
     # NULL for URL-mode runs — their findings stay in result_json.
     binary_id: uuid.UUID | None = SQLField(default=None, index=True)
-    max_budget_usd: float = SQLField(default=2.0)
+    # Decimal money — Phase 3b-α conversion from Float (per operator
+    # Phase 3a.1 note). Callers at HTTP boundaries may still pass
+    # float; the service layer coerces via `decimal.Decimal(str(v))`
+    # before construction.
+    max_budget_usd: decimal.Decimal = SQLField(
+        default=decimal.Decimal("2"),
+        sa_type=Numeric(12, 6),
+    )
     max_turns: int = SQLField(default=50)
     instruction: str | None = text_column()
     result_json: dict = json_dict()
@@ -96,7 +104,10 @@ class StrixRun(SQLModel, table=True):
     # LLM spend reported by Strix (--max-budget accounting). Capped
     # by max_budget_usd; may overshoot slightly per Strix's known
     # in-flight-request limitation.
-    spent_usd: float = SQLField(default=0.0)
+    spent_usd: decimal.Decimal = SQLField(
+        default=decimal.Decimal("0"),
+        sa_type=Numeric(12, 6),
+    )
     tokens_in: int = SQLField(default=0)
     tokens_out: int = SQLField(default=0)
     # Absolute path on the worker FS to the hash-chained JSONL audit

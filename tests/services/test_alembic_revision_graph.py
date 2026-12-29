@@ -75,6 +75,9 @@ def _detect_expected_heads() -> frozenset[str]:
     this is the ONE place to update.
     """
     versions_dir = _FORK_ROOT / "alembic" / "versions"
+    strixrun_numeric_file = (
+        versions_dir / "2026_12_29_59d3eedd3a7e_strixrun_cost_cols_numeric.py"
+    )
     provider_findings_file = (
         versions_dir / "2026_12_29_c1673f5d0f83_provider_findings_table.py"
     )
@@ -84,21 +87,39 @@ def _detect_expected_heads() -> frozenset[str]:
     merge_file = (
         versions_dir / "2026_12_29_e0f1a2b3c4d5_strix_phase_1_schema.py"
     )
-    # Three other post-fix migrations that would indicate a branch
-    # state ahead of the known ones.
     ledger_file = (
         versions_dir / "2026_12_29_f1a2b3c4d5e6_ai_ledger_guardrails.py"
     )
 
     # Determine the furthest head file that's present.
+    has_strixrun_numeric = strixrun_numeric_file.exists()
     has_provider_findings = provider_findings_file.exists()
     has_view_port = view_port_file.exists()
     has_ledger = ledger_file.exists()
     has_merge = merge_file.exists()
 
-    if has_provider_findings and has_view_port and has_ledger and has_merge:
+    if (
+        has_strixrun_numeric
+        and has_provider_findings
+        and has_view_port
+        and has_ledger
+        and has_merge
+    ):
+        return frozenset({"59d3eedd3a7e"})
+    if (
+        has_provider_findings
+        and has_view_port
+        and has_ledger
+        and has_merge
+        and not has_strixrun_numeric
+    ):
         return frozenset({"c1673f5d0f83"})
-    if has_view_port and has_ledger and has_merge and not has_provider_findings:
+    if (
+        has_view_port
+        and has_ledger
+        and has_merge
+        and not has_provider_findings
+    ):
         return frozenset({"2eebd071892a"})
     if has_merge and has_ledger and not has_view_port:
         return frozenset({"f1a2b3c4d5e6"})
@@ -110,9 +131,14 @@ def _detect_expected_heads() -> frozenset[str]:
     raise UnknownBranchState(
         "alembic revision graph: branch state does not match any "
         "known pattern (merge={}, ledger={}, view_port={}, "
-        "provider_findings={}). If a new migration landed, add its "
-        "expected head to _detect_expected_heads() in this file.".format(
-            has_merge, has_ledger, has_view_port, has_provider_findings
+        "provider_findings={}, strixrun_numeric={}). If a new "
+        "migration landed, add its expected head to "
+        "_detect_expected_heads() in this file.".format(
+            has_merge,
+            has_ledger,
+            has_view_port,
+            has_provider_findings,
+            has_strixrun_numeric,
         )
     )
 

@@ -10,6 +10,7 @@ existing AiSettingsService — one connection, one key, one ledger.
 
 from __future__ import annotations
 
+import decimal
 import json
 import uuid
 from dataclasses import asdict
@@ -66,7 +67,7 @@ class StrixRunService:
             target=target,
             ai_connection_id=ai_connection_id,
             project_id=project_id,
-            max_budget_usd=max_budget_usd,
+            max_budget_usd=decimal.Decimal(str(max_budget_usd)),
             max_turns=max_turns,
             instruction=instruction,
             state=StrixRunState.QUEUED.value,
@@ -175,7 +176,9 @@ def execute_run_sync(
         config=config,
         run_id=str(row.id),
         workspace_dir=workspace,
-        max_budget_usd=row.max_budget_usd,
+        # DB column is Numeric(12,6); the service layer argv builder
+        # accepts float. Convert at the boundary, not in service.py.
+        max_budget_usd=float(row.max_budget_usd),
         max_turns=row.max_turns,
         instruction=row.instruction,
     )
