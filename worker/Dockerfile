@@ -221,15 +221,15 @@ COPY worker/pyproject.toml worker/uv.lock ./
 
 RUN uv sync --no-install-project --locked
 
-# Krait active-injection scanner (github.com/kdairatchi/krait) — baked
-# in from git so VulnScanner.availability() finds it without an
-# operator bind-mount. Pinned by ref for reproducibility; bump this
-# tag to roll krait forward.
-ARG KRAIT_REF=main
-RUN uv pip install --python /app/.venv/bin/python3 \
-    "git+https://github.com/kdairatchi/krait.git@${KRAIT_REF}" \
- && ln -sf /app/.venv/bin/krait /usr/local/bin/krait \
- && ln -sf /app/.venv/bin/krait-filter /usr/local/bin/krait-filter
+# Krait active-injection scanner. The krait source lives outside this
+# repo (operator's private tree); attach it at runtime via the override
+# bind-mount `/opt/krait:/opt/krait:ro` and run:
+#     docker exec -u 0 <worker> uv pip install /opt/krait --python /app/.venv/bin/python3
+#     docker exec -u 0 <worker> ln -sf /app/.venv/bin/krait /usr/local/bin/krait
+# `tool_path()` resolves `/app/.venv/bin` so the venv install is picked
+# up by VulnScanner.availability() without the symlink; the symlink is
+# there so marketplace health probes in the api container (where the
+# bind-mount isn't attached) can also find it.
 
 CMD ["uv", "run", "celery", "-A", "app.celery", "worker"]
 

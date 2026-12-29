@@ -45,13 +45,8 @@ FROM development AS production
 
 RUN uv sync --no-install-project --locked --no-dev
 
-# Krait (same bake as worker/Dockerfile so api's marketplace startup
-# sync accurately reports health for the krait scanner).
-ARG KRAIT_REF=main
-RUN uv pip install --python /app/.venv/bin/python3 \
-    "git+https://github.com/kdairatchi/krait.git@${KRAIT_REF}" \
- && ln -sf /app/.venv/bin/krait /usr/local/bin/krait \
- && ln -sf /app/.venv/bin/krait-filter /usr/local/bin/krait-filter
+# Krait source lives outside this repo (see worker/Dockerfile for the
+# ephemeral runtime-install recipe). Nothing to bake here.
 
 COPY api/app /app/app
 COPY stages /app/stages
