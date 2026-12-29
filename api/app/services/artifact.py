@@ -21,7 +21,9 @@ from sqlmodel import select
 from app.services.binary_finding import BinaryFindingService
 from app.services.binary_source_service import BinarySourceService
 from shared.definitions.artifacts import ArtifactKind
+from shared.enums.target import TargetType
 from shared.models.binary import Binary, BinaryTargetLink
+from shared.models.project import Project
 from shared.models.target import Target
 from shared.services.artifact_ingest import (
     FileUploadIngestor,
@@ -94,6 +96,52 @@ class ArtifactService:
         )
         return await self._link(blob, target_id, original_filename)
 
+    async def ingest_upload_as_target(
+        self,
+        file_obj: object,
+        project_slug: str,
+        user_id: str,
+        original_filename: str = "",
+    ) -> tuple[IngestResult, Target]:
+        """Ingest a file AND create a standalone Target row from it.
+
+        The blob is ingested first (so we know its ArtifactKind), then a
+        Target of type BINARY/APK is created with the filename or sha256
+        as target_value, and the Binary is linked to it. The result is
+        the normal IngestResult plus the new Target so the caller can
+        redirect to its detail page.
+
+        Used for the "add a binary / APK as a seed" flow — the fork's
+        TargetType enum has had BINARY/APK values since day one but no
+        code path created rows of those kinds. This method is that path.
+        """
+        ingestor = FileUploadIngestor(self.media_root)
+        blob = ingestor.ingest(
+            FileUploadSource(file_obj, original_filename or "upload")
+        )
+        target = await self._create_artifact_target(
+            blob, project_slug, user_id, original_filename
+        )
+        ingest = await self._link(blob, target.id, original_filename)
+        return ingest, target
+
+    async def ingest_url_as_target(
+        self,
+        url: str,
+        project_slug: str,
+        user_id: str,
+        headers: dict | None = None,
+    ) -> tuple[IngestResult, Target]:
+        """URL-fetch sibling of ingest_upload_as_target."""
+        ingestor = URLIngestor(self.media_root)
+        blob = ingestor.ingest(URLSource(url, headers=headers))
+        filename = url.rsplit("/", 1)[-1] or "download"
+        target = await self._create_artifact_target(
+            blob, project_slug, user_id, filename
+        )
+        ingest = await self._link(blob, target.id, filename)
+        return ingest, target
+
     async def ingest_local_path(
         self,
         local_path: Path,
@@ -114,6 +162,60 @@ class ArtifactService:
         return await self._link(blob, target_id, url.rsplit("/", 1)[-1])
 
     # ---- internals ----
+    async def _create_artifact_target(
+        self,
+        blob: IngestedBlob,
+        project_slug: str,
+        user_id: str,
+        filename: str,
+    ) -> Target:
+        """Create a Target row for a freshly-ingested artifact blob.
+
+        TargetType is derived from the blob's ArtifactKind: APK → APK,
+        everything else → BINARY. target_value is the filename when one
+        is present, otherwise the sha256 short-hash (the uniqueness
+        constraint is per (target_value, project_id) so same-name binary
+        in a different project is fine).
+        """
+        project = (
+            await self.session.execute(
+                select(Project).where(Project.slug == project_slug)
+            )
+        ).scalar_one_or_none()
+        if project is None:
+            # Fail loud — the route layer validates project access before
+            # calling us; a slug missing here is a programming error, not
+            # bad input.
+            raise LookupError(f"project '{project_slug}' not found")
+
+        kind = ArtifactKind(blob.kind) if blob.kind else ArtifactKind.UNKNOWN
+        target_type = (
+            TargetType.APK if kind == ArtifactKind.APK else TargetType.BINARY
+        )
+        value = (filename or f"{blob.sha256[:12]}").strip()[:200] or blob.sha256[:12]
+
+        # Dedupe against the project's existing targets by (value, project).
+        existing = (
+            await self.session.execute(
+                select(Target).where(
+                    Target.target_value == value,
+                    Target.project_id == project.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return existing
+
+        target = Target(
+            target_value=value,
+            target_type=target_type,
+            project_id=project.id,
+            created_by=user_id,
+        )
+        self.session.add(target)
+        await self.session.flush()
+        return target
+
     async def _link(
         self,
         blob: IngestedBlob,

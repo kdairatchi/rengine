@@ -322,12 +322,17 @@
 	let dragActive = $state(false);
 	const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
-	let artifactTargetOptions = $derived(
-		(targetsStore.targets ?? []).map((t) => ({
+	// Sentinel for the "new standalone target" option in the Attach-to
+	// picker. Non-UUID value so the submit handler can branch on it.
+	const STANDALONE_TARGET = '__standalone__';
+
+	let artifactTargetOptions = $derived([
+		{ value: STANDALONE_TARGET, label: 'Create as new target (binary / APK)' },
+		...(targetsStore.targets ?? []).map((t) => ({
 			value: t.id,
 			label: t.display_name || t.target_value
 		}))
-	);
+	]);
 
 	let artifactTargetLabel = $derived(
 		artifactTargetOptions.find((o) => o.value === artifactTargetId)?.label ?? 'Select target'
@@ -388,12 +393,30 @@
 		artifactError = null;
 		try {
 			let result;
+			const standalone = artifactTargetId === STANDALONE_TARGET;
+			const projectSlug = projectsStore.activeProject?.slug;
+			if (standalone && !projectSlug) {
+				throw new Error('Select a project before uploading a standalone artifact');
+			}
 			if (artifactMode === 'upload' && artifactFile) {
-				result = await artifactsApi.ingestUpload(artifactTargetId, artifactFile);
+				result = standalone
+					? await artifactsApi.ingestUploadAsTarget(projectSlug!, artifactFile)
+					: await artifactsApi.ingestUpload(artifactTargetId, artifactFile);
 			} else if (artifactMode === 'url') {
+				// URL + standalone not yet routed; fall back to attach-to-existing.
+				// Standalone URL ingest is scoped in the ticket.
+				if (standalone) {
+					throw new Error(
+						'URL + standalone ingest not wired yet — upload a file or attach to an existing target.'
+					);
+				}
 				result = await artifactsApi.ingestUrl(artifactTargetId, artifactUrl.trim());
 			} else {
-				// registry: commit the preview we already resolved
+				if (standalone) {
+					throw new Error(
+						'Registry + standalone ingest not wired yet — attach to an existing target.'
+					);
+				}
 				result = await artifactsApi.commitRegistry(
 					artifactPreview!.scratch_token,
 					artifactTargetId
@@ -402,9 +425,10 @@
 			toast.success(`Binary ingested · sha256 ${result.sha256.slice(0, 10)}…`);
 			resetArtifactForm();
 			open = false;
-			// Jump to the target page so the operator can see the new artifact row
-			// + any auto-detected sources and ingest-time findings.
-			goto(ROUTES.target(artifactTargetId));
+			// Jump to the target page — either the one just created or the
+			// one we attached to.
+			const navigateTo = result.target_id ?? artifactTargetId;
+			goto(ROUTES.target(navigateTo));
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'Upload failed';
 			artifactError = msg;
@@ -652,24 +676,21 @@
 						<div class="space-y-5 px-6 py-5">
 							<div class="space-y-3">
 								<Label>Attach to target</Label>
-								{#if artifactTargetOptions.length === 0}
-									<p class="text-sm text-muted-foreground">
-										Add a domain, IP, or URL target first — artifacts link to an existing target.
-									</p>
-								{:else}
-									<Select.Root
-										type="single"
-										value={artifactTargetId}
-										onValueChange={(v) => (artifactTargetId = v)}
-									>
-										<Select.Trigger>{artifactTargetLabel}</Select.Trigger>
-										<Select.Content>
-											{#each artifactTargetOptions as opt (opt.value)}
-												<Select.Item value={opt.value}>{opt.label}</Select.Item>
-											{/each}
-										</Select.Content>
-									</Select.Root>
-								{/if}
+								<Select.Root
+									type="single"
+									value={artifactTargetId}
+									onValueChange={(v) => (artifactTargetId = v)}
+								>
+									<Select.Trigger>{artifactTargetLabel}</Select.Trigger>
+									<Select.Content>
+										{#each artifactTargetOptions as opt (opt.value)}
+											<Select.Item value={opt.value}>{opt.label}</Select.Item>
+										{/each}
+									</Select.Content>
+								</Select.Root>
+								<p class="text-xs text-muted-foreground">
+									Pick an existing target, or create this binary / APK as its own target peer.
+								</p>
 							</div>
 
 							<div class="space-y-3">

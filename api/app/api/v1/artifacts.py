@@ -125,6 +125,12 @@ class ArtifactIngestResponse(BaseModel):
     link_count: int = Field(
         description="How many targets this blob is linked to right now (dedup signal)."
     )
+    # Populated only by ingest_upload_as_target so the frontend can
+    # navigate to the newly-created Target detail page. None on the
+    # plain /ingest/upload route (the target already existed).
+    target_id: uuid.UUID | None = None
+    target_value: str | None = None
+    target_type: str | None = None
 
 
 class LocalPathIngestRequest(BaseModel):
@@ -182,6 +188,49 @@ async def ingest_upload(
             detail={"reason": exc.code.value, "detail": exc.detail},
         ) from exc
     return await _to_response(result, service)
+
+
+@router.post(
+    "/ingest/upload/as-target",
+    response_model=ArtifactIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_upload_as_target(
+    current_user: CurrentUser,
+    service: Annotated[ArtifactService, Depends(get_service)],
+    file: Annotated[UploadFile, File()],
+    project_slug: Annotated[str, Form()],
+):
+    """Upload a binary/APK AND create a standalone Target row from it.
+
+    Use when the operator wants the artifact to appear in the targets
+    list as a peer of Domain/IP/URL targets, rather than attaching it
+    to an existing target. The service maps ArtifactKind → TargetType
+    (APK → APK, everything else → BINARY) and dedupes per project.
+    """
+    try:
+        ingest, target = await service.ingest_upload_as_target(
+            file.file,
+            project_slug,
+            current_user.id,
+            file.filename or "upload",
+        )
+    except IngestFailure as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if exc.code.value == "binary.oversize"
+            else status.HTTP_400_BAD_REQUEST,
+            detail={"reason": exc.code.value, "detail": exc.detail},
+        ) from exc
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    resp = await _to_response(ingest, service)
+    resp.target_id = target.id
+    resp.target_value = target.target_value
+    resp.target_type = target.target_type.value
+    return resp
 
 
 @router.post(

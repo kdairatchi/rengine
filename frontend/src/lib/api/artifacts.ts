@@ -11,6 +11,10 @@ export interface ArtifactIngestResponse {
 	was_new_blob: boolean;
 	was_new_link: boolean;
 	link_count: number;
+	// Populated only when ingest also created a standalone Target.
+	target_id?: string | null;
+	target_value?: string | null;
+	target_type?: string | null;
 }
 
 export interface RegistryPreview {
@@ -96,6 +100,23 @@ export const artifactsApi = {
 		fd.append('target_id', target_id);
 		fd.append('file', file, file.name);
 		return api.upload<ArtifactIngestResponse>('/artifacts/ingest/upload', fd);
+	},
+
+	// Create a NEW standalone Target (type BINARY or APK, inferred from
+	// file magic) and link the uploaded blob to it. Use when the operator
+	// wants the artifact to show up in the targets list as a peer of
+	// Domain/IP/URL targets.
+	ingestUploadAsTarget(
+		project_slug: string,
+		file: File
+	): Promise<ArtifactIngestResponse> {
+		const fd = new FormData();
+		fd.append('project_slug', project_slug);
+		fd.append('file', file, file.name);
+		return api.upload<ArtifactIngestResponse>(
+			'/artifacts/ingest/upload/as-target',
+			fd
+		);
 	},
 
 	ingestUrl(
